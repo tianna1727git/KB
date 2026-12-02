@@ -28,7 +28,9 @@
 .inna-welcome button{display:inline-flex;align-items:center;gap:14px;margin-top:44px;padding:13px 22px;border-radius:8px;background:#111;color:#fff}
 .inna-welcome button:hover{color:white;background:#292929}
 .inna-filters{align-self:start;padding:6px;display:flex;gap:2px;max-width:100%;overflow:auto}
-.inna-filters button{padding:6px 14px;text-align:center;white-space:nowrap}.inna-filters button[aria-pressed=true]{background:white}
+.inna-filters button{padding:6px 14px;text-align:center;white-space:nowrap}
+.inna-filters button:hover:not(:disabled){background:transparent;box-shadow:none;transform:none}
+.inna-home .inna-filters button[aria-pressed=true]{background:white;color:inherit}
 .inna-table{flex:1;padding:4px 10px;overflow:auto}.inna-table table{width:100%;min-width:800px;border-collapse:collapse;font:inherit}
 .inna-table th,.inna-table td{padding:17px 10px;text-align:left;font:inherit;border-bottom:1px solid #eaeaea;background:transparent;color:inherit}
 .inna-table th:first-child,.inna-table td:first-child{width:4%;text-align:center}
