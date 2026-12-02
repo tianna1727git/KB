@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {Archive,ChevronDown,CircleHelp,Feather,Folder,Plus,Search,Settings} from 'lucide-react';
+import {ChevronDown,Plus,Search} from 'lucide-react';
 import './writing-home.css';
 
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
@@ -8,6 +8,10 @@ type Props={view?:'content'|'library'|'knowledge';children?:React.ReactNode;task
 const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
 const pageSize=10;
 const filters=['All','Completed','In Progress','Attention'];
+
+function MenuIcon({name}:{name:'writing'|'files'|'knowledge'|'settings'|'help'}){
+ return <svg aria-hidden="true" focusable="false" fill="currentColor"><use href={'/workspace-menu.svg#'+name}/></svg>;
+}
 
 export function WritingHome({view='content',children,tasks,user,onNavigate,onOpen}:Props){
  const [filter,setFilter]=useState('All'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
@@ -40,16 +44,16 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
    <div className="inna-nav">
     <b className="inna-brand">Innatia<span>.</span></b>
     <label className="inna-search"><Search size={17}/><input type="search" aria-label="Search tasks" placeholder="Search ..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label>
-    <button aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setQuery('');setFilter('All');setPage(1);}}><Feather/>Inna</button>
-    <button aria-current={view==='library'?'page':undefined} onClick={()=>onNavigate('library')}><Folder/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
-    <button aria-current={view==='knowledge'?'page':undefined} onClick={()=>onNavigate('knowledge')}><Archive/>Chunks</button>
+    <button aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setQuery('');setFilter('All');setPage(1);}}><MenuIcon name="writing"/>Inna</button>
+    <button aria-current={view==='library'?'page':undefined} onClick={()=>onNavigate('library')}><MenuIcon name="files"/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
+    <button aria-current={view==='knowledge'?'page':undefined} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/>Chunks</button>
    </div>
    <details className="inna-recents" open><summary>Recents<ChevronDown/></summary>
     <div>{recent.filter(t=>view==='content'||t.title.toLowerCase().includes(query.trim().toLowerCase())).slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
-    <details><summary><Settings/>Settings<ChevronDown/></summary><button onClick={()=>onNavigate('settings')}>Workspace settings</button><button onClick={()=>onNavigate('agents')}>Agents</button></details>
-    <details><summary><CircleHelp/>Help Center<ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
+    <details><summary><MenuIcon name="settings"/>Settings<ChevronDown/></summary><button onClick={()=>onNavigate('settings')}>Workspace settings</button><button onClick={()=>onNavigate('agents')}>Agents</button></details>
+    <details><summary><MenuIcon name="help"/>Help Center<ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
    </div>
   </aside>
   <main className="inna-main">
