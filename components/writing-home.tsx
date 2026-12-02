@@ -30,6 +30,12 @@ export function WritingHome({tasks,user,onNavigate,onOpen}:Props){
  const allSelected=visible.length>0&&visible.every(t=>selected.includes(t.id));
  useEffect(()=>{if(selectAll.current)selectAll.current.indeterminate=!allSelected&&visible.some(t=>selected.includes(t.id));},[allSelected,visible,selected]);
  return <div className="inna-home">
+  <div className="inna-profile">
+   <button type="button" className="inna-account" popoverTarget="writing-account" aria-label={'Account: '+user.name}>
+    <span className="inna-avatar" aria-hidden="true">{user.name?.slice(0,1)}</span><span>{user.name}</span><ChevronDown size={15}/>
+   </button>
+   <div id="writing-account" popover="auto"><strong>{user.name}</strong><small>{user.email}</small><a href="/auth/logout" target="_top">Log out</a></div>
+  </div>
   <aside className="inna-side">
    <div className="inna-nav">
     <b className="inna-brand">Innatia<span>.</span></b>
@@ -44,13 +50,12 @@ export function WritingHome({tasks,user,onNavigate,onOpen}:Props){
    <div className="inna-bottom">
     <details><summary><Settings/>Settings<ChevronDown/></summary><button onClick={()=>onNavigate('settings')}>Workspace settings</button><button onClick={()=>onNavigate('agents')}>Agents</button></details>
     <details><summary><CircleHelp/>Help Center<ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
-    <details className="inna-account"><summary><i>{user.name?.slice(0,1)}</i><span>{user.name}<small>{user.email}</small></span><ChevronDown/></summary><a href="/auth/logout" target="_top">Log out</a></details>
    </div>
   </aside>
   <main className="inna-main">
    <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
    <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setPage(1);}}>{f}</button>)}</div>
-   <div className="inna-table"><div className="inna-scroll"><table><thead><tr><th><input ref={selectAll} type="checkbox" aria-label="Select visible tasks" checked={allSelected} disabled={!visible.length} onChange={()=>setSelected(allSelected?selected.filter(id=>!visible.some(t=>t.id===id)):[...new Set([...selected,...visible.map(t=>t.id)])])}/></th>{['Task Title','Task Type','Channel','TA','Status','Updated','Action'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+   <div className="inna-table"><div className="inna-scroll"><table><thead><tr><th><input ref={selectAll} type="checkbox" aria-label="Select visible tasks" checked={allSelected} disabled={!visible.length} onChange={()=>setSelected(allSelected?selected.filter(id=>!visible.some(t=>t.id===id)):[...new Set([...selected,...visible.map(t=>t.id)])])}/></th>{['Task Title','Task Type','Channel','TA','Status','Updated','Action'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
     <tbody>{visible.map(t=><tr key={t.id} data-selected={selected.includes(t.id)}><td><input type="checkbox" aria-label={'Select '+t.title} checked={selected.includes(t.id)} onChange={e=>setSelected(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/></td><td>{t.title}</td><td>{t.taskType||'SEO'}</td><td>{t.platform}</td><td>{t.audience||'—'}</td><td><span className="inna-status">{statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>onOpen(t.id)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{tasks.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
     {pages>1&&<nav className="inna-pages" aria-label="Task pages">
      <button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Previous</button>

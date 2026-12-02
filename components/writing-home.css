@@ -11,7 +11,7 @@
 .inna-home .inna-search input[type=search]{appearance:none;border:0;background-color:transparent !important;box-shadow:none;padding:0;font:inherit;width:100%;min-width:0}
 
 .inna-nav button,.inna-side summary{display:flex;width:100%;align-items:center;justify-content:flex-start;gap:14px;padding:12px 14px}
-.inna-nav button[aria-current],.inna-welcome button{background:#111;color:white;box-shadow:0 5px 12px #0003}
+.inna-side .inna-nav button[aria-current="page"],.inna-side details[open]>summary,.inna-welcome button{background:#111;color:white;box-shadow:0 5px 12px #0003}
 .inna-nav button small{margin-left:auto;background:#eaeaea;padding:0 5px}
 .inna-side svg{width:17px;height:17px;flex-shrink:0}
 .inna-recents{flex:1;border-block:1px solid #e6e6e6}
@@ -21,7 +21,6 @@
 .inna-recents>div{border-left:2px solid #e7e7e7;padding-left:22px;margin:15px 0 0 12px}
 .inna-recents button{display:block;padding:7px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;font-size:12px}
 .inna-bottom details>button,.inna-bottom a,.inna-bottom p{display:block;margin:6px 14px}
-.inna-account{margin-top:30px;background:#eaeaea;border-radius:4px}.inna-account i{font-style:normal;background:white;padding:3px 7px;border:1px solid #ccc}.inna-account span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#222}.inna-account small{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis}
 .inna-main{padding:clamp(40px,5vw,96px) clamp(18px,2.1vw,40px) 40px;display:flex;flex-direction:column;gap:30px;min-width:0}
 .inna-welcome,.inna-table,.inna-filters{background:#f8f8f8;border:1px solid #f4f4f4;border-radius:8px}
 .inna-welcome{padding:28px}.inna-welcome h1{color:#111;font:650 36px/1.2 Inter,system-ui,sans-serif;margin:12px 0}.inna-welcome p{margin:0;color:#666}
@@ -32,7 +31,7 @@
 .inna-filters button:hover:not(:disabled){background:transparent;box-shadow:none;transform:none}
 .inna-home .inna-filters button[aria-pressed=true]{background:white;color:inherit}
 .inna-table{flex:1;padding:4px 10px;overflow:auto}.inna-table table{width:100%;min-width:800px;border-collapse:collapse;font:inherit}
-.inna-table th,.inna-table td{padding:17px 10px;text-align:left;font:inherit;border-bottom:1px solid #eaeaea;background:transparent;color:inherit}
+.inna-table th,.inna-table td{padding:var(--row-pad) 12px;text-align:left;font:inherit;border-bottom:1px solid #eaeaea;background:transparent;color:inherit}
 .inna-table th:first-child,.inna-table td:first-child{width:4%;text-align:center}
 .inna-table tr[data-selected=true]{background:#ededeb}.inna-status{display:inline-block;border:1px solid #ddd;border-radius:3px;padding:2px 6px;white-space:nowrap;font-size:11px}
 .inna-table time{white-space:nowrap}.inna-empty{padding:24px;text-align:center}
@@ -43,9 +42,8 @@
 .inna-search{height:clamp(34px,4.2dvh,45px);margin:var(--search-gap) 0 var(--space)}
 .inna-nav button,.inna-side summary{padding-block:clamp(5px,1dvh,12px)}
 .inna-recents{min-height:34px;overflow-y:auto;padding-block:4px}
-.inna-recents summary{position:sticky;top:0;padding-inline:0 14px;background:#f3f3f3}
+.inna-recents summary{position:sticky;top:0;padding-inline:14px;background:#f3f3f3}
 .inna-recents>div{margin-top:4px}
-.inna-account{margin-top:var(--space)}
 .inna-main{min-height:0;margin:0;max-width:none;padding-block:calc(var(--nav-top) + var(--brand-line) + var(--search-gap)) var(--space);gap:var(--space);overflow-y:auto}
 .inna-welcome{flex:none;padding:clamp(12px,2.6dvh,28px)}
 .inna-welcome small,.inna-welcome p{font-size:13px}
@@ -54,10 +52,66 @@
 .inna-filters{flex-shrink:0}
 .inna-table{display:flex;flex-direction:column;overflow:hidden;min-height:160px}
 .inna-scroll{flex:1;min-height:0;overflow:auto}
-.inna-table th,.inna-table td{padding-block:clamp(2px,calc((100dvh - 650px)/30),14px)}
-.inna-table th{position:sticky;top:0;background:#f8f8f8}
+
+.inna-table th{position:sticky;top:0;background:#f1f1ef;color:#32332f;font-size:13px;font-weight:650;white-space:nowrap}
 .inna-pages{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:4px;border-top:1px solid #eaeaea}
 .inna-pages button{padding:4px 8px}.inna-pages button:disabled{opacity:.4;cursor:default}
+
+.inna-home {
+  --row-pad: clamp(6px, 1.2dvh, 14px);
+  --menu-gap: clamp(4px, 0.8dvh, 8px);
+  font-size: 14px;
+  position: relative;
+}
+.inna-profile {
+  position: absolute;
+  z-index: 2;
+  top: calc((var(--nav-top) + var(--brand-line) + var(--search-gap) - 36px) / 2);
+  right: clamp(18px, 2.1vw, 40px);
+}
+.inna-profile .inna-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 4px 10px;
+  background: #f3f3f3;
+  anchor-name: --writing-account;
+}
+.inna-account span:nth-child(2) { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+.inna-avatar {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #deded9;
+  color: #30312e;
+}
+#writing-account {
+  position: fixed;
+  inset: auto clamp(12px, 2.1vw, 40px) auto auto;
+  top: calc((var(--nav-top) + var(--brand-line) + var(--search-gap) + 36px) / 2 + 4px);
+  position-anchor: --writing-account;
+  top: anchor(bottom, 52px);
+  margin: 4px 0 0;
+  width: min(240px, 92vw);
+  padding: 16px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: white;
+  color: #333;
+  box-shadow: 0 6px 22px #0002;
+}
+#writing-account small, #writing-account a { display: block; overflow-wrap: anywhere; }
+#writing-account a { margin-top: 12px; }
+.inna-nav button + button, .inna-bottom details + details { margin-top: var(--menu-gap); }
+.inna-side summary { border-radius: 4px; }
+.inna-table table { font-size: 14px; line-height: 1.55; }
+.inna-table td:nth-child(2) { color: #272925; }
+.inna-table td:nth-child(2), .inna-table td:nth-child(5) { overflow-wrap: anywhere; }
+.inna-table time { font-size: 13px; font-variant-numeric: tabular-nums; }
+.inna-status { font-size: 12px; }
 @media(max-height:680px) and (min-width:721px){
  .inna-welcome{padding:10px 16px}
  .inna-welcome h1{margin:2px 0;font-size:24px}
@@ -68,11 +122,15 @@
 @media(max-width:720px){
  .inna-home{display:block;height:auto;min-height:100dvh}
  .inna-side{max-height:60dvh}
+ .inna-profile{top:4px;right:12px}
+ .inna-nav .inna-brand{width:100%}
+ .inna-nav .inna-search{width:100%;margin:4px 0}
+ .inna-nav button + button,.inna-bottom details + details{margin-top:0}
  .inna-nav,.inna-recents,.inna-bottom{padding:4px 12px}
  .inna-nav,.inna-bottom{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
  .inna-nav p{display:none}.inna-search{margin:0 0 0 auto;width:48%}
  .inna-nav button{width:auto}.inna-recents>div{max-height:70px;overflow:auto}
- .inna-account{margin:0}.inna-main{padding:12px;gap:10px}
+ .inna-main{padding:12px;gap:10px}
  .inna-welcome{display:block}.inna-welcome button{margin:8px 0 0}
  .inna-filters button{padding:5px 8px}
 }
