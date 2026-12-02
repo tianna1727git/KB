@@ -165,3 +165,78 @@
  .inna-welcome{display:block}.inna-welcome button{margin:8px 0 0}
  .inna-filters button{padding:5px 8px}
 }
+
+/* Shared list geometry and typography for Inna, Files and Chunks. */
+.inna-home .inna-list-panel {
+  background: #f8f8f8;
+  border: 1px solid #f8f8f8;
+  border-radius: 8px;
+  box-shadow: none;
+  min-width: 0;
+}
+.inna-list-panel > .table-wrap {
+  margin-inline: clamp(10px, 1.15vw, 22px);
+  overflow: auto;
+}
+.inna-home .inna-records {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font: 400 12px/1.5 Inter, system-ui, sans-serif;
+  color: #88898a;
+}
+.inna-home .inna-records tr { height: clamp(40px, 6.15dvh, 61px); }
+.inna-home .inna-records :is(th, td) {
+  padding: var(--row-pad) 12px;
+  vertical-align: middle;
+  background: #f8f8f8;
+  border-bottom: 1px solid #ededed;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+}
+.inna-home .inna-records th { font-weight: 650; }
+.inna-home .inna-records td { overflow: hidden; text-overflow: ellipsis; }
+.inna-home .inna-records tr[data-selected=true] td { background: #ededeb; }
+.inna-home .inna-records :is(.library-file, .library-file b, .usage-badge, .plain, .knowledge-item-title, .text-btn) {
+  font: inherit;
+  color: inherit;
+}
+.inna-home .inna-list-panel :is(.library-status-badge, .badge) {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 10px/14px system-ui,sans-serif;
+  padding: 2px 6px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  color: #88898a;
+  background: transparent;
+}
+.inna-list-panel .library-status-badge svg { display: none; }
+.inna-list-panel .knowledge-filters .tabs {
+  padding: 6px;
+  gap: 2px;
+  border-radius: 8px;
+  background: #f1f1f1;
+}
+.inna-home .inna-list-panel .tabs button { padding: 6px 14px; border: 0; background: transparent; color: #505050; box-shadow: none; transform: none; }
+.inna-home .inna-list-panel .tabs button.active { background: white; }
+.inna-knowledge .inna-records { min-width: 820px; }
+.inna-knowledge .inna-records th:first-child { width: 52px; }
+.inna-knowledge .inna-records th:nth-child(2) { width: 26%; }
+.inna-knowledge .inna-records th:nth-child(3) { width: 19%; }
+.inna-knowledge .inna-records th:last-child { width: 100px; }
+.inna-knowledge .inna-records :is(.plain,small,.knowledge-item-title) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inna-knowledge .inna-records td { padding-block: 4px; }
+
+.inna-knowledge .inna-records td small { margin-block: 0; line-height: 14px; }
+.inna-table .inna-records :is(th, td):first-child { padding-inline: 0; }
