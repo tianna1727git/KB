@@ -144,7 +144,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: #625d55; }
   .seo-new, .seo-job, .seo-results, .seo-history, .content-launcher, .content-insights,
   .guided-research, .collected-article-browser, .article-output, .document-settings,
   .material-cascade-column, .material-field-settings, .settings-card, .modal, .dialog,
-  .knowledge-studio, .library-view, .canvas-workspace, .saved-research-list) {
+  .knowledge-studio, .library-view, .canvas-workspace, .saved-research-list):not(:where(.inna-list-panel)) {
   border-color: #aaa69e !important;
   border-radius: 7px 10px 6px 9px !important;
   box-shadow: 2px 2px 0 var(--paper-shadow), inset 0 0 0 1px #fffefa;

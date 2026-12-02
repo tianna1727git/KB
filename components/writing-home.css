@@ -167,9 +167,15 @@
 }
 
 /* Shared list geometry and typography for Inna, Files and Chunks. */
-.inna-home .inna-list-panel {
-  background: #f8f8f8;
-  border: 1px solid #f8f8f8;
+.inna-home {
+  --list-surface: #f8f8f8;
+  --list-text: #88898a;
+  --list-divider: #ededed;
+  --list-outline: #ddd;
+}
+.inna-home :is(.inna-table, .inna-list-panel) {
+  background: var(--list-surface);
+  border: 1px solid var(--list-surface);
   border-radius: 8px;
   box-shadow: none;
   min-width: 0;
@@ -183,14 +189,14 @@
   table-layout: fixed;
   border-collapse: collapse;
   font: 400 12px/1.5 Inter, system-ui, sans-serif;
-  color: #88898a;
+  color: var(--list-text);
 }
 .inna-home .inna-records tr { height: clamp(40px, 6.15dvh, 61px); }
 .inna-home .inna-records :is(th, td) {
   padding: var(--row-pad) 12px;
   vertical-align: middle;
-  background: #f8f8f8;
-  border-bottom: 1px solid #ededed;
+  background: var(--list-surface);
+  border-bottom: 1px solid var(--list-divider);
   font: inherit;
   color: inherit;
   white-space: nowrap;
@@ -202,7 +208,7 @@
   font: inherit;
   color: inherit;
 }
-.inna-home .inna-list-panel :is(.library-status-badge, .badge) {
+.inna-home .inna-records :is(.library-status-badge, .inna-status) {
   display: inline-block;
   max-width: 100%;
   vertical-align: middle;
@@ -210,9 +216,9 @@
   text-overflow: ellipsis;
   font: 400 10px/14px system-ui,sans-serif;
   padding: 2px 6px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--list-outline);
   border-radius: 3px;
-  color: #88898a;
+  color: var(--list-text);
   background: transparent;
 }
 .inna-list-panel .library-status-badge svg { display: none; }
@@ -240,3 +246,22 @@
 
 .inna-knowledge .inna-records td small { margin-block: 0; line-height: 14px; }
 .inna-table .inna-records :is(th, td):first-child { padding-inline: 0; }
+
+.inna-home .inna-list-panel :is(td small, .library-row-actions a, .library-pagination, .library-toolbar h2, .search-box svg, .library-tools button[aria-haspopup]) {
+  color: var(--list-text);
+}
+.inna-home .inna-list-panel :is(.library-toolbar, .knowledge-filters, .library-pagination) {
+  background-color: var(--list-surface);
+  border-color: var(--list-divider);
+}
+.inna-home .inna-list-panel :is(.library-tools button[aria-haspopup], .search-box) {
+  border-color: var(--list-outline);
+  background: transparent;
+  box-shadow: none;
+}
+.inna-home .inna-list-panel .search-box input {
+  background-color: transparent !important;
+  box-shadow: none;
+  color: var(--list-text) !important;
+}
+.inna-home .inna-list-panel .search-box input::placeholder { color: var(--list-text); }
