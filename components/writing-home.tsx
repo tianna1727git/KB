@@ -34,7 +34,6 @@ export function WritingHome({tasks,user,onNavigate,onOpen}:Props){
    <div className="inna-nav">
     <b className="inna-brand">Innatia<span>.</span></b>
     <label className="inna-search"><Search size={17}/><input type="search" aria-label="Search tasks" placeholder="Search ..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label>
-    <p>Main</p>
     <button aria-current="page" onClick={()=>{setQuery('');setFilter('All');setPage(1);}}><Feather/>Inna</button>
     <button onClick={()=>onNavigate('library')}><Folder/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
     <button onClick={()=>onNavigate('knowledge')}><Archive/>Chunks</button>
