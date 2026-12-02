@@ -13,6 +13,7 @@
 .inna-nav button,.inna-side summary{display:flex;width:100%;align-items:center;justify-content:flex-start;gap:14px;padding:12px 14px}
 .inna-side .inna-nav button[aria-current="page"],.inna-welcome button{background:#111;color:white;box-shadow:0 5px 12px #0003}
 .inna-nav button small{margin-left:auto;background:#eaeaea;padding:0 5px}
+.inna-nav button[aria-current="page"] small{background:transparent;color:inherit}
 .inna-side svg{width:17px;height:17px;flex-shrink:0}
 .inna-recents{flex:1;border-block:1px solid #e6e6e6}
 .inna-side summary{list-style:none}.inna-side summary::-webkit-details-marker{display:none}
