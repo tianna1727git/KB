@@ -11,7 +11,7 @@
 .inna-home .inna-search input[type=search]{appearance:none;border:0;background-color:transparent !important;box-shadow:none;padding:0;font:inherit;width:100%;min-width:0}
 
 .inna-nav button,.inna-side summary{display:flex;width:100%;align-items:center;justify-content:flex-start;gap:14px;padding:12px 14px}
-.inna-side .inna-nav button[aria-current="page"],.inna-side details[open]>summary,.inna-welcome button{background:#111;color:white;box-shadow:0 5px 12px #0003}
+.inna-side .inna-nav button[aria-current="page"],.inna-welcome button{background:#111;color:white;box-shadow:0 5px 12px #0003}
 .inna-nav button small{margin-left:auto;background:#eaeaea;padding:0 5px}
 .inna-side svg{width:17px;height:17px;flex-shrink:0}
 .inna-recents{flex:1;border-block:1px solid #e6e6e6}
@@ -30,7 +30,7 @@
 .inna-filters button{padding:6px 14px;text-align:center;white-space:nowrap}
 .inna-filters button:hover:not(:disabled){background:transparent;box-shadow:none;transform:none}
 .inna-home .inna-filters button[aria-pressed=true]{background:white;color:inherit}
-.inna-table{flex:1;padding:4px 10px;overflow:auto}.inna-table table{width:100%;min-width:800px;border-collapse:collapse;font:inherit}
+.inna-table{flex:1;padding:4px 10px;overflow:auto}.inna-table table{width:100%;min-width:880px;table-layout:fixed;border-collapse:collapse;font:inherit}
 .inna-table th,.inna-table td{padding:var(--row-pad) 12px;text-align:left;font:inherit;border-bottom:1px solid #eaeaea;background:transparent;color:inherit}
 .inna-table th:first-child,.inna-table td:first-child{width:4%;text-align:center}
 .inna-table tr[data-selected=true]{background:#ededeb}.inna-status{display:inline-block;border:1px solid #ddd;border-radius:3px;padding:2px 6px;white-space:nowrap;font-size:11px}
@@ -53,13 +53,13 @@
 .inna-table{display:flex;flex-direction:column;overflow:hidden;min-height:160px}
 .inna-scroll{flex:1;min-height:0;overflow:auto}
 
-.inna-table th{position:sticky;top:0;background:#f1f1ef;color:#32332f;font-size:13px;font-weight:650;white-space:nowrap}
+.inna-table th{position:sticky;top:0;background:#f8f8f8;color:#32332f;font-size:13px;font-weight:650;white-space:nowrap}
 .inna-pages{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:4px;border-top:1px solid #eaeaea}
 .inna-pages button{padding:4px 8px}.inna-pages button:disabled{opacity:.4;cursor:default}
 
 .inna-home {
   --row-pad: clamp(6px, 1.2dvh, 14px);
-  --menu-gap: clamp(4px, 0.8dvh, 8px);
+  --menu-gap: clamp(8px, 1.4dvh, 16px);
   font-size: 14px;
   position: relative;
 }
@@ -109,7 +109,26 @@
 .inna-side summary { border-radius: 4px; }
 .inna-table table { font-size: 14px; line-height: 1.55; }
 .inna-table td:nth-child(2) { color: #272925; }
-.inna-table td:nth-child(2), .inna-table td:nth-child(5) { overflow-wrap: anywhere; }
+.inna-table td { white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.inna-table th:nth-child(3) { width:84px; }
+.inna-table th:nth-child(4) { width:82px; }
+.inna-table th:nth-child(6) { width:104px; }
+.inna-table th:nth-child(7) { width:168px; }
+.inna-table th:last-child { width:72px; }
+.inna-table th:nth-child(2) { width:28%; }
+.inna-recents { padding-top:var(--space); }
+.inna-side button:hover:not(:disabled) { background:#e9e9e9;box-shadow:none;transform:none; }
+.inna-side .inna-nav button[aria-current="page"]:hover { background:#111;color:#fff; }
+.inna-section { min-width:0; }
+.inna-knowledge { font:400 14px/1.55 system-ui,sans-serif;color:#363636; }
+.inna-knowledge .panel { background:#f8f8f8;border:1px solid #eee;border-radius:8px;box-shadow:none; }
+.inna-knowledge .knowledge-query .content-keyword { display:flex;align-items:center;gap:8px;flex:1; }
+.inna-knowledge .knowledge-query input { flex:1;min-width:0;padding:8px 12px; }
+.inna-knowledge .knowledge-management-panel th { font-size:13px;font-weight:650;background:#f8f8f8; }
+.inna-knowledge .knowledge-management-panel td { font-size:14px;padding:var(--row-pad) 12px; }
+.inna-knowledge .knowledge-item-title { display:block;max-width:32ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.inna-knowledge .material-tree-row.selected,.inna-knowledge .knowledge-facet-list>button.active,.inna-knowledge .tabs button.active { background:#111;color:#fff; }
+.inna-knowledge .material-tree-row.selected button { color:inherit; }
 .inna-table time { font-size: 13px; font-variant-numeric: tabular-nums; }
 .inna-status { font-size: 12px; }
 @media(max-height:680px) and (min-width:721px){

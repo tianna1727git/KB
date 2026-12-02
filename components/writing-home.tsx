@@ -4,12 +4,12 @@ import {Archive,ChevronDown,CircleHelp,Feather,Folder,Plus,Search,Settings} from
 import './writing-home.css';
 
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
-type Props={tasks:Task[];user:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
+type Props={view?:'content'|'library'|'knowledge';children?:React.ReactNode;tasks:Task[];user:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
 const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
 const pageSize=10;
 const filters=['All','Completed','In Progress','Attention'];
 
-export function WritingHome({tasks,user,onNavigate,onOpen}:Props){
+export function WritingHome({view='content',children,tasks,user,onNavigate,onOpen}:Props){
  const [filter,setFilter]=useState('All'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
  const [fileCount,setFileCount]=useState<number|null>(null);
  const [page,setPage]=useState(1);
@@ -40,12 +40,12 @@ export function WritingHome({tasks,user,onNavigate,onOpen}:Props){
    <div className="inna-nav">
     <b className="inna-brand">Innatia<span>.</span></b>
     <label className="inna-search"><Search size={17}/><input type="search" aria-label="Search tasks" placeholder="Search ..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label>
-    <button aria-current="page" onClick={()=>{setQuery('');setFilter('All');setPage(1);}}><Feather/>Inna</button>
-    <button onClick={()=>onNavigate('library')}><Folder/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
-    <button onClick={()=>onNavigate('knowledge')}><Archive/>Chunks</button>
+    <button aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setQuery('');setFilter('All');setPage(1);}}><Feather/>Inna</button>
+    <button aria-current={view==='library'?'page':undefined} onClick={()=>onNavigate('library')}><Folder/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
+    <button aria-current={view==='knowledge'?'page':undefined} onClick={()=>onNavigate('knowledge')}><Archive/>Chunks</button>
    </div>
    <details className="inna-recents" open><summary>Recents<ChevronDown/></summary>
-    <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
+    <div>{recent.filter(t=>view==='content'||t.title.toLowerCase().includes(query.trim().toLowerCase())).slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
     <details><summary><Settings/>Settings<ChevronDown/></summary><button onClick={()=>onNavigate('settings')}>Workspace settings</button><button onClick={()=>onNavigate('agents')}>Agents</button></details>
@@ -53,16 +53,18 @@ export function WritingHome({tasks,user,onNavigate,onOpen}:Props){
    </div>
   </aside>
   <main className="inna-main">
+   {children ? <div className={'inna-section inna-'+view}>{children}</div> : <>
    <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
    <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setPage(1);}}>{f}</button>)}</div>
    <div className="inna-table"><div className="inna-scroll"><table><thead><tr><th><input ref={selectAll} type="checkbox" aria-label="Select visible tasks" checked={allSelected} disabled={!visible.length} onChange={()=>setSelected(allSelected?selected.filter(id=>!visible.some(t=>t.id===id)):[...new Set([...selected,...visible.map(t=>t.id)])])}/></th>{['Task Title','Task Type','Channel','TA','Status','Updated','Action'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
-    <tbody>{visible.map(t=><tr key={t.id} data-selected={selected.includes(t.id)}><td><input type="checkbox" aria-label={'Select '+t.title} checked={selected.includes(t.id)} onChange={e=>setSelected(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/></td><td>{t.title}</td><td>{t.taskType||'SEO'}</td><td>{t.platform}</td><td>{t.audience||'—'}</td><td><span className="inna-status">{statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>onOpen(t.id)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{tasks.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
+    <tbody>{visible.map(t=><tr key={t.id} data-selected={selected.includes(t.id)}><td><input type="checkbox" aria-label={'Select '+t.title} checked={selected.includes(t.id)} onChange={e=>setSelected(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/></td><td title={t.title}>{t.title}</td><td title={t.taskType||'SEO'}>{t.taskType||'SEO'}</td><td title={t.platform}>{t.platform}</td><td title={t.audience}>{t.audience||'—'}</td><td><span className="inna-status">{statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>onOpen(t.id)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{tasks.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
     {pages>1&&<nav className="inna-pages" aria-label="Task pages">
      <button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Previous</button>
      <span aria-live="polite">{currentPage} / {pages}</span>
      <button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Next</button>
     </nav>}
    </div>
+   </>}
   </main>
  </div>;
 }
