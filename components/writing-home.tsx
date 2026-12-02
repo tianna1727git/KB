@@ -1,0 +1,53 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import {Archive,ChevronDown,CircleHelp,Feather,Folder,Plus,Search,Settings} from 'lucide-react';
+import './writing-home.css';
+
+type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
+type Props={tasks:Task[];user:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
+const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
+const filters=['All','Completed','In Progress','Attention'];
+
+export function WritingHome({tasks,user,onNavigate,onOpen}:Props){
+ const [filter,setFilter]=useState('All'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
+ const [fileCount,setFileCount]=useState<number|null>(null);
+ const selectAll=useRef<HTMLInputElement>(null);
+ useEffect(()=>{
+  const controller=new AbortController();
+  fetch('/api/studio/library',{signal:controller.signal}).then(async r=>{
+   if(r.ok){const data=await r.json();if(Array.isArray(data.files))setFileCount(data.files.length);}
+  }).catch(()=>{});
+  return ()=>controller.abort();
+ },[]);
+ const recent=[...tasks].sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
+ const visible=recent.filter(t=>(filter==='All'||statuses[t.state]===filter)&&
+  [t.title,t.keyword,t.audience,t.platform].some(s=>s?.toLowerCase().includes(query.trim().toLowerCase())));
+ const allSelected=visible.length>0&&visible.every(t=>selected.includes(t.id));
+ useEffect(()=>{if(selectAll.current)selectAll.current.indeterminate=!allSelected&&visible.some(t=>selected.includes(t.id));},[allSelected,visible,selected]);
+ return <div className="inna-home">
+  <aside className="inna-side">
+   <div className="inna-nav">
+    <b className="inna-brand">Innatia<span>.</span></b>
+    <label className="inna-search"><Search size={17}/><input type="search" aria-label="Search tasks" placeholder="Search ..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    <p>Main</p>
+    <button aria-current="page" onClick={()=>{setQuery('');setFilter('All');}}><Feather/>Inna</button>
+    <button onClick={()=>onNavigate('library')}><Folder/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
+    <button onClick={()=>onNavigate('knowledge')}><Archive/>Chunks</button>
+   </div>
+   <details className="inna-recents" open><summary>Recents<ChevronDown/></summary>
+    <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
+   </details>
+   <div className="inna-bottom">
+    <details><summary><Settings/>Settings<ChevronDown/></summary><button onClick={()=>onNavigate('settings')}>Workspace settings</button><button onClick={()=>onNavigate('agents')}>Agents</button></details>
+    <details><summary><CircleHelp/>Help Center<ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
+    <details className="inna-account"><summary><i>{user.name?.slice(0,1)}</i><span>{user.name}<small>{user.email}</small></span><ChevronDown/></summary><a href="/auth/logout" target="_top">Log out</a></details>
+   </div>
+  </aside>
+  <main className="inna-main">
+   <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
+   <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>setFilter(f)}>{f}</button>)}</div>
+   <div className="inna-table"><table><thead><tr><th><input ref={selectAll} type="checkbox" aria-label="Select visible tasks" checked={allSelected} disabled={!visible.length} onChange={()=>setSelected(allSelected?selected.filter(id=>!visible.some(t=>t.id===id)):[...new Set([...selected,...visible.map(t=>t.id)])])}/></th>{['Task Title','Task Type','Channel','TA','Status','Updated','Action'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <tbody>{visible.map(t=><tr key={t.id} data-selected={selected.includes(t.id)}><td><input type="checkbox" aria-label={'Select '+t.title} checked={selected.includes(t.id)} onChange={e=>setSelected(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/></td><td>{t.title}</td><td>{t.taskType||'SEO'}</td><td>{t.platform}</td><td>{t.audience||'—'}</td><td><span className="inna-status">{statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>onOpen(t.id)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{tasks.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
+  </main>
+ </div>;
+}
