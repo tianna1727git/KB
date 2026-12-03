@@ -12,3 +12,6 @@ dialog.seo-launch{box-sizing:border-box;position:fixed;inset:0;margin:auto;width
 .seo-launch details{min-width:0;overflow-wrap:anywhere}.seo-launch summary{cursor:pointer}
 .seo-launch .launch-chunk{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid #eee;padding-bottom:8px}
 .seo-launch footer{margin-top:16px}.seo-launch [role=alert]{color:#9c342a}
+.seo-launch .launch-source{padding:10px 0;border-bottom:1px solid #ebebeb}
+.launch-source-title{font-weight:600}.launch-source:not([open]) .launch-source-title{display:inline-block;max-width:94%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:bottom}
+.seo-launch .launch-source small{margin:4px 0 0 16px}.launch-source mark{background:#fff0aa;color:inherit}.launch-source blockquote{margin:12px 0;padding:8px 12px;border-left:2px solid #999;background:#f7f7f7}

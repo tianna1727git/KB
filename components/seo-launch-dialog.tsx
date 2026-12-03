@@ -11,6 +11,25 @@ const headings = {
 };
 type Step = keyof typeof headings;
 
+function Highlight({text,terms}:{text:string;terms:string[]}){
+  if(!terms.length)return <>{text}</>;
+  const escaped=[...terms].sort((a,b)=>b.length-a.length).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  return <>{text.split(new RegExp('('+escaped.join('|')+')','gi')).map((part,i)=>i%2?<mark key={i}>{part}</mark>:part)}</>;
+}
+function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
+  const types:Record<string,string>={wechat:'微信公众号',website:a.isOwned?'官网':'网站或栏目',rss:'RSS / Atom',faq:'FAQ'};
+  const terms:string[]=a.matched||[];
+  const time=Date.parse(a.publishedAt);
+  const published=Number.isFinite(time)?new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Shanghai'}).format(time)+'（北京时间）':'未提供';
+  return <details className="launch-source"><summary>
+    <span className="launch-source-title"><Highlight text={a.title||'无标题'} terms={terms}/></span>
+    <small>{[types[a.sourceType]||'其他信源',a.sourceName||'来源名称未提供','发布时间：'+published].join(' · ')}</small>
+  </summary>
+  {a.matchEvidence&&<blockquote>命中原文 · <Highlight text={a.matchEvidence} terms={terms}/></blockquote>}
+  {a.content||a.body?<p><Highlight text={a.content||a.body} terms={terms}/></p>:<><p>尚未采集全文。</p>{a.excerpt&&<p>摘要 · <Highlight text={a.excerpt} terms={terms}/></p>}{a.provider==='mangyun'&&a.url&&<button onClick={fetchFull}>获取全文（按实时价格计费）</button>}</>}
+  {a.url&&<a href={a.url} target="_blank" rel="noreferrer">打开原文</a>}</details>;
+}
+
 export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
   const [step,setStep]=useState<Step>('type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
@@ -46,12 +65,15 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       setReport(result);setTopic(-1);go('analysis');
     });
   }
-  function browse(page=1){
-    void run('正在读取信源…',async()=>{
-      const params=new URLSearchParams({q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page)});
-      setArticles(await request('insights?'+params));
-    });
+  async function loadArticles(page:number){
+    const params=new URLSearchParams({q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page)});
+    setArticles(await request('insights?'+params));
   }
+  function browse(page=1){void run('正在读取信源…',()=>loadArticles(page));}
+  function fetchFull(article:Row){void run('正在获取全文…',async()=>{
+    await request('insightsArticleContent',{url:article.url});
+    await loadArticles(articles?.page||1);
+  });}
   function checkSupport(){
     void run('正在检索知识切片…',async()=>{
       const items:Row[]=(await request('writingSupport',{keyword:keyword.trim()})).items;
@@ -92,7 +114,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       {step==='sources'&&<><div className="launch-controls"><label>时间范围<select value={days} onChange={e=>{setDays(Number(e.target.value));setArticles(null);}}>{INSIGHT_DAYS.map(d=><option key={d} value={d}>近 {d} 天</option>)}</select></label>
         <label>内容范围<select value={scope} onChange={e=>{setScope(e.target.value as typeof scope);setArticles(null);}}><option value="related">与「{keyword}」相关</option><option value="all">全部信源内容</option></select></label></div>
         <button onClick={()=>browse()}>查看信源内容</button>
-        {articles&&<><p>共 {articles.total} 篇</p>{articles.items.map((a:Row)=><details key={a.id}><summary>{a.title}</summary><small>{a.sourceName}</small><p>{a.content||a.body||a.excerpt||'暂无正文'}</p>{a.url&&<a href={a.url} target="_blank" rel="noreferrer">查看原文</a>}</details>)}
+        {articles&&<><p>共 {articles.total} 篇</p>{articles.items.map((a:Row)=><SourceResult key={a.id} article={a} fetchFull={()=>fetchFull(a)}/>)}
         {articles.pages>1&&<div><button disabled={articles.page<=1} onClick={()=>browse(articles.page-1)}>上一页</button> {articles.page} / {articles.pages} <button disabled={articles.page>=articles.pages} onClick={()=>browse(articles.page+1)}>下一页</button></div>}</>}
         <button className="launch-primary" onClick={checkSupport}>{articles?'下一步：检查知识切片':'跳过查看，检查知识切片'}</button></>}
       {step==='support'&&<><p>{chunks.length?'请选择支持本次写作的切片，已选 '+selected.length+' / '+chunks.length+' 条。':'当前没有匹配且可用于写作的知识切片。请补充资料后重新检查，或返回调整关键词。'}</p>

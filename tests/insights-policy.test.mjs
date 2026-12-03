@@ -9,3 +9,19 @@ test('eligible references sorted by priority while endnotes retain first-use ord
 globalThis.fetch=async(url,options)=>{if(url==='https://model.test'){catalog=JSON.parse(JSON.parse(options.body).messages[1].content).publicSources;return Response.json({choices:[{message:{content:JSON.stringify({references:sources.map(s=>({referenceId:s.id,url:s.referenceURL,quote,materialIds:['m'],authorityReason:'same fact'}))})}}]});}return new Response('<title>Public</title><p>'+quote+'</p>',{headers:{'content-type':'text/html'}});};try{const r=await resolvePublicEvidence([{id:'m',usageScope:'writing',body:quote}],sources,{allowAlternativePublicSources:true},{AI_URL:'https://model.test',AI_MODEL:'fixture'});assert.deepEqual(catalog.map(s=>s.id),['high','low']);assert.deepEqual(r.evidence.map(s=>s.id),['high','low']);const output=articleMarkdown({title:'Test',markdown:'First[S2], then[S1].',evidence:r.evidence});assert.ok(output.includes('First[1], then[2]'));assert.ok(output.indexOf('(https://example.com/low)')<output.indexOf('(https://example.com/high)'));}finally{globalThis.fetch=old;}});
 
 test('undated FAQ reads its own page and stays outside recent results',async()=>{const result=await collectSource({type:'faq',url:'https://example.com/faq'},{fetcher:async()=>new Response('<title>收款FAQ</title><main><h2>如何核对收款条件？</h2><p>请根据所在地区、平台和账户条件进行核对，不能概括所有账户。</p></main>',{headers:{'content-type':'text/html'}})});assert.equal(result.items.length,1);assert.match(result.items[0].content,/所在地区/);assert.equal(matchInsights('收款',result.items,180).length,0);});
+test('related source results require passage evidence for platform and purchasing, excluding promotion and URL matches',()=>{
+ const items=[
+  ['tax','跨境电商报税',''],['amazon','亚马逊开店','跨境卖家经验'],['different','1688 平台公告','海外采购操作步骤'],
+  ['link','行业简讯','<a href="https://example.org/1688">1688跨境直采</a>'],
+  ['url','海外采购指南','海外采购参考 https://example.org/1688'],
+  ['related','海外买家如何在1688进货','<p>海外买家在1688平台采购商品。</p>'],
+  ['literal','1688跨境直采指南','操作流程']
+ ].map(([id,title,content])=>({id,title,content,publishedAt:'2026-12-01'}));
+ const now=Date.parse('2026-12-03');
+ const found=matchInsights('1688跨境直采',items,7,now);
+ assert.deepEqual(found.map(a=>a.id),['literal','related']);
+ assert.ok(found[1].matched.includes('进货'));
+ assert.equal(found[1].matchEvidence,items[5].title);
+ assert.equal(found[1].content,'海外买家在1688平台采购商品。');
+ assert.equal(matchInsights('',items,7,now).length,items.length);
+});
