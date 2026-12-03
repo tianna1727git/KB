@@ -1,0 +1,14 @@
+dialog.seo-launch{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 32px));max-height:85dvh;overflow:auto;padding:24px;border:1px solid #ebebeb;border-radius:12px;background:white;color:#252525;box-shadow:0 16px 64px #0002;font:14px/1.55 system-ui,sans-serif}
+.seo-launch::backdrop{background:rgb(20 20 24 / 36%)}
+.seo-launch header,.seo-launch footer{display:flex;align-items:center;justify-content:space-between}
+.seo-launch h2{font-weight:600;line-height:1.4;font-family:inherit;font-size:21px;margin:0}
+.seo-launch fieldset,.seo-launch form{display:grid;gap:12px;margin:18px 0 0;border:0;padding:0;min-width:0}
+.seo-launch form{margin:0}.seo-launch label{display:grid;gap:5px}
+.seo-launch button,.seo-launch select,.seo-launch input:not([type=checkbox]){font:inherit;color:inherit;background:#fff;border:1px solid #dedede;border-radius:6px;padding:8px 12px;min-width:0}
+.seo-launch button{cursor:pointer}.seo-launch button:disabled{opacity:.45;cursor:default}
+.seo-launch .launch-primary{background:#151515;color:#fff}
+.seo-launch small{display:block;color:#666}.seo-launch p{margin:4px 0;white-space:pre-line}
+.seo-launch .launch-choices,.seo-launch .launch-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.seo-launch details{min-width:0;overflow-wrap:anywhere}.seo-launch summary{cursor:pointer}
+.seo-launch .launch-chunk{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid #eee;padding-bottom:8px}
+.seo-launch footer{margin-top:16px}.seo-launch [role=alert]{color:#9c342a}

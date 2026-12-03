@@ -1,0 +1,106 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
+import './seo-launch-dialog.css';
+
+type Row = Record<string,any>;
+type Props = {request:(path:string,body?:Row)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+const headings = {
+  type:'选择任务类型', geo:'GEO', origin:'从哪里开始？', saved:'选择 Saved Insights',
+  brief:'新建 SEO 任务', analysis:'关键词分析结果', sources:'查看近期信源', support:'知识库切片支持情况'
+};
+type Step = keyof typeof headings;
+
+export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
+  const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
+  const [step,setStep]=useState<Step>('type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
+  const [saved,setSaved]=useState<Row[]>([]),[personas,setPersonas]=useState<Row[]>([]);
+  const [keyword,setKeyword]=useState(''),[personaId,setPersonaId]=useState(''),[audience,setAudience]=useState('');
+  const [report,setReport]=useState<Row>({}),[topic,setTopic]=useState(-1),[fromSaved,setFromSaved]=useState(false);
+  const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
+  const [chunks,setChunks]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]);
+  useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
+  function go(next:Step){setError('');setStep(next);}
+  async function run(label:string,operation:()=>Promise<void>){
+    if(lock.current)return;
+    lock.current=true;setBusy(label);setError('');
+    try{await operation();}catch(e){setError(e instanceof Error?e.message:'请求失败，请重试');}
+    finally{lock.current=false;setBusy('');}
+  }
+  function begin(savedMode:boolean){
+    void run('正在加载…',async()=>{
+      if(savedMode)setSaved((await request('insightsSavedResearch')).items||[]);
+      else setPersonas(((await request('personaSettings')).personas||[]).filter((p:Row)=>p.enabled));
+      setFromSaved(savedMode);setArticles(null);setKeyword('');setPersonaId('');setAudience('');setDays(15);
+      go(savedMode?'saved':'brief');
+    });
+  }
+  function restore(item:Row){
+    setKeyword(item.keyword);setAudience(item.audience||'');setDays(item.days||15);
+    setReport({...item.report,savedId:item.id,savedAt:item.savedAt});
+    setTopic(item.workflow?.selectedTopic??-1);go('analysis');
+  }
+  function analyze(){
+    void run('正在分析关键词…',async()=>{
+      const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days});
+      setReport(result);setTopic(-1);go('analysis');
+    });
+  }
+  function browse(page=1){
+    void run('正在读取信源…',async()=>{
+      const params=new URLSearchParams({q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page)});
+      setArticles(await request('insights?'+params));
+    });
+  }
+  function checkSupport(){
+    void run('正在检索知识切片…',async()=>{
+      const items:Row[]=(await request('writingSupport',{keyword:keyword.trim()})).items;
+      setChunks(items);setSelected(items.map(item=>item.id));go('support');
+    });
+  }
+  function write(){
+    void run('正在创建写作任务…',async()=>{
+      const chosen=report.topics?.[topic];
+      const task=await request('createTask',{keyword:keyword.trim(),topic:chosen?.title||keyword.trim(),audience,
+        personaId:personaId||undefined,platform:'官网',autoProduce:true,titleSelection:true,
+        researchSelection:chosen?{id:report.savedId,savedAt:report.savedAt,index:topic}:undefined,
+        supportSnapshots:chunks.filter(c=>selected.includes(c.id)).map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}))});
+      onTask(task);
+    });
+  }
+  const back:Partial<Record<Step,Step>>={geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',sources:'analysis',support:'sources'};
+  return <dialog ref={dialog} className="seo-launch" aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
+    <header><h2 id="seo-launch-title">{headings[step]}</h2><button disabled={!!busy} aria-label="关闭" onClick={onClose}>×</button></header>
+    <fieldset disabled={!!busy}>
+      {step==='type'&&<div className="launch-choices"><button onClick={()=>go('origin')}>SEO</button><button onClick={()=>go('geo')}>GEO</button></div>}
+      {step==='geo'&&<p>GEO 写作暂未开放。</p>}
+      {step==='origin'&&<div className="launch-choices"><button onClick={()=>begin(true)}>Saved Insights</button><button onClick={()=>begin(false)}>新的 SEO 任务</button></div>}
+      {step==='saved'&&(saved.length?saved.map(s=><button key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
+      {step==='brief'&&<form onSubmit={e=>{e.preventDefault();analyze();}}>
+        <label>关键词<input autoFocus required maxLength={200} value={keyword} onChange={e=>setKeyword(e.target.value)}/></label>
+        <label>目标读者（TA）<select required value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
+          <option value="">请选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select></label>
+        {!personas.length&&<p>请先在设置中启用目标读者 Persona。</p>}
+        <button className="launch-primary" disabled={!keyword.trim()||!personaId}>分析关键词</button></form>}
+      {step==='analysis'&&<><strong>{keyword}</strong>{audience&&<small>{audience}</small>}
+        <p>相关关键词 {report.researchBasis?.keywordCount??0} 个 · 匹配文章 {report.articleCount??0} 篇</p>
+        {report.demand?.note&&<p>{report.demand.note}</p>}
+        {(report.keywordClusters||[]).map((c:Row,i:number)=><details key={i}><summary>{c.name||c.coreKeyword}</summary><p>{[c.coreKeyword,...(c.relatedKeywords||[])].filter(Boolean).join('、')}</p><p>{c.reason}</p></details>)}
+        {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词簇，可按原关键词继续。</p>}
+        {!!report.topics?.length&&<label>写作方向<select value={topic} onChange={e=>setTopic(Number(e.target.value))}><option value={-1}>沿用关键词「{keyword}」</option>{report.topics.map((t:Row,i:number)=><option key={i} value={i}>{t.title}</option>)}</select></label>}
+        <button className="launch-primary" onClick={()=>go('sources')}>下一步：信源内容</button></>}
+      {step==='sources'&&<><div className="launch-controls"><label>时间范围<select value={days} onChange={e=>{setDays(Number(e.target.value));setArticles(null);}}>{INSIGHT_DAYS.map(d=><option key={d} value={d}>近 {d} 天</option>)}</select></label>
+        <label>内容范围<select value={scope} onChange={e=>{setScope(e.target.value as typeof scope);setArticles(null);}}><option value="related">与「{keyword}」相关</option><option value="all">全部信源内容</option></select></label></div>
+        <button onClick={()=>browse()}>查看信源内容</button>
+        {articles&&<><p>共 {articles.total} 篇</p>{articles.items.map((a:Row)=><details key={a.id}><summary>{a.title}</summary><small>{a.sourceName}</small><p>{a.content||a.body||a.excerpt||'暂无正文'}</p>{a.url&&<a href={a.url} target="_blank" rel="noreferrer">查看原文</a>}</details>)}
+        {articles.pages>1&&<div><button disabled={articles.page<=1} onClick={()=>browse(articles.page-1)}>上一页</button> {articles.page} / {articles.pages} <button disabled={articles.page>=articles.pages} onClick={()=>browse(articles.page+1)}>下一页</button></div>}</>}
+        <button className="launch-primary" onClick={checkSupport}>{articles?'下一步：检查知识切片':'跳过查看，检查知识切片'}</button></>}
+      {step==='support'&&<><p>{chunks.length?'请选择支持本次写作的切片，已选 '+selected.length+' / '+chunks.length+' 条。':'当前没有匹配且可用于写作的知识切片。请补充资料后重新检查，或返回调整关键词。'}</p>
+        {chunks.map(c=><div className="launch-chunk" key={c.id}><input type="checkbox" aria-label={'选用 '+c.title} checked={selected.includes(c.id)} onChange={e=>setSelected(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/><details><summary>{c.title}</summary><small>{c.sourceName}</small><p>{c.excerpt}</p></details></div>)}
+        <button onClick={checkSupport}>重新检查</button>{!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
+        <button className="launch-primary" disabled={!selected.length||!modelReady} onClick={write}>开始写作</button></>}
+    </fieldset>
+    {busy&&<p role="status">{busy}</p>}{error&&<p role="alert">{error}</p>}
+    {back[step]&&<footer><button disabled={!!busy} onClick={()=>go(back[step]!)}>上一步</button></footer>}
+  </dialog>;
+}

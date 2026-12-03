@@ -193,6 +193,20 @@ export async function api(req:Request,env:any){try{
  if(action==='knowledgeMeta'){const k=await get(b.id,'chunk');if(k.state==='approved')fail('请先撤回确认再修改分类');if(k.revision!==b.revision)fail('条目已变化，请刷新',409);const types=['产品说明','规则与条件','费用与计算','操作流程','市场研究','客户案例'];if(!types.includes(b.type))fail('知识类型无效');const values:any={type:b.type,classification:'人工确认'};for(const key of ['products','platforms','regions','keywords']){if(!Array.isArray(b[key])||b[key].length>30||b[key].some((v:any)=>typeof v!=='string'||v.length>100))fail('标签格式无效');values[key]=[...new Set(b[key].map((v:string)=>v.trim()).filter(Boolean))];}return json(await save(k,values));}
  if(action==='documentSettings'){const d=await get(b.id,'document');if(d.revision!==b.revision||d.supersededBy)fail('资料已更新或被替代，请刷新',409);if(!['产品','品牌','法务','市场研究','客户案例','其他'].includes(b.category)||!['fact','rule','both'].includes(b.purpose)||typeof b.source!=='string'||!b.source.trim()||b.source.length>500||String(b.region||'').length>200)fail('资料设置格式无效');const effective=String(b.effective||''),expires=String(b.expires||'');if(effective&&!Number.isFinite(Date.parse(effective))||expires&&(!Number.isFinite(Date.parse(expires))||effective&&Date.parse(expires)<=Date.parse(effective)))fail('请核对生效与到期日期');const next=await save(d,{category:b.category,purpose:b.purpose,source:b.source.trim(),region:String(b.region||''),effective,expires,external:b.external===true});for(const k of (await list('chunk')).filter((k:R)=>k.docId===d.id))await save(k,{docRevision:next.revision,category:next.category,purpose:next.purpose,region:next.region,external:next.external});return json(next);}
  if(action==='documentPermission'){const d=await get(b.id,'document');if(d.revision!==b.revision)fail('资料已变化，请刷新',409);const next=await save(d,{external:b.external===true});for(const k of (await list('chunk')).filter((k:R)=>k.docId===d.id))await save(k,{external:next.external,docRevision:next.revision});return json(next);}
+ async function writingSupport(keyword:string){
+  const documents=await docs();
+  const facts=inheritUsage(await list('chunk'),documents).filter((k:R)=>k.purpose!=='rule'&&canUse(k,documents));
+  const matches=retrieveKnowledge(keyword,facts,documents);
+  if(!matches.terms.length)return [];
+  return matches.items.slice(0,20).map((k:R)=>({
+   id:k.id,title:k.title,excerpt:String(k.body||'').slice(0,480),docId:k.docId,
+   sourceName:documents.find((d:R)=>d.id===k.docId)?.name,revision:k.revision,docRevision:k.docRevision,usageRevision:k.usageRevision,usageScope:k.usageScope
+  }));
+ }
+ if(action==='writingSupport'){
+  const keyword=String(b.keyword||'').trim();if(!keyword||keyword.length>200)fail('请输入有效关键词');
+  return json({items:await writingSupport(keyword)});
+ }
  if(action==='prepareSources'){
  const t=await get(b.id,'task');if(t.stage!=='sources'||t.state==='running'||t.revision!==b.revision)fail('任务状态已变化',409);
  const sourceDocs=await docs(),sourceChunks=await currentChunks(),diagnostics=sourceDiagnostics(sourceChunks,sourceDocs,t.keyword),facts=sourceChunks.filter((k:R)=>canUse(k,sourceDocs)&&k.purpose!=='rule'),queries=topicQueries(t.keyword),retrieval=retrieveKnowledge(t.keyword,facts,sourceDocs),found=[...retrieval.items];
@@ -281,7 +295,18 @@ export async function api(req:Request,env:any){try{
   writingBrief={...chosen,title:topic,seedKeyword:keyword,audience:persona?.title||audience,researchDate:saved.savedAt,
    sourceUsage:'Sources仅用于选题和结构参考。产品条款、费用和数字须另行核验公开原文。'};
  }
- const t=await create('task',{writingBrief,topic,insightContext,titleSelection:b.titleSelection===true,autoProduce:b.autoProduce===true,platformRulesVersion:SEO_RULES.version,secondaryKeywords:[],writingRules,requestedSources:writingBrief?.knowledgeIds||requestedSources,draftVersion:0,keyword,platform,audience:persona?`${persona.name}｜${persona.title}`:audience,persona:persona?{id:persona.id,name:persona.name,title:persona.title,careerStage:persona.careerStage,goals:persona.goals,challenges:persona.challenges,decisionCriteria:persona.decisionCriteria,communicationStyle:persona.communicationStyle,typicalQuestion:persona.typicalQuestion,notes:persona.notes}:null,description:String(b.description||''),title:topic+'写作任务',executionMode:'api',stage:'sources',events:[],queries:[],evidence:[],rules:[],outline:'',markdown:'',missing:[],issues:[],error:'',round:0},'waiting');return json(t);}
+ let confirmedSupport:R={};
+ if(b.supportSnapshots!==undefined){
+  if(!Array.isArray(b.supportSnapshots)||!b.supportSnapshots.length||b.supportSnapshots.length>20)fail('请选择支持写作的知识切片');
+  const current=await writingSupport(keyword);
+  const snapshots=b.supportSnapshots.map((s:R)=>{
+   const k=current.find((item:R)=>item.id===s?.id);
+   if(!k||k.revision!==s.revision||k.docRevision!==s.docRevision||k.usageRevision!==s.usageRevision)fail('切片已变化，请重新检查知识库支持情况',409);
+   return {id:k.id,docId:k.docId,docRevision:k.docRevision,revision:k.revision,usageRevision:k.usageRevision,usageScope:k.usageScope};
+  });
+  confirmedSupport={stage:'research',sourcesConfirmed:true,selectedSourceIds:snapshots.map((k:R)=>k.id),selectedSourceSnapshots:snapshots};
+ }
+ const t=await create('task',{writingBrief,topic,insightContext,titleSelection:b.titleSelection===true,autoProduce:b.autoProduce===true,platformRulesVersion:SEO_RULES.version,secondaryKeywords:[],writingRules,requestedSources:writingBrief?.knowledgeIds||requestedSources,draftVersion:0,keyword,platform,audience:persona?`${persona.name}｜${persona.title}`:audience,persona:persona?{id:persona.id,name:persona.name,title:persona.title,careerStage:persona.careerStage,goals:persona.goals,challenges:persona.challenges,decisionCriteria:persona.decisionCriteria,communicationStyle:persona.communicationStyle,typicalQuestion:persona.typicalQuestion,notes:persona.notes}:null,description:String(b.description||''),title:topic+'写作任务',executionMode:'api',stage:'sources',...confirmedSupport,events:[],queries:[],evidence:[],rules:[],outline:'',markdown:'',missing:[],issues:[],error:'',round:0},'waiting');return json(t);}
  if(action==='selectTitles'){
  const t=await get(b.id,'task');
  if(t.stage==='batch')return json(await taskView(t));

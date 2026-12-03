@@ -5,6 +5,16 @@ const quote='亚马逊收款应先核对账户主体、收款地区和平台的�
 const modelReply=data=>mock.get('https://model.test').intercept({path:'/v1/chat/completions',method:'POST'}).reply(200,{choices:[{message:{content:JSON.stringify(data)}}]});
 try{const db=await mf.getD1Database('DB');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))await db.exec(readFileSync('drizzle/'+f,'utf8').replace(/--> statement-breakpoint/g,'').replace(/\n/g,' '));async function insert(id,kind,payload,state='ready'){await db.prepare('INSERT INTO studio_records(id,kind,owner,state,revision,payload,created,updated) VALUES(?,?,?,?,1,?,?,?)').bind(id,kind,'owner',state,JSON.stringify(payload),new Date().toISOString(),new Date().toISOString()).run();}
 await insert('internal-library','library',{name:'内部培训文件.md',sha256:'internal-hash',fileKey:'internal.md',libraryCategory:'Product Guide'},'stored');await insert('internal-doc','document',{name:'内部培训文件.md',libraryId:'internal-library',hash:'internal-hash',fileKey:'internal.md'});await insert('internal-chunk','chunk',{title:'亚马逊收款条件',body:quote,docId:'internal-doc',docRevision:1,purpose:'fact',risks:[],order:0},'approved');await (await mf.getR2Bucket('BUCKET')).put('internal.md',quote);
+const support=await req('writingSupport',{keyword:'亚马逊收款'});
+assert.equal(support.status,200,JSON.stringify(support));
+assert.deepEqual(support.data.items.map(item=>item.id),['internal-chunk']);
+assert.deepEqual((await req('writingSupport',{keyword:'园艺工具'})).data.items,[]);
+const guided={keyword:'亚马逊收款',supportSnapshots:support.data.items};
+assert.equal((await req('createTask',{...guided,supportSnapshots:[]})).status,400);
+assert.equal((await req('createTask',{...guided,supportSnapshots:[{...support.data.items[0],revision:0}]})).status,409);
+const launch=await req('createTask',guided);
+assert.equal(launch.data.stage,'research',JSON.stringify(launch));
+assert.deepEqual(launch.data.selectedSourceIds,['internal-chunk']);
 // An old saved delete policy cannot restore the superseded rule.
 await insert('reference-settings:owner','referenceSettings',{allowAlternativePublicSources:false,unverifiedContent:'delete'},'saved');let policy=(await req('referenceSettings')).data;assert.equal(policy.unverifiedContent,'retain_as_writing');assert.equal(policy.allowAlternativePublicSources,false);
 let t=(await req('createTask',{keyword:'亚马逊收款',platform:'官网',autoProduce:true})).data;t=(await req('prepareSources',{id:t.id,revision:t.revision})).data;assert.equal(t.sourceCandidates.length,1);t=(await req('confirmSources',{id:t.id,revision:t.revision,ids:t.sourceCandidates.map(s=>s.id),snapshots:t.sourceCandidates})).data;
