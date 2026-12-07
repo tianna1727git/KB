@@ -1,4 +1,4 @@
-dialog.seo-launch{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 32px));max-height:85dvh;overflow:auto;padding:24px;border:1px solid #ebebeb;border-radius:12px;background:white;color:#252525;box-shadow:0 16px 64px #0002;font:14px/1.55 system-ui,sans-serif}
+dialog.seo-launch{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 32px));max-height:85dvh;overflow:auto;padding:24px;border:1px solid #ebebeb;border-radius:12px;background:white;color:#252525;box-shadow:0 16px 64px #0002;font:14px/1.55 Inter,system-ui,sans-serif}
 .seo-launch::backdrop{background:rgb(20 20 24 / 36%)}
 .seo-launch header,.seo-launch footer{display:flex;align-items:center;justify-content:space-between}
 .seo-launch h2{font-weight:600;line-height:1.4;font-family:inherit;font-size:21px;margin:0}
@@ -15,3 +15,40 @@ dialog.seo-launch{box-sizing:border-box;position:fixed;inset:0;margin:auto;width
 .seo-launch .launch-source{padding:10px 0;border-bottom:1px solid #ebebeb}
 .launch-source-title{font-weight:600}.launch-source:not([open]) .launch-source-title{display:inline-block;max-width:94%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:bottom}
 .seo-launch .launch-source small{margin:4px 0 0 16px}.launch-source mark{background:#fff0aa;color:inherit}.launch-source blockquote{margin:12px 0;padding:8px 12px;border-left:2px solid #999;background:#f7f7f7}
+
+/* Keep the workbench controls independent of the legacy sketch button states. */
+dialog.seo-launch button {
+  box-shadow: none;
+  transform: none;
+}
+dialog.seo-launch button:hover:not(:disabled) {
+  background: #f3f3f3;
+  border-color: #dedede;
+  color: #111;
+  box-shadow: none;
+  transform: none;
+}
+dialog.seo-launch :is(button, input, select, summary, a):focus-visible {
+  outline: 2px solid #696e58;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+dialog.seo-launch :is(.launch-choices button, .launch-choice):is(:hover, :focus-visible, :active):not(:disabled),
+dialog.seo-launch .launch-primary:not(:disabled) {
+  background: #111;
+  border-color: #111;
+  color: #ebebeb;
+  box-shadow: 0 5px 12px #0003;
+}
+.seo-launch .launch-choice:is(:hover, :focus-visible, :active):not(:disabled) small { color: inherit; }
+dialog.seo-launch button.launch-close,
+dialog.seo-launch button.launch-close:hover:not(:disabled) {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #505050;
+  box-shadow: none;
+}
+dialog.seo-launch button.launch-close:hover:not(:disabled) { color: #111; background: #f3f3f3; }

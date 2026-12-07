@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
+import {X} from 'lucide-react';
 import './seo-launch-dialog.css';
 
 type Row = Record<string,any>;
@@ -92,12 +93,12 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   }
   const back:Partial<Record<Step,Step>>={geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',sources:'analysis',support:'sources'};
   return <dialog ref={dialog} className="seo-launch" aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
-    <header><h2 id="seo-launch-title">{headings[step]}</h2><button disabled={!!busy} aria-label="关闭" onClick={onClose}>×</button></header>
+    <header><h2 id="seo-launch-title">{headings[step]}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy}>
       {step==='type'&&<div className="launch-choices"><button onClick={()=>go('origin')}>SEO</button><button onClick={()=>go('geo')}>GEO</button></div>}
       {step==='geo'&&<p>GEO 写作暂未开放。</p>}
       {step==='origin'&&<div className="launch-choices"><button onClick={()=>begin(true)}>Saved Insights</button><button onClick={()=>begin(false)}>新的 SEO 任务</button></div>}
-      {step==='saved'&&(saved.length?saved.map(s=><button key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
+      {step==='saved'&&(saved.length?saved.map(s=><button className="launch-choice" key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<form onSubmit={e=>{e.preventDefault();analyze();}}>
         <label>关键词<input autoFocus required maxLength={200} value={keyword} onChange={e=>setKeyword(e.target.value)}/></label>
         <label>目标读者（TA）<select required value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
