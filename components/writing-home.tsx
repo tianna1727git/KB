@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {ChevronDown,Plus,Search} from 'lucide-react';
+import {ChevronDown,Plus} from 'lucide-react';
 import './writing-home.css';
 
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
@@ -14,7 +14,7 @@ function MenuIcon({name}:{name:'writing'|'files'|'knowledge'|'settings'|'help'})
 }
 
 export function WritingHome({view='content',children,tasks,user,onNavigate,onOpen}:Props){
- const [filter,setFilter]=useState('All'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
+ const [filter,setFilter]=useState('All'),[selected,setSelected]=useState<string[]>([]);
  const [fileCount,setFileCount]=useState<number|null>(null);
  const [page,setPage]=useState(1);
  const selectAll=useRef<HTMLInputElement>(null);
@@ -26,8 +26,7 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
   return ()=>controller.abort();
  },[]);
  const recent=[...tasks].sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
- const matches=recent.filter(t=>(filter==='All'||statuses[t.state]===filter)&&
-  [t.title,t.keyword,t.audience,t.platform].some(s=>s?.toLowerCase().includes(query.trim().toLowerCase())));
+ const matches=recent.filter(t=>filter==='All'||statuses[t.state]===filter);
  const pages=Math.max(1,Math.ceil(matches.length/pageSize));
  const currentPage=Math.min(page,pages);
  const visible=matches.slice((currentPage-1)*pageSize,currentPage*pageSize);
@@ -43,13 +42,12 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
   <aside className="inna-side">
    <div className="inna-nav">
     <b className="inna-brand">Innatia<span>.</span></b>
-    <label className="inna-search"><Search size={17}/><input type="search" aria-label="Search tasks" placeholder="Search ..." value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label>
-    <button aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setQuery('');setFilter('All');setPage(1);}}><MenuIcon name="writing"/>Inna</button>
+    <button aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/>Inna</button>
     <button aria-current={view==='library'?'page':undefined} onClick={()=>onNavigate('library')}><MenuIcon name="files"/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
     <button aria-current={view==='knowledge'?'page':undefined} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/>Chunks</button>
    </div>
    <details className="inna-recents" open><summary>Recents<ChevronDown/></summary>
-    <div>{recent.filter(t=>view==='content'||t.title.toLowerCase().includes(query.trim().toLowerCase())).slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
+    <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
     <details><summary><MenuIcon name="settings"/>Settings<ChevronDown/></summary><button onClick={()=>onNavigate('settings')}>Workspace settings</button><button onClick={()=>onNavigate('agents')}>Agents</button></details>
