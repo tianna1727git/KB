@@ -1,11 +1,17 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
-import {ArrowRight, Search, Sparkles, X} from 'lucide-react';
+import {ArrowUp, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
+import {spring} from './sidebar-springs';
 
 type Row = Record<string,any>;
-type Props = {request:(path:string,body?:Row)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+type Props = {request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+const promptMotion = {
+  '--prompt-height': spring(420,34),
+  '--prompt-status': spring(380,30),
+  '--prompt-icon': spring(520,30),
+} as React.CSSProperties;
 const headings = {
   type:'选择任务类型', geo:'GEO', origin:'从哪里开始？', saved:'选择Saved Insights',
   brief:'新建SEO任务', analysis:'关键词分析结果', sources:'查看近期信源', support:'知识库切片支持情况'
@@ -90,10 +96,27 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     setReport({...item.report,savedId:item.id,savedAt:item.savedAt});
     setTopic(item.workflow?.selectedTopic??-1);go('analysis');
   }
+  const analysisRequest=useRef<AbortController|null>(null);
+  const mirror=useRef<HTMLDivElement>(null);
+  const [fieldHeight,setFieldHeight]=useState(22);
+  useEffect(()=>{
+    if(step!=='brief'||!mirror.current)return;
+    const observer=new ResizeObserver(([entry])=>setFieldHeight(Math.min(88,Math.max(22,entry.contentRect.height))));
+    observer.observe(mirror.current);
+    return ()=>observer.disconnect();
+  },[step]);
+  useEffect(()=>()=>analysisRequest.current?.abort(),[]);
   function analyze(){
+    if(!keyword.trim()||!personaId||lock.current)return;
     void run('正在分析关键词…',async()=>{
-      const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days});
-      setReport(result);setTopic(-1);go('analysis');
+      const controller=new AbortController();
+      analysisRequest.current=controller;
+      try {
+        const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days},controller.signal);
+        if(!controller.signal.aborted){setReport(result);setTopic(-1);go('analysis');}
+      } catch(e){if(!controller.signal.aborted)throw e;}
+      finally{analysisRequest.current=null;}
+
     });
   }
   async function loadArticles(page:number){
@@ -124,7 +147,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const back:Partial<Record<Step,Step>>={geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',sources:'analysis',support:'sources'};
   return <dialog ref={dialog} className="seo-launch" data-step={step} aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
     <header><h2 id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
-    <fieldset disabled={!!busy}>
+    <fieldset disabled={!!busy&&step!=='brief'}>
       {step==='type'&&<TaskTypeChoices onChoose={go}/>}
       {step==='geo'&&<p>GEO写作暂未开放。</p>}
       {step==='origin'&&<div className="launch-choices launch-origins"><button disabled={saved===null&&!countFailed} onClick={()=>begin(true)}>Saved Insights<span className={saved!==null?"inna-count":undefined} aria-live="polite">{saved!==null?saved.length:countFailed?'重试':'…'}</span></button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
@@ -136,12 +159,28 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
           <ArrowRight size={14} aria-hidden="true"/>
         </button>;
       })}</div>:<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
-      {step==='brief'&&<form onSubmit={e=>{e.preventDefault();analyze();}}>
-        <label>关键词<input autoFocus required maxLength={200} value={keyword} onChange={e=>setKeyword(e.target.value)}/></label>
-        <label>目标读者（TA）<select required value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
-          <option value="">请选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select></label>
+      {step==='brief'&&<>
+        <p className="prompt-question">这次想为谁分析哪个关键词？</p>
+        <form className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();analyze();}}>
+          <div className="prompt-status" role="status">{busy?'正在分析关键词…':''}</div>
+          <div className="prompt-field">
+            <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
+            <textarea autoFocus rows={1} aria-label="关键词" placeholder="输入关键词，例如：1688跨境直采" maxLength={200}
+              value={keyword} readOnly={!!busy} style={{height:fieldHeight}} onChange={e=>setKeyword(e.target.value)}
+              onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(personaId)analyze();else e.currentTarget.form?.reportValidity();}}}/>
+          </div>
+          <div className="prompt-actions">
+            <select aria-label="目标读者" required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
+              <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select>
+            <button className="prompt-send" type={busy?'button':'submit'} disabled={!busy&&(!keyword.trim()||!personaId)}
+              aria-label={busy?'停止等待分析':'发送关键词分析'} title={busy?'停止等待分析':'发送关键词分析'}
+              onClick={e=>{if(busy){e.preventDefault();analysisRequest.current?.abort();}}}>
+              <ArrowUp size={17} aria-hidden="true"/><Square size={11} fill="currentColor" aria-hidden="true"/>
+            </button>
+          </div>
+        </form>
         {!personas.length&&<p>请先在设置中启用目标读者Persona。</p>}
-        <button className="launch-primary" disabled={!keyword.trim()||!personaId}>分析关键词</button></form>}
+      </>}
       {step==='analysis'&&<><strong>{keyword}</strong>{audience&&<small>{audience}</small>}
         <p>相关关键词{report.researchBasis?.keywordCount??0}个 · 匹配文章{report.articleCount??0}篇</p>
         {report.demand?.note&&<p>{report.demand.note}</p>}
@@ -160,7 +199,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         <button onClick={checkSupport}>重新检查</button>{!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
         <button className="launch-primary" disabled={!selected.length||!modelReady} onClick={write}>开始写作</button></>}
     </fieldset>
-    {busy&&<p role="status">{busy}</p>}{error&&<p role="alert">{error}</p>}
+    {busy&&step!=='brief'&&<p role="status">{busy}</p>}{error&&<p role="alert">{error}</p>}
     {back[step]&&<footer><button disabled={!!busy} onClick={()=>go(back[step]!)}>上一步</button></footer>}
   </dialog>;
 }

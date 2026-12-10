@@ -29,7 +29,7 @@ const categories=['产品','品牌','法务','市场研究','客户案例','其�
 const stageNames:R={titles:'选择标题',batch:'批量文稿',sources:'生成文稿',research:'生成文稿',outline:'生成文稿',write:'生成文稿',check:'生成文稿',review:'人工审核',revise:'生成文稿',done:'导出'};
 const statusNames:R={pending:'待确认',approved:'已确认',review:'待确认',ready:'可用',waiting:'待处理',running:'执行中',failed:'需要处理',done:'已交付'};
 const fmt=(s:string)=>s?new Date(s).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-async function api(path:string,body?:any){const form=body instanceof FormData;const r=await fetch('/api/studio/'+path,{method:body?'POST':'GET',headers:body&&!form?{'Content-Type':'application/json'}:{},...(body?{body:form?body:JSON.stringify(body)}:{})});const j=await r.json() as R;if(!r.ok)throw Error(j.error||'请求失败');return j;}
+async function api(path:string,body?:any,signal?:AbortSignal){const form=body instanceof FormData;const r=await fetch('/api/studio/'+path,{signal,method:body?'POST':'GET',headers:body&&!form?{'Content-Type':'application/json'}:{},...(body?{body:form?body:JSON.stringify(body)}:{})});const j=await r.json() as R;if(!r.ok)throw Error(j.error||'请求失败');return j;}
 function Badge({state}:{state:string}){return <span className={'badge '+state}><i/>{statusNames[state]||state}</span>;}
 function Empty({title,description,action,icon:Icon=BookOpen}:{title:string,description:string,action?:React.ReactNode,icon?:any}){return <div className="empty"><div className="empty-icon"><Icon size={28}/></div><h3>{title}</h3><p>{description}</p>{action}</div>;}
 export default function Studio(){

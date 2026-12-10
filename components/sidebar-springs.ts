@@ -1,6 +1,6 @@
 // Sample the reference's mass-one spring at 60 Hz with four integration substeps.
 // CSS interpolates these samples between frames without a continuous JS render loop.
-function spring(stiffness: number, damping: number) {
+export function spring(stiffness: number, damping: number) {
   let position = 0;
   let velocity = 0;
   const samples = ['0'];
