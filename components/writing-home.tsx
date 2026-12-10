@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {ChevronDown,Plus} from 'lucide-react';
+import {ChevronDown,ChevronLeft,Plus} from 'lucide-react';
 import './writing-home.css';
+import {sidebarMotion} from './sidebar-springs';
 
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
 type Props={view?:'content'|'library'|'knowledge';children?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
@@ -14,6 +15,7 @@ function MenuIcon({name}:{name:'writing'|'files'|'knowledge'|'settings'|'help'})
 }
 
 export function WritingHome({view='content',children,tasks,user,onNavigate,onOpen}:Props){
+ const [collapsed,setCollapsed]=useState(false);
  const [filter,setFilter]=useState('All'),[selected,setSelected]=useState<string[]>([]);
  const [fileCount,setFileCount]=useState<number|null>(null);
  const [page,setPage]=useState(1);
@@ -32,26 +34,30 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
  const visible=matches.slice((currentPage-1)*pageSize,currentPage*pageSize);
  const allSelected=visible.length>0&&visible.every(t=>selected.includes(t.id));
  useEffect(()=>{if(selectAll.current)selectAll.current.indeterminate=!allSelected&&visible.some(t=>selected.includes(t.id));},[allSelected,visible,selected]);
- return <div className="inna-home">
+ return <div className="inna-home" data-collapsed={collapsed} style={{...sidebarMotion,'--side-index':['content','library','knowledge'].indexOf(view)} as React.CSSProperties}>
   <div className="inna-profile">
    <button type="button" className="inna-account" popoverTarget="writing-account" disabled={!user} aria-label={user?'Account: '+user.name:'Account'}>
     <span className="inna-avatar" aria-hidden="true">{user?.name?.slice(0,1)||'·'}</span><span>{user?.name}</span><ChevronDown size={15}/>
    </button>
    <div id="writing-account" popover="auto"><strong>{user?.name}</strong><small>{user?.email}</small><a href="/auth/logout" target="_top">Log out</a></div>
   </div>
-  <aside className="inna-side">
+  <aside id="inna-sidebar" className="inna-side">
    <div className="inna-nav">
-    <b className="inna-brand">Innatia<span>.</span></b>
-    <button aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/>Inna</button>
-    <button aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/>Files{fileCount!==null&&<small>{fileCount}</small>}</button>
-    <button aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/>Chunks</button>
+    <div className="inna-nav-heading"><b className="inna-brand">Innatia<span>.</span></b>
+     <button className="inna-toggle" type="button" aria-controls="inna-sidebar" aria-expanded={!collapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}><ChevronLeft/></button>
+    </div>
+    <div className="inna-menu"><span aria-hidden="true" className="inna-menu-highlight"/>
+    <button title="Inna" aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
+    <button aria-label="Files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<small>{fileCount}</small>}</button>
+    <button title="Chunks" aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/><span className="inna-nav-label">Chunks</span></button>
+    </div>
    </div>
    <details className="inna-recents" open><summary>Recents<ChevronDown/></summary>
     <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
-    <details><summary><MenuIcon name="settings"/>Settings<ChevronDown/></summary><button disabled={!user} onClick={()=>onNavigate('settings')}>Workspace settings</button><button disabled={!user} onClick={()=>onNavigate('agents')}>Agents</button></details>
-    <details><summary><MenuIcon name="help"/>Help Center<ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
+    <details><summary title="Settings" onClick={()=>setCollapsed(false)}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span><ChevronDown/></summary><button disabled={!user} onClick={()=>onNavigate('settings')}>Workspace settings</button><button disabled={!user} onClick={()=>onNavigate('agents')}>Agents</button></details>
+    <details><summary title="Help Center" onClick={()=>setCollapsed(false)}><MenuIcon name="help"/><span className="inna-nav-label">Help Center</span><ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
    </div>
   </aside>
   <main className="inna-main">

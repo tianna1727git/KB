@@ -34,7 +34,7 @@ export function KnowledgeSearch({categories,onDetail,onSource,refreshKey=0}:{cat
    <form className="knowledge-query" role="search" onSubmit={event=>{event.preventDefault();submit();}}>
     <div className="content-keyword"><img className="content-search-icon" src="/pencil/seo.svg" width="26" height="26" alt=""/><input ref={inputRef} aria-label="知识检索关键词" placeholder="输入关键词" maxLength={500} value={input} onChange={event=>setInput(event.target.value)}/>
     {input&&<button type="button" className="text-btn knowledge-input-clear" aria-label="清空关键词" onClick={clear}><X size={16}/></button>}</div>
-    <button type="submit" className="primary" disabled={!input.trim()||loading}>{loading?<LoaderCircle size={17} className="spin"/>:<Search size={17}/>}搜索</button>
+    <button type="submit" className="primary" disabled={!input.trim()||loading}>{loading?<LoaderCircle size={17}/>:<Search size={17}/>}搜索</button>
    </form>
    <p className="knowledge-search-hint">从来源资料中查找知识、操作步骤与适用条件</p>
   </header>
@@ -54,7 +54,7 @@ export function KnowledgeSearch({categories,onDetail,onSource,refreshKey=0}:{cat
      <div className="knowledge-results-options"><label className="knowledge-context-toggle"><input type="checkbox" checked={includeContext} onChange={event=>{setIncludeContext(event.target.checked);setPage(1);}}/>显示关联上下文</label><span>按相关度排序</span></div>
      {category!=='all'&&<div className="knowledge-active-filter"><span>资料分类</span><button onClick={()=>chooseCategory('all')}>{categoryLabel(category)}<X size={12}/></button></div>}
      {error&&<div className="banner error" role="alert">{error}<button onClick={()=>setRetry(n=>n+1)}>重试</button></div>}
-     {loading&&<WorkspaceLoading compact/>}
+     {loading&&<WorkspaceLoading/>}
      {!loading&&result?.total===0&&<div className="knowledge-search-start"><Search size={25}/><h3>暂无匹配的知识</h3><p>试试缩短关键词、切换资料分类，或显示关联上下文。</p>{category!=='all'&&<button onClick={()=>chooseCategory('all')}>查看全部分类</button>}</div>}
      {[...groups].map(([name,items])=><section className="knowledge-result-group" key={name}>
       <button className="knowledge-group-heading" aria-expanded={!collapsed.includes(name)} onClick={()=>setCollapsed(values=>values.includes(name)?values.filter(value=>value!==name):[...values,name])}><FolderOpen size={15}/><h3>{categoryLabel(name)}</h3><span>共{result?.categories?.find((item:R)=>item.name===name)?.count||items.length}条 · 本页{items.length}条</span><ChevronDown size={16} className={collapsed.includes(name)?'':'expanded'}/></button>
