@@ -1,5 +1,5 @@
 dialog.seo-launch{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 32px));max-height:85dvh;overflow:auto;padding:24px;border:1px solid #ebebeb;border-radius:12px;background:white;color:#252525;box-shadow:0 16px 64px #0002;font:14px/1.55 Inter,system-ui,sans-serif}
-.seo-launch::backdrop{background:rgb(20 20 24 / 36%)}
+.seo-launch::backdrop{background:rgb(37 45 41 / 23%)}
 .seo-launch header,.seo-launch footer{display:flex;align-items:center;justify-content:space-between}
 .seo-launch h2{font-weight:600;line-height:1.4;font-family:inherit;font-size:21px;margin:0}
 .seo-launch fieldset,.seo-launch form{display:grid;gap:12px;margin:18px 0 0;border:0;padding:0;min-width:0}
@@ -52,3 +52,41 @@ dialog.seo-launch button.launch-close:hover:not(:disabled) {
   box-shadow: none;
 }
 dialog.seo-launch button.launch-close:hover:not(:disabled) { color: #111; background: #f3f3f3; }
+
+/* Use the workbench type scale for both Chinese labels and Latin task names. */
+dialog.seo-launch {
+  padding:clamp(20px,3vw,30px);
+  border-radius:20px;
+  background:#f6f7f4;
+  border-color:rgb(255 255 255 / 90%);
+  box-shadow:inset 0 1px 0 white,0 20px 65px -18px #26352d65,0 2px 7px #26352d17;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  dialog.seo-launch {
+    background:linear-gradient(132deg,#ffffffdc,#f7faf5ab 54%,#f1f1f6bf);
+    -webkit-backdrop-filter:blur(18px) saturate(125%);
+    backdrop-filter:blur(18px) saturate(125%);
+  }
+}
+.launch-types {
+  position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px; padding:5px; border:1px solid #ffffffad; border-radius:14px;
+  background:#edf0eb73; box-shadow:inset 0 1px 5px #25352c13;
+}
+.launch-type-ink {
+  position:absolute; inset:5px auto 5px 5px; width:calc((100% - 18px)/2); border-radius:9px;
+  background:linear-gradient(140deg,#303530,#141614); opacity:0;
+  box-shadow:0 3px 8px #17211926; transition:transform .3s cubic-bezier(.2,.85,.25,1.05),opacity .12s;
+}
+.launch-types[data-side] .launch-type-ink { opacity:1; }
+.launch-types[data-side="1"] .launch-type-ink { transform:translateX(calc(100% + 8px)); }
+dialog.seo-launch .launch-types button,dialog.seo-launch .launch-types button:hover:not(:disabled) {
+  position:relative; display:grid; justify-items:start; align-content:start; text-align:left;
+  padding:16px; background:transparent; border:0; border-radius:9px; color:#323632;
+}
+dialog.seo-launch .launch-types button[data-lit=true],dialog.seo-launch .launch-types button[data-lit=true]:hover:not(:disabled) { color:#ebebeb; }
+.launch-types strong { margin-top:12px; font-size:21px; font-weight:600; line-height:1.4; }
+.launch-types small { font-size:12px; color:inherit; }
+.launch-type-arrow { position:absolute; right:14px; top:16px; opacity:0; }
+.launch-types button[data-lit=true] .launch-type-arrow { opacity:1; }
+@media(prefers-reduced-motion:reduce) { .launch-type-ink { transition:none; } }

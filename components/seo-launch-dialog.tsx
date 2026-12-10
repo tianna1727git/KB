@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
-import {X} from 'lucide-react';
+import {ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 
 type Row = Record<string,any>;
@@ -11,6 +11,23 @@ const headings = {
   brief:'新建SEO任务', analysis:'关键词分析结果', sources:'查看近期信源', support:'知识库切片支持情况'
 };
 type Step = keyof typeof headings;
+
+function TaskTypeChoices({onChoose}:{onChoose:(step:'origin'|'geo')=>void}){
+  const [hover,setHover]=useState<number|null>(null);
+  const [focus,setFocus]=useState<number|null>(null);
+  const active=hover??focus;
+  return <div className="launch-types" data-side={active} onPointerLeave={()=>setHover(null)}>
+    <span className="launch-type-ink" aria-hidden="true"/>
+    {([{name:'SEO',description:'搜索引擎优化',icon:Search,step:'origin'},
+       {name:'GEO',description:'生成式引擎优化',icon:Sparkles,step:'geo'}] as const).map(({name,description,icon:Icon,step},i)=>
+      <button key={name} type="button" data-lit={active===i} aria-label={name} aria-description={description}
+        onPointerEnter={()=>setHover(i)} onFocus={()=>setFocus(i)} onBlur={()=>setFocus(null)}
+        onKeyDown={()=>setHover(null)} onClick={()=>onChoose(step)}>
+        <Icon size={18} aria-hidden="true"/><ArrowRight className="launch-type-arrow" size={16} aria-hidden="true"/>
+        <strong>{name}</strong><small>{description}</small>
+      </button>)}
+  </div>;
+}
 
 function Highlight({text,terms}:{text:string;terms:string[]}){
   if(!terms.length)return <>{text}</>;
@@ -95,7 +112,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   return <dialog ref={dialog} className="seo-launch" aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
     <header><h2 id="seo-launch-title">{headings[step]}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy}>
-      {step==='type'&&<div className="launch-choices"><button onClick={()=>go('origin')}>SEO</button><button onClick={()=>go('geo')}>GEO</button></div>}
+      {step==='type'&&<TaskTypeChoices onChoose={go}/>}
       {step==='geo'&&<p>GEO写作暂未开放。</p>}
       {step==='origin'&&<div className="launch-choices"><button onClick={()=>begin(true)}>Saved Insights</button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
       {step==='saved'&&(saved.length?saved.map(s=><button className="launch-choice" key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
