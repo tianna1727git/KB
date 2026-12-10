@@ -156,3 +156,24 @@ button:is(:hover:not(:disabled),:focus-visible,[aria-current="page"]) > .inna-co
   background:transparent;
   color:inherit;
 }
+
+/* Named-layer important declarations take precedence over legacy pencil field skins. */
+@layer form-fields {
+  :where(input:not([type]), input:is([type=text],[type=email],[type=password],[type=number],[type=search],[type=url],[type=tel],[type=date],[type=datetime-local],[type=time],[type=month]), select, textarea, [role=combobox], [data-slot=input-group], .search-box, .content-keyword, .knowledge-query) {
+    border:0 !important;
+    outline:none !important;
+    box-shadow:none !important;
+    background-image:none !important;
+    background-color:#f4f4f3 !important;
+    border-radius:6px !important;
+    &:where(:hover:not(:disabled)) { background-color:#ededeb !important; }
+    &:where(:focus-within) { background-color:#dadcd5 !important; }
+  }
+  :where(.search-box,.content-keyword,.knowledge-query,[data-slot=input-group]) :is(input,textarea,.content-keyword) {
+    background-color:transparent !important;
+  }
+  select { appearance:auto !important; }
+  @media (forced-colors:active) {
+    :is(input,textarea,select,[role=combobox]):focus-visible { outline:2px solid Highlight !important; }
+  }
+}
