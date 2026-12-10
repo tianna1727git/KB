@@ -175,6 +175,7 @@ button:is(:hover:not(:disabled),:focus-visible,[aria-current="page"]) > .inna-co
   }
   .keyword-prompt .prompt-field textarea { background-color:var(--form-field-surface) !important; }
   select { appearance:auto !important; }
+  .research-reply textarea { background-color:transparent !important; }
   select.prompt-reader-select { appearance:none !important; }
   @media (forced-colors:active) {
     :is(input,textarea,select,[role=combobox]):focus-visible { outline:2px solid Highlight !important; }

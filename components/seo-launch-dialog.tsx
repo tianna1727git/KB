@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {ArrowUp, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
@@ -54,6 +54,31 @@ function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
   {a.matchEvidence&&<blockquote>命中原文 · <Highlight text={a.matchEvidence} terms={terms}/></blockquote>}
   {a.content||a.body?<p><Highlight text={a.content||a.body} terms={terms}/></p>:<><p>尚未采集全文。</p>{a.excerpt&&<p>摘要 · <Highlight text={a.excerpt} terms={terms}/></p>}{a.provider==='mangyun'&&a.url&&<button onClick={fetchFull}>获取全文（按实时价格计费）</button>}</>}
   {a.url&&<a href={a.url} target="_blank" rel="noreferrer">打开原文</a>}</details>;
+}
+
+function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
+  const [query,setQuery]=useState('');
+  const [page,setPage]=useState(0);
+  const matches=useMemo(()=>{
+    const term=query.trim().toLocaleLowerCase();
+    return term?rows.filter(row=>row.keyword.toLocaleLowerCase().includes(term)):rows;
+  },[rows,query]);
+  const pages=Math.ceil(matches.length/10);
+  const current=Math.min(page,Math.max(0,pages-1));
+  const sources:Record<string,string>={longkeyword:'长尾词',baidutrafficwords:'流量词'};
+  return <details className="research-evidence"><summary>查看{rows.length.toLocaleString('zh-CN')}个候选词</summary>
+    {note&&<p>{note}</p>}
+    <input className="candidate-search" type="search" aria-label="搜索候选词" placeholder="搜索候选词" value={query}
+      onChange={e=>{setQuery(e.target.value);setPage(0);}}/>
+    {matches.length?<table className="candidate-table"><thead><tr><th>关键词</th><th>百度来源</th><th>PC预估</th><th>移动预估</th></tr></thead>
+      <tbody>{matches.slice(current*10,current*10+10).map(row=>{
+        const traffic=row.metrics?.baidutrafficwords,long=row.metrics?.longkeyword;
+        return <tr key={row.keyword}><td title={row.keyword}>{row.keyword}</td><td>{(row.sources||[]).map((id:string)=>sources[id]||id).join('、')}</td>
+          <td>{traffic?.pcSearchVolume??long?.pcSearchVolume??'—'}</td><td>{traffic?.mobileSearchVolume??long?.mobileSearchVolume??'—'}</td></tr>;
+      })}</tbody></table>:<p>{rows.length?'没有匹配的候选词':'暂无候选词'}</p>}
+    {matches.length>0&&<div className="candidate-pages"><small>{current*10+1}–{Math.min(current*10+10,matches.length)} / {matches.length.toLocaleString('zh-CN')}</small>
+      {pages>1&&<><button type="button" disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><button type="button" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>下一页</button></>}</div>}
+  </details>;
 }
 
 export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
@@ -140,6 +165,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     void run('正在根据补充要求调整…',async()=>{
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,feedback:feedback.trim(),savedAt:report.savedAt});
       setReport(next);setTopic(-1);setFeedback('');setArticles(null);
+      if(step==='analysis')go('intent');
     });
   }
   function write(){
@@ -202,14 +228,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       {step==='analysis'&&<>
         <p><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</p>
         <p>{report.observations?.[0]||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
-        <details className="research-evidence"><summary>查看{candidates.length}个候选词</summary>
-          <p>百度长尾词与流量词按词去重。流量为预估值，缺失指标显示为「—」。</p>
-          {report.demand?.note&&<p>{report.demand.note}</p>}
-          <div className="research-terms">{candidates.map(row=>{
-            const metrics=row.metrics?.baidutrafficwords||row.metrics?.longkeyword||{};
-            return <div key={row.keyword}><strong>{row.keyword}</strong><small>{(row.sources||[]).map((v:string)=>({'longkeyword':'百度长尾词','baidutrafficwords':'百度流量词'}[v]||v)).join('、')} · PC预估 {metrics.pcSearchVolume??'—'} · 移动预估 {metrics.mobileSearchVolume??'—'}</small></div>;
-          })}</div>
-        </details>
+        <CandidateTerms rows={candidates} note={report.demand?.note}/>
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
@@ -238,12 +257,12 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         <details className="research-evidence"><summary>查看选题依据</summary><p>{chosen?.reason||'主题来自你输入的关键词。'}</p>{(chosen?.evidence||[]).map((v:string,i:number)=><p key={i}>{v}</p>)}<small>已选知识切片</small><p>{chunks.filter(c=>selected.includes(c.id)).map(c=>c.title).join('、')}</p></details>
       </>}
       {stageIndex>=0&&<>
-        {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Inna</small>{turn.reply}</p></div>)}</section>}
+        {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
         <form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
-          <textarea aria-label="补充写作要求" placeholder="补充读者、排除词，或调整写作角度…" rows={2} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>
+          <textarea aria-label="补充写作要求" placeholder="给Innatia发消息…" rows={2} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>
           <button className="launch-primary" disabled={!feedback.trim()} aria-label="发送补充要求"><ArrowUp size={16}/></button>
         </form>
-        <button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['确认并分析意图','核对信源与知识切片','确认依据并选择方向','开始写作'][stageIndex]}</button>
+        {(!feedback.trim()||stageIndex!==0)&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['直接查看搜索意图','核对信源与知识切片','确认依据并选择方向','开始写作'][stageIndex]}</button>}
       </>}
     </fieldset>
     {busy&&step!=='brief'&&<p role="status">{busy}</p>}{error&&<p role="alert">{error}</p>}
