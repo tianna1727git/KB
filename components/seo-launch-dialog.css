@@ -120,11 +120,12 @@ dialog.seo-launch[data-step=brief] { width:min(470px,calc(100vw - 32px)); }
 .prompt-measure { position:absolute; visibility:hidden; pointer-events:none; }
 .prompt-field textarea { display:block; resize:none; transition:height var(--prompt-height); }
 .prompt-actions { margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.prompt-actions select { flex:1; min-width:0; height:38px; padding:8px 12px; text-overflow:ellipsis; }
+.prompt-reader { position:relative; flex:1; min-width:0; }
+.prompt-reader > svg { position:absolute; right:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:#626262; }
+.prompt-actions .prompt-reader-select { width:100%; height:38px; padding:8px 38px 8px 12px; text-overflow:ellipsis; }
 dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:not(:disabled) {
   flex:none;position:relative;width:38px;height:38px;padding:0;border:0;border-radius:6px;
 }
-dialog.seo-launch button.prompt-send:disabled { background:#ededeb; color:#88898a; opacity:1; }
 .prompt-send svg { position:absolute;inset:0;margin:auto;transition:transform var(--prompt-icon); }
 .prompt-send svg:last-child { transform:scale(0); }
 .keyword-prompt[data-busy=true] .prompt-send svg:first-child { transform:rotate(90deg) scale(0); }

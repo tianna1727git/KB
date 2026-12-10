@@ -164,15 +164,16 @@ button:is(:hover:not(:disabled),:focus-visible,[aria-current="page"]) > .inna-co
     outline:none !important;
     box-shadow:none !important;
     background-image:none !important;
-    background-color:#f4f4f3 !important;
+    background-color:#f4f4f4 !important;
     border-radius:6px !important;
-    &:where(:hover:not(:disabled)) { background-color:#ededeb !important; }
-    &:where(:focus-within) { background-color:#dadcd5 !important; }
+    &:where(:hover:not(:disabled)) { background-color:#ededed !important; }
+    &:where(:focus-within) { background-color:#dedede !important; }
   }
   :where(.search-box,.content-keyword,.knowledge-query,[data-slot=input-group]) :is(input,textarea,.content-keyword) {
     background-color:transparent !important;
   }
   select { appearance:auto !important; }
+  select.prompt-reader-select { appearance:none !important; }
   @media (forced-colors:active) {
     :is(input,textarea,select,[role=combobox]):focus-visible { outline:2px solid Highlight !important; }
   }

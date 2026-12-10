@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
-import {ArrowUp, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
+import {ArrowUp, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {spring} from './sidebar-springs';
 
@@ -160,19 +160,19 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </button>;
       })}</div>:<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<>
-        <p className="prompt-question">这次想为谁分析哪个关键词？</p>
+        <p className="prompt-question">为哪个SEO关键词规划内容写作任务？</p>
         <form className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();analyze();}}>
           <div className="prompt-status" role="status">{busy?'正在分析关键词…':''}</div>
           <div className="prompt-field">
             <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
-            <textarea autoFocus rows={1} aria-label="关键词" placeholder="输入关键词，例如：1688跨境直采" maxLength={200}
-              value={keyword} readOnly={!!busy} style={{height:fieldHeight+16}} onChange={e=>setKeyword(e.target.value)}
-              onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(personaId)analyze();else e.currentTarget.form?.reportValidity();}}}/>
+            <textarea autoFocus rows={1} aria-label="关键词" required placeholder="请输入关键词" maxLength={200}
+              value={keyword} readOnly={!!busy} style={{height:fieldHeight+16}} onChange={e=>{const value=e.currentTarget.value;e.currentTarget.setCustomValidity(value.trim()?'':'请输入关键词');setKeyword(value);}}
+              onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!busy)e.currentTarget.form?.requestSubmit();}}}/>
           </div>
           <div className="prompt-actions">
-            <select aria-label="目标读者" required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
-              <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select>
-            <button className="launch-primary prompt-send" type={busy?'button':'submit'} disabled={!busy&&(!keyword.trim()||!personaId)}
+            <div className="prompt-reader"><select className="prompt-reader-select" aria-label="目标读者" required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
+              <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></div>
+            <button className="launch-primary prompt-send" type={busy?'button':'submit'}
               aria-label={busy?'停止等待分析':'发送关键词分析'} title={busy?'停止等待分析':'发送关键词分析'}
               onClick={e=>{if(busy){e.preventDefault();analysisRequest.current?.abort();}}}>
               <ArrowUp size={17} aria-hidden="true"/><Square size={11} fill="currentColor" aria-hidden="true"/>
