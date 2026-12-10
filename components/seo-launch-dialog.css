@@ -143,8 +143,8 @@ dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:
   .prompt-thinking-label { background:none; color:inherit; animation:none; }
   .prompt-thinking-dot { animation:none; }
 }
-.prompt-status { display:flex; align-items:center; gap:8px; height:0;overflow:hidden;opacity:0;font-size:12px;color:#545751;transition:height var(--prompt-status),opacity var(--prompt-status); }
-.keyword-prompt[data-busy=true] .prompt-status { height:30px;opacity:1; }
+.prompt-status { display:flex; align-items:center; gap:8px; height:0; overflow:hidden; opacity:0; font-size:12px; line-height:1.5; color:#545751; transition:height var(--prompt-status),margin-top var(--prompt-status),opacity var(--prompt-status); }
+.keyword-prompt[data-busy=true] .prompt-status { margin-top:12px; height:1.5em; opacity:1; }
 @media(prefers-reduced-motion:reduce) {
   .prompt-field textarea,.prompt-send svg,.prompt-status { transition:none; }
 }
