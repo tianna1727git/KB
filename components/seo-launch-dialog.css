@@ -130,7 +130,20 @@ dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:
 .prompt-send svg:last-child { transform:scale(0); }
 .keyword-prompt[data-busy=true] .prompt-send svg:first-child { transform:rotate(90deg) scale(0); }
 .keyword-prompt[data-busy=true] .prompt-send svg:last-child { transform:scale(1); }
-.prompt-status { height:0;overflow:hidden;opacity:0;font-size:12px;color:#545751;transition:height var(--prompt-status),opacity var(--prompt-status); }
+.keyword-prompt :is(textarea, select):disabled { opacity:.65; cursor:not-allowed; color:#555; }
+.prompt-reader select:disabled + svg { opacity:.45; }
+.prompt-thinking-dot { flex:none; width:8px; height:8px; border-radius:50%; background:#555; animation:prompt-pulse 1s ease-in-out infinite; }
+.prompt-thinking-label {
+  background:linear-gradient(90deg,#666 20%,#171717 50%,#666 80%) 0 0/200% 100%;
+  background-clip:text; color:transparent; animation:prompt-shine 1.4s linear infinite;
+}
+@keyframes prompt-pulse { 50% { transform:scale(.55); opacity:.5; } }
+@keyframes prompt-shine { to { background-position:-200% 0; } }
+@media (forced-colors:active), (prefers-reduced-motion:reduce) {
+  .prompt-thinking-label { background:none; color:inherit; animation:none; }
+  .prompt-thinking-dot { animation:none; }
+}
+.prompt-status { display:flex; align-items:center; gap:8px; height:0;overflow:hidden;opacity:0;font-size:12px;color:#545751;transition:height var(--prompt-status),opacity var(--prompt-status); }
 .keyword-prompt[data-busy=true] .prompt-status { height:30px;opacity:1; }
 @media(prefers-reduced-motion:reduce) {
   .prompt-field textarea,.prompt-send svg,.prompt-status { transition:none; }
