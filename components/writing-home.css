@@ -281,7 +281,7 @@
   .inna-nav,.inna-recents,.inna-bottom { padding-inline:var(--side-inset); transition:padding-inline var(--side-width-motion); }
   .inna-nav-heading { display:flex; align-items:center; height:var(--brand-line); margin-bottom:var(--header-gap); }
   .inna-nav-heading .inna-brand { margin:0; transition:opacity var(--side-arrow-motion); }
-  .inna-nav .inna-toggle { position:absolute; right:0; top:50%; transform:translateY(-50%); display:grid; place-items:center; padding:0; width:36px; height:36px; }
+  .inna-nav .inna-toggle { position:absolute; right:0; inset-block:0; margin-block:auto; display:grid; place-items:center; padding:0; width:36px; height:36px; }
   .inna-nav .inna-toggle:hover { background:#eaeaea; }
   .inna-toggle svg { transition:transform var(--side-arrow-motion); }
   .inna-menu { position:relative; isolation:isolate; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--menu-gap); grid-auto-rows:minmax(40px,auto); }
