@@ -48,7 +48,7 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
     </div>
     <div className="inna-menu"><span aria-hidden="true" className="inna-menu-highlight"/>
     <button title="Inna" aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
-    <button aria-label="Files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<small>{fileCount}</small>}</button>
+    <button aria-label="Files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<span className="inna-count">{fileCount}</span>}</button>
     <button title="Chunks" aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/><span className="inna-nav-label">Chunks</span></button>
     </div>
    </div>

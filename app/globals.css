@@ -141,3 +141,18 @@
 .research-more-details{margin-top:16px}
 .insights-inline-message{margin:12px 0}
 @media(max-width:720px){.content-input-row,.collected-article-layout{grid-template-columns:1fr}.collected-article-layout nav{max-height:280px;border-right:0;border-bottom:1px solid var(--border)}.guided-research-footer{align-items:stretch;flex-direction:column}.saved-research-list{padding:15px}}
+
+.inna-count {
+  margin-inline-start:auto;
+  padding:0 5px;
+  background:#eaeaea;
+  color:#88898a;
+  font:inherit;
+  font-size:12px;
+  line-height:1.5;
+  font-variant-numeric:tabular-nums;
+}
+button:is(:hover:not(:disabled),:focus-visible,[aria-current="page"]) > .inna-count {
+  background:transparent;
+  color:inherit;
+}

@@ -15,8 +15,6 @@
 .inna-side .inna-nav button[aria-current="page"]:hover,
 .inna-bottom details[open] > summary { background:#111;color:#ebebeb;box-shadow:0 5px 12px #0003; }
 .inna-welcome button{background:#111;color:white;box-shadow:0 5px 12px #0003}
-.inna-nav button small{margin-left:auto;background:#eaeaea;padding:0 5px}
-.inna-nav button[aria-current="page"] small{background:transparent;color:inherit}
 .inna-side svg{width:17px;height:17px;flex-shrink:0}
 .inna-recents{flex:1;border-block:1px solid #e6e6e6}
 .inna-side summary{list-style:none}.inna-side summary::-webkit-details-marker{display:none}
@@ -288,10 +286,10 @@
   .inna-menu button { margin:0 !important; min-width:0; overflow:hidden; white-space:nowrap; }
   .inna-menu-highlight { display:block; position:absolute; inset:0 0 auto; height:calc((100% - 2 * var(--menu-gap)) / 3); transform:translateY(calc(var(--side-index) * (100% + var(--menu-gap)))); transition:transform var(--side-selection-motion); background:#111; box-shadow:0 5px 12px #0003; border-radius:4px; z-index:-1; }
   .inna-side .inna-menu button[aria-current=page],.inna-side .inna-menu button[aria-current=page]:hover { background:transparent; box-shadow:none; }
-  .inna-nav-label,.inna-menu small { display:inline-block; white-space:nowrap; transition:opacity var(--side-label-motion),transform var(--side-label-motion); transition-delay:var(--label-delay,60ms); }
+  .inna-nav-label,.inna-menu .inna-count { display:inline-block; white-space:nowrap; transition:opacity var(--side-label-motion),transform var(--side-label-motion); transition-delay:var(--label-delay,60ms); }
   .inna-menu button:nth-of-type(2) { --label-delay:100ms; }
   .inna-menu button:nth-of-type(3) { --label-delay:140ms; }
-  [data-collapsed=true] .inna-nav-label,[data-collapsed=true] .inna-menu small { opacity:0; transform:translateX(-10px); transition-delay:0s; }
+  [data-collapsed=true] .inna-nav-label,[data-collapsed=true] .inna-menu .inna-count { opacity:0; transform:translateX(-10px); transition-delay:0s; }
   [data-collapsed=true] .inna-brand { opacity:0; }
   [data-collapsed=true] .inna-toggle { right:5px; }
   [data-collapsed=true] .inna-toggle svg { transform:rotate(180deg); }

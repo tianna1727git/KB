@@ -93,4 +93,4 @@ dialog.seo-launch .launch-types button[data-lit=true],dialog.seo-launch .launch-
 
 .seo-launch .launch-origins { grid-template-columns:minmax(0,1fr); gap:8px; }
 .seo-launch .launch-origins button { display:flex; align-items:center; justify-content:space-between; text-align:left; }
-.launch-origins button span { font-variant-numeric:tabular-nums; }
+dialog.seo-launch[data-step="origin"] { width:min(400px,calc(100vw - 32px)); padding:clamp(18px,3vw,24px); }

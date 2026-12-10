@@ -120,12 +120,12 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     });
   }
   const back:Partial<Record<Step,Step>>={geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',sources:'analysis',support:'sources'};
-  return <dialog ref={dialog} className="seo-launch" aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
+  return <dialog ref={dialog} className="seo-launch" data-step={step} aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
     <header><h2 id="seo-launch-title">{headings[step]}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy}>
       {step==='type'&&<TaskTypeChoices onChoose={go}/>}
       {step==='geo'&&<p>GEO写作暂未开放。</p>}
-      {step==='origin'&&<div className="launch-choices launch-origins"><button disabled={saved===null&&!countFailed} onClick={()=>begin(true)}>Saved Insights<span aria-live="polite">{saved!==null?saved.length:countFailed?'重试':'…'}</span></button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
+      {step==='origin'&&<div className="launch-choices launch-origins"><button disabled={saved===null&&!countFailed} onClick={()=>begin(true)}>Saved Insights<span className={saved!==null?"inna-count":undefined} aria-live="polite">{saved!==null?saved.length:countFailed?'重试':'…'}</span></button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
       {step==='saved'&&(saved?.length?saved.map(s=><button className="launch-choice" key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<form onSubmit={e=>{e.preventDefault();analyze();}}>
         <label>关键词<input autoFocus required maxLength={200} value={keyword} onChange={e=>setKeyword(e.target.value)}/></label>
