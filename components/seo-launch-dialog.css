@@ -90,3 +90,7 @@ dialog.seo-launch .launch-types button[data-lit=true],dialog.seo-launch .launch-
 .launch-type-arrow { position:absolute; right:14px; top:16px; opacity:0; }
 .launch-types button[data-lit=true] .launch-type-arrow { opacity:1; }
 @media(prefers-reduced-motion:reduce) { .launch-type-ink { transition:none; } }
+
+.seo-launch .launch-origins { grid-template-columns:minmax(0,1fr); gap:8px; }
+.seo-launch .launch-origins button { display:flex; align-items:center; justify-content:space-between; text-align:left; }
+.launch-origins button span { font-variant-numeric:tabular-nums; }

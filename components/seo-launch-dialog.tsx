@@ -51,12 +51,23 @@ function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
 export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
   const [step,setStep]=useState<Step>('type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
-  const [saved,setSaved]=useState<Row[]>([]),[personas,setPersonas]=useState<Row[]>([]);
+  const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
   const [keyword,setKeyword]=useState(''),[personaId,setPersonaId]=useState(''),[audience,setAudience]=useState('');
   const [report,setReport]=useState<Row>({}),[topic,setTopic]=useState(-1),[fromSaved,setFromSaved]=useState(false);
   const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
   const [chunks,setChunks]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]);
   useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
+  const [countFailed,setCountFailed]=useState(false);
+  useEffect(()=>{
+    if(step!=='origin')return;
+    let active=true;
+    setSaved(null);
+    setCountFailed(false);
+    request('insightsSavedResearch').then(result=>{
+      if(active)setSaved(result.items||[]);
+    }).catch(()=>{if(active)setCountFailed(true);});
+    return ()=>{active=false;};
+  },[step,request]);
   function go(next:Step){setError('');setStep(next);}
   async function run(label:string,operation:()=>Promise<void>){
     if(lock.current)return;
@@ -66,8 +77,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   }
   function begin(savedMode:boolean){
     void run('正在加载…',async()=>{
-      if(savedMode)setSaved((await request('insightsSavedResearch')).items||[]);
-      else setPersonas(((await request('personaSettings')).personas||[]).filter((p:Row)=>p.enabled));
+      if(savedMode && saved===null)setSaved((await request('insightsSavedResearch')).items||[]);
+      if(!savedMode)setPersonas(((await request('personaSettings')).personas||[]).filter((p:Row)=>p.enabled));
       setFromSaved(savedMode);setArticles(null);setKeyword('');setPersonaId('');setAudience('');setDays(15);
       go(savedMode?'saved':'brief');
     });
@@ -114,8 +125,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     <fieldset disabled={!!busy}>
       {step==='type'&&<TaskTypeChoices onChoose={go}/>}
       {step==='geo'&&<p>GEO写作暂未开放。</p>}
-      {step==='origin'&&<div className="launch-choices"><button onClick={()=>begin(true)}>Saved Insights</button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
-      {step==='saved'&&(saved.length?saved.map(s=><button className="launch-choice" key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
+      {step==='origin'&&<div className="launch-choices launch-origins"><button disabled={saved===null&&!countFailed} onClick={()=>begin(true)}>Saved Insights<span aria-live="polite">{saved!==null?saved.length:countFailed?'重试':'…'}</span></button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
+      {step==='saved'&&(saved?.length?saved.map(s=><button className="launch-choice" key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<form onSubmit={e=>{e.preventDefault();analyze();}}>
         <label>关键词<input autoFocus required maxLength={200} value={keyword} onChange={e=>setKeyword(e.target.value)}/></label>
         <label>目标读者（TA）<select required value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
