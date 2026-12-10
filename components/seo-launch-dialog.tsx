@@ -29,6 +29,8 @@ function TaskTypeChoices({onChoose}:{onChoose:(step:'origin'|'geo')=>void}){
   </div>;
 }
 
+const savedDate=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Shanghai'});
+
 function Highlight({text,terms}:{text:string;terms:string[]}){
   if(!terms.length)return <>{text}</>;
   const escaped=[...terms].sort((a,b)=>b.length-a.length).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -121,12 +123,19 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   }
   const back:Partial<Record<Step,Step>>={geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',sources:'analysis',support:'sources'};
   return <dialog ref={dialog} className="seo-launch" data-step={step} aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
-    <header><h2 id="seo-launch-title">{headings[step]}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
+    <header><h2 id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy}>
       {step==='type'&&<TaskTypeChoices onChoose={go}/>}
       {step==='geo'&&<p>GEO写作暂未开放。</p>}
       {step==='origin'&&<div className="launch-choices launch-origins"><button disabled={saved===null&&!countFailed} onClick={()=>begin(true)}>Saved Insights<span className={saved!==null?"inna-count":undefined} aria-live="polite">{saved!==null?saved.length:countFailed?'重试':'…'}</span></button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
-      {step==='saved'&&(saved?.length?saved.map(s=><button className="launch-choice" key={s.id} onClick={()=>restore(s)}>{s.keyword}<small>{[s.audience,new Date(s.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></button>):<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
+      {step==='saved'&&(saved?.length?<div className="launch-saved-list">{saved.map(s=>{
+        const timestamp=Date.parse(s.savedAt);
+        return <button className="launch-saved-row" key={s.id} onClick={()=>restore(s)}>
+          <span className="launch-saved-text"><strong>{s.keyword}</strong>{s.audience&&<small>{s.audience}</small>}</span>
+          <time dateTime={Number.isFinite(timestamp)?s.savedAt:undefined}>{Number.isFinite(timestamp)?savedDate.format(timestamp):'—'}</time>
+          <ArrowRight size={14} aria-hidden="true"/>
+        </button>;
+      })}</div>:<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<form onSubmit={e=>{e.preventDefault();analyze();}}>
         <label>关键词<input autoFocus required maxLength={200} value={keyword} onChange={e=>setKeyword(e.target.value)}/></label>
         <label>目标读者（TA）<select required value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
