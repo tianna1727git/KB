@@ -34,7 +34,8 @@ dialog.seo-launch :is(button, input, select, summary, a):focus-visible {
   border-radius: 6px;
 }
 dialog.seo-launch :is(.launch-choices button, .launch-choice):is(:hover, :focus-visible, :active):not(:disabled),
-dialog.seo-launch .launch-primary:not(:disabled) {
+dialog.seo-launch .launch-primary:not(:disabled),
+dialog.seo-launch button.launch-primary:hover:not(:disabled) {
   background: #111;
   border-color: #111;
   color: #ebebeb;
@@ -113,16 +114,17 @@ dialog.seo-launch button.launch-saved-row:is(:hover,:focus-visible):not(:disable
 .seo-launch[data-step="saved"] footer { border-top:1px solid #0001; padding-top:8px; }
 
 dialog.seo-launch[data-step=brief] { width:min(470px,calc(100vw - 32px)); }
-.seo-launch form.keyword-prompt { display:block; border-radius:12px; padding:14px; background:#fff; }
+.seo-launch form.keyword-prompt { display:block; padding:0; background:transparent; }
 .prompt-field { position:relative; }
-.prompt-field textarea,.prompt-measure { box-sizing:border-box; width:100%; margin:0; padding:0; font:inherit; line-height:22px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.prompt-field textarea,.prompt-measure { box-sizing:border-box; width:100%; margin:0; padding:8px 12px; font:inherit; line-height:22px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .prompt-measure { position:absolute; visibility:hidden; pointer-events:none; }
 .prompt-field textarea { display:block; resize:none; transition:height var(--prompt-height); }
 .prompt-actions { margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.prompt-actions select { max-width:calc(100% - 50px); text-overflow:ellipsis; }
+.prompt-actions select { flex:1; min-width:0; height:38px; padding:8px 12px; text-overflow:ellipsis; }
 dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:not(:disabled) {
-  flex:none;position:relative;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:#111;color:#ebebeb;
+  flex:none;position:relative;width:38px;height:38px;padding:0;border:0;border-radius:6px;
 }
+dialog.seo-launch button.prompt-send:disabled { background:#ededeb; color:#88898a; opacity:1; }
 .prompt-send svg { position:absolute;inset:0;margin:auto;transition:transform var(--prompt-icon); }
 .prompt-send svg:last-child { transform:scale(0); }
 .keyword-prompt[data-busy=true] .prompt-send svg:first-child { transform:rotate(90deg) scale(0); }
@@ -132,3 +134,6 @@ dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:
 @media(prefers-reduced-motion:reduce) {
   .prompt-field textarea,.prompt-send svg,.prompt-status { transition:none; }
 }
+
+dialog.seo-launch button.launch-back { border:0; background:transparent; color:#505050; }
+dialog.seo-launch button.launch-back:hover:not(:disabled) { border:0; background:#ededeb; color:#111; }

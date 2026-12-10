@@ -166,13 +166,13 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
           <div className="prompt-field">
             <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
             <textarea autoFocus rows={1} aria-label="关键词" placeholder="输入关键词，例如：1688跨境直采" maxLength={200}
-              value={keyword} readOnly={!!busy} style={{height:fieldHeight}} onChange={e=>setKeyword(e.target.value)}
+              value={keyword} readOnly={!!busy} style={{height:fieldHeight+16}} onChange={e=>setKeyword(e.target.value)}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(personaId)analyze();else e.currentTarget.form?.reportValidity();}}}/>
           </div>
           <div className="prompt-actions">
             <select aria-label="目标读者" required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
               <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select>
-            <button className="prompt-send" type={busy?'button':'submit'} disabled={!busy&&(!keyword.trim()||!personaId)}
+            <button className="launch-primary prompt-send" type={busy?'button':'submit'} disabled={!busy&&(!keyword.trim()||!personaId)}
               aria-label={busy?'停止等待分析':'发送关键词分析'} title={busy?'停止等待分析':'发送关键词分析'}
               onClick={e=>{if(busy){e.preventDefault();analysisRequest.current?.abort();}}}>
               <ArrowUp size={17} aria-hidden="true"/><Square size={11} fill="currentColor" aria-hidden="true"/>
@@ -200,6 +200,6 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         <button className="launch-primary" disabled={!selected.length||!modelReady} onClick={write}>开始写作</button></>}
     </fieldset>
     {busy&&step!=='brief'&&<p role="status">{busy}</p>}{error&&<p role="alert">{error}</p>}
-    {back[step]&&<footer><button disabled={!!busy} onClick={()=>go(back[step]!)}>上一步</button></footer>}
+    {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}>上一步</button></footer>}
   </dialog>;
 }
