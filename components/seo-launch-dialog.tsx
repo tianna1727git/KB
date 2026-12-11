@@ -65,6 +65,33 @@ function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
   {a.url&&<a href={a.url} target="_blank" rel="noreferrer">打开原文</a>}</details>;
 }
 
+function TopicSources({chosen,report}:{chosen?:Row;report:Row}){
+  const references=new Map<string,Row>();
+  for(const source of chosen?.sourceReferences||[])if(source.url)references.set(source.url,{...source});
+  for(const evidence of chosen?.evidenceDetails||[]){
+    if(evidence.type==='article'&&evidence.url){
+      references.set(evidence.url,{...evidence,...references.get(evidence.url),publishedAt:references.get(evidence.url)?.publishedAt||evidence.date});
+    }
+  }
+  const used=(report.researchBasis?.matches||[]).filter((article:Row)=>article.used);
+  for(const article of used){
+    const ref=references.get(article.url);
+    if(ref&&!ref.excerpt)ref.excerpt=article.excerpt;
+  }
+  const topicRefs=Array.from(references.values());
+  const rows=topicRefs.length?topicRefs:used;
+  return <section><small>{topicRefs.length?'本选题参考的信源':'本次研究的相关信源'}</small>
+    {rows.length===0&&<p>本次研究没有记录外部信源依据。</p>}
+    {rows.map((source:Row)=><details key={source.url} className="launch-source">
+      <summary><span className="launch-source-title">{source.title}</span><small>{[source.source,source.publishedAt?.slice(0,10),source.snapshotDate&&'官网快照 '+source.snapshotDate].filter(Boolean).join(' · ')}</small></summary>
+      {source.excerpt&&<blockquote>{source.excerpt}</blockquote>}
+      {source.borrowableIdea&&<p>{source.borrowableIdea}</p>}
+      {source.payoAngle&&<p>{source.payoAngle}</p>}
+      <a href={source.url} target="_blank" rel="noreferrer">查看信源原文</a>
+    </details>)}
+  </section>;
+}
+
 function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
   const [query,setQuery]=useState('');
   const [page,setPage]=useState(0);
@@ -276,7 +303,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       {step==='support'&&<>
         <label>写作方向<select value={topic} onChange={e=>setTopic(Number(e.target.value))}><option value={-1}>沿用关键词「{keyword}」</option>{(report.topics||[]).map((t:Row,i:number)=><option key={i} value={i}>{t.title}</option>)}</select></label>
         <p>{chosen?.angle||'以原关键词作为写作主题。'}</p>
-        <details className="research-evidence"><summary>查看选题依据</summary><p>{chosen?.reason||'主题来自你输入的关键词。'}</p>{(chosen?.evidence||[]).map((v:string,i:number)=><p key={i}>{v}</p>)}<small>已选知识切片</small><p>{chunks.filter(c=>selected.includes(c.id)).map(c=>c.title).join('、')}</p></details>
+        <details className="research-evidence"><summary>查看选题依据</summary><p>{chosen?.reason||'主题来自你输入的关键词。'}</p>{(chosen?.evidence||[]).map((v:string,i:number)=><p key={i}>{v}</p>)}<small>已选知识切片</small><p>{chunks.filter(c=>selected.includes(c.id)).map(c=>c.title).join('、')}</p><TopicSources chosen={chosen} report={report}/></details>
       </>}
       {stageIndex>=0&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
