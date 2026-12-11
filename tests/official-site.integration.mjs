@@ -22,6 +22,18 @@ try {
  const save=await req('insightsSettings',{sources:[source],revision:0,weeklyEnabled:false,defaultDays:15});
  assert.equal(save.status,200,JSON.stringify(save));
  const collect=async(expected='done')=>{const run=await req('insightsRefresh',{});assert.equal(run.data.state,expected,JSON.stringify(run));};
+ const one=worldFirst1688Paths[0];
+ const existing={url:root+one,title:'已入库的指南',content:'1688采购的最新正文',sourceId:'wf',sourceType:'website'};
+ await db.prepare("INSERT INTO studio_records(id,kind,owner,state,revision,payload,created,updated) VALUES(?,'insightArticle','owner','collected',1,?,?,?)").bind('one-page-test',JSON.stringify(existing),'2026-12-11','2026-12-11').run();
+ const browser='insights?view=seo-browser&q=1688&days=180&includeGuides=1';
+ const result=await req(browser);
+ assert.equal(result.data.total,16);
+ assert.equal(new Set(result.data.items.map(item=>item.url)).size,16);
+ assert.ok(result.data.items.every(item=>item.content.includes('1688')));
+ assert.equal(result.data.items.find(item=>item.url===existing.url).content,existing.content);
+ assert.equal(result.data.items.filter(item=>item.snapshotDate).length,15);
+ assert.equal((await req(browser,undefined,'other')).data.total,0);
+ await db.prepare("DELETE FROM studio_records WHERE id='one-page-test'").run();
  const initial=await req('insightsRefresh',{});
  assert.equal(initial.status,200);
  const summary=await req('insightsSiteStatus?source=wf');

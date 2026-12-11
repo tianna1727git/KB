@@ -58,7 +58,7 @@ function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
   const published=Number.isFinite(time)?new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Shanghai'}).format(time)+'（北京时间）':'未提供';
   return <details className="launch-source"><summary>
     <span className="launch-source-title"><Highlight text={a.title||'无标题'} terms={terms}/></span>
-    <small>{[types[a.sourceType]||'其他信源',a.sourceName||'来源名称未提供','发布时间：'+published].join(' · ')}</small>
+    <small>{[types[a.sourceType]||'其他信源',a.sourceName||'来源名称未提供','发布时间：'+published,...(a.snapshotDate?['官网正文快照 · '+a.snapshotDate]:[])].join(' · ')}</small>
   </summary>
   {a.matchEvidence&&<blockquote>命中原文 · <Highlight text={a.matchEvidence} terms={terms}/></blockquote>}
   {a.content||a.body?<p><Highlight text={a.content||a.body} terms={terms}/></p>:<><p>尚未采集全文。</p>{a.excerpt&&<p>摘要 · <Highlight text={a.excerpt} terms={terms}/></p>}{a.provider==='mangyun'&&a.url&&<button onClick={fetchFull}>获取全文（按实时价格计费）</button>}</>}
@@ -157,7 +157,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     });
   }
   async function loadArticles(page:number){
-    const params=new URLSearchParams({q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page),includeGuides:guides?'1':'0'});
+    const params=new URLSearchParams({view:'seo-browser',q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page),includeGuides:guides?'1':'0'});
     setArticles(await request('insights?'+params));
   }
   function browse(page=1){setSiteNotice('');void run('正在读取信源…',()=>loadArticles(page));}
@@ -264,9 +264,9 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </details>
         <details className="research-evidence"><summary>浏览信源文章</summary><div className="launch-controls"><label>时间范围<select value={days} onChange={e=>{setDays(Number(e.target.value));setArticles(null);}}>{INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}</select></label>
         <label>内容范围<select value={scope} onChange={e=>{setScope(e.target.value as typeof scope);setArticles(null);}}><option value="related">与「{keyword}」相关</option><option value="all">全部信源内容</option></select></label></div>
-        <label style={{display:'flex',alignItems:'center',gap:8}}><input style={{width:'auto',margin:0}} type="checkbox" checked={guides} onChange={e=>{setGuides(e.target.checked);setArticles(null);}}/>包含更早及日期未知的官网产品文档</label>
+        <label style={{display:'flex',alignItems:'center',gap:8}}><input style={{width:'auto',margin:0}} type="checkbox" checked={guides} onChange={e=>{setGuides(e.target.checked);setArticles(null);}}/>包含更早及日期未知的官网参考页</label>
         <button onClick={()=>browse()}>查看信源内容</button>
-        {articles&&<><p>共{articles.total}篇</p>{articles.total===0&&scope==='related'&&<button disabled={!!busy} onClick={collectRelatedSites}>采集官网并重新检索</button>}{siteNotice&&<p role="status">{siteNotice}</p>}{articles.items.map((a:Row)=><SourceResult key={a.id} article={a} fetchFull={()=>fetchFull(a)}/>)}
+        {articles&&<><p>共{articles.total}个页面</p>{articles.total===0&&scope==='related'&&<button disabled={!!busy} onClick={collectRelatedSites}>采集官网并重新检索</button>}{siteNotice&&<p role="status">{siteNotice}</p>}{articles.items.map((a:Row)=><SourceResult key={a.id} article={a} fetchFull={()=>fetchFull(a)}/>)}
         {articles.pages>1&&<div><button disabled={articles.page<=1} onClick={()=>browse(articles.page-1)}>上一页</button><span>{articles.page}/{articles.pages}</span><button disabled={articles.page>=articles.pages} onClick={()=>browse(articles.page+1)}>下一页</button></div>}</>}
         </details>
         <p>{chunks.length?'请选择支持本次写作的切片，已选'+selected.length+'/'+chunks.length+'条。':'当前没有匹配且可用于写作的知识切片。请补充资料后重新检查，或返回调整关键词。'}</p>
