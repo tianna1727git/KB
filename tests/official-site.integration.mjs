@@ -1,0 +1,32 @@
+import {Miniflare,createFetchMock} from 'miniflare';import {build} from 'esbuild';import {mkdirSync,readdirSync,readFileSync} from 'node:fs';import assert from 'node:assert/strict';
+mkdirSync('.sites-runtime/tests',{recursive:true});await build({entryPoints:['tests/worker.ts'],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'.sites-runtime/tests/official-flow.mjs'});const mock=createFetchMock();mock.disableNetConnect();const mf=new Miniflare({modules:true,scriptPath:'.sites-runtime/tests/official-flow.mjs',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],r2Buckets:['BUCKET'],fetchMock:mock});
+async function req(path,body,owner='owner',extra={}){const r=await mf.dispatchFetch('https://studio.test/api/studio/'+path,{method:body?'POST':'GET',headers:{'oai-authenticated-user-id':owner,'oai-authenticated-user-email':'owner@example.com',...extra,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};}
+try {
+ const db=await mf.getD1Database('DB');
+ for(const file of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))
+  await db.exec(readFileSync('drizzle/'+file,'utf8').replace(/--> statement-breakpoint/g,'').replace(/\n/g,' '));
+ const root='https://www.worldfirst.com.cn',site=mock.get(root);
+ const paths=Array.from({length:25},(_,i)=>'/content/articles/guide-'+i);
+ const reply=(path,body)=>site.intercept({path,method:'GET'}).reply(200,body).persist();
+ reply('/cn/','<html><title>官网</title></html>');
+ reply('/robots.txt','Sitemap: '+root+'/content/sitemap.xml');
+ reply('/sitemap.xml','<urlset/>');
+ reply('/content/sitemap.xml','<urlset>'+paths.map(p=>'<url><loc>'+root+p+'</loc></url>').join('')+'</urlset>');
+ for(const path of paths)reply(path,'<title>跨境宝指南</title><article>使用万里汇余额在1688跨境直采中向供应商付款。</article>');
+ const source={id:'wf',name:'万里汇官网',url:root+'/cn/',type:'website',enabled:true};
+ const save=await req('insightsSettings',{sources:[source],revision:0,weeklyEnabled:false,defaultDays:15});
+ assert.equal(save.status,200,JSON.stringify(save));
+ const collect=async()=>{const run=await req('insightsRefresh',{});assert.equal(run.data.state,'done',JSON.stringify(run));};
+ await collect();
+ let status=(await req('insightsSiteStatus?source=wf')).data;
+ assert.ok(status.total>0&&status.total<25,JSON.stringify(status));
+ assert.ok(status.counts.some(s=>s.state==='待采集'&&s.count>0));
+ await collect();await collect();
+ status=(await req('insightsSiteStatus?source=wf&url='+encodeURIComponent(root+paths[24]))).data;
+ assert.equal(status.total,25);assert.equal(status.rows[0].state,'已入库');
+ const search='insights?days=15&q='+encodeURIComponent('1688跨境直采');
+ assert.equal((await req(search)).data.total,0);
+ assert.equal((await req(search+'&includeGuides=1')).data.total,25);
+ assert.equal((await req('insightsSiteStatus?source=wf&url='+encodeURIComponent(root+'/missing'))).data.rows[0].state,'尚未发现');
+ console.log('PASS: 官网分批续采、跨目录站点地图、库存去重、网址诊断和文档时间筛选');
+}finally{await mf.dispose();await mock.close();}
