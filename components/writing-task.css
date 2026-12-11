@@ -1,0 +1,75 @@
+.inna-task {
+  --paper: white;
+  --ink: #222;
+  --muted: #666;
+  --border: var(--list-outline);
+  --purple: #333;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inna-task .page-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: clamp(16px, 2vw, 28px);
+  background: var(--list-surface);
+  border-radius: 8px;
+}
+.inna-task .page-heading > div { flex: 1 1 280px; }
+.inna-task .page-heading h1 { color: #111; font-family: inherit; font-size: clamp(21px, 2vw, 30px); font-weight: 650; line-height: 1.35; }
+.inna-task .page-heading p, .inna-task .writing-summary { color: var(--muted); }
+.inna-task .writing-summary b, .inna-task .writing-details summary { color: #333; }
+.inna-task .panel, .inna-task .writing-journey {
+  border: 1px solid var(--list-divider);
+  border-radius: 8px;
+  background: var(--list-surface);
+  box-shadow: none;
+}
+.inna-task .writing-generation { max-width: none; padding: clamp(16px, 2vw, 28px); }
+.inna-task .writing-generation h2 { text-align: left; font-size: 18px; margin: 0; color: #222; }
+.inna-task .writing-phases { margin: 16px 0 0; }
+.inna-task .writing-phases li, .inna-task .title-option {
+  color: #555;
+  border: 1px solid var(--list-divider);
+  border-radius: 8px;
+  background: white;
+}
+.inna-task .writing-phases li.current, .inna-task .title-option.selected { color: #111; border-color: #888; background: white; }
+.inna-task .writing-journey > div { color: #666; }
+.inna-task .writing-journey .current, .inna-task .writing-journey .finished { color: #222; }
+.inna-task .writing-journey span, .inna-task .writing-phases > li > span { background: #eee; border: 0; color: #555; }
+.inna-task :is(.writing-journey, .writing-phases) :is(.current, .finished) > span { background: #111; color: white; }
+.inna-task .writing-blocker { margin-top: 16px; background: white; color: #333; border-color: var(--list-outline); }
+.inna-task button { padding: 8px 12px; border-radius: 6px; background: #eee; color: #333; }
+.inna-task button:hover:not(:disabled) { background: #e5e5e5; box-shadow: none; transform: none; }
+.inna-task button.primary { background: #111; color: white; }
+.inna-task button.primary:hover:not(:disabled) { background: #292929; }
+.inna-task button.back { background: transparent; margin-bottom: 12px; }
+.inna-task button:disabled { opacity: .5; cursor: default; }
+.inna-task :is(input:not([type=checkbox],[type=radio]), textarea, select) {
+  font: inherit;
+  border: 0;
+  border-radius: 6px !important;
+  background: white !important;
+  box-shadow: none;
+}
+.inna-task input[type=checkbox] { accent-color: #111; }
+@media (max-width: 720px) {
+  .inna-task .writing-journey { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inna-task .writing-phases { grid-template-columns: 1fr; }
+}
+.inna-task :is(.panel, .canvas-workspace, .article-output) {
+  border-color: var(--list-divider) !important;
+  border-radius: 8px !important;
+  box-shadow: none;
+}
+.inna-task :is(.article-output-toolbar, .article-tdk) {
+  background-color: var(--list-surface) !important;
+  border-color: var(--list-divider) !important;
+}
+.inna-task .title-option.selected { box-shadow: inset 0 0 0 1px #888; }
+.inna-task .title-option input { accent-color: #111; }
+.inna-task :is(.title-option small, .title-option p, .title-selection header p, .article-batch-list p, .writing-details, .canvas-seo, .canvas-checks summary, .canvas-endnotes, .canvas-message small, .canvas-message.assistant) { color: var(--muted); }
+.inna-task :is(.canvas-endnotes a, .canvas-endnotes h2, .article-references a) { color: #333; }
+.inna-task .canvas-source-kind { color: #444; background: #eee; }

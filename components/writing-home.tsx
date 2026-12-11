@@ -5,7 +5,7 @@ import './writing-home.css';
 import {sidebarMotion} from './sidebar-springs';
 
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
-type Props={view?:'content'|'library'|'knowledge';children?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
+type Props={view?:'content'|'library'|'knowledge'|'task';children?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
 const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
 const pageSize=10;
 const filters=['All','Completed','In Progress','Attention'];
@@ -34,7 +34,7 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
  const visible=matches.slice((currentPage-1)*pageSize,currentPage*pageSize);
  const allSelected=visible.length>0&&visible.every(t=>selected.includes(t.id));
  useEffect(()=>{if(selectAll.current)selectAll.current.indeterminate=!allSelected&&visible.some(t=>selected.includes(t.id));},[allSelected,visible,selected]);
- return <div className="inna-home" data-collapsed={collapsed} style={{...sidebarMotion,'--side-index':['content','library','knowledge'].indexOf(view)} as React.CSSProperties}>
+ return <div className="inna-home" data-collapsed={collapsed} style={{...sidebarMotion,'--side-index':['content','library','knowledge'].indexOf(view==='task'?'content':view)} as React.CSSProperties}>
   <div className="inna-profile">
    <button type="button" className="inna-account" popoverTarget="writing-account" disabled={!user} aria-label={user?'Account: '+user.name:'Account'}>
     <span className="inna-avatar" aria-hidden="true">{user?.name?.slice(0,1)||'·'}</span><span>{user?.name}</span><ChevronDown size={15}/>
@@ -47,7 +47,7 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
      <button className="inna-toggle" type="button" aria-controls="inna-sidebar" aria-expanded={!collapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}><ChevronLeft/></button>
     </div>
     <div className="inna-menu"><span aria-hidden="true" className="inna-menu-highlight"/>
-    <button title="Inna" aria-current={view==='content'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
+    <button title="Inna" aria-current={view==='content'||view==='task'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
     <button aria-label="Files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<span className="inna-count">{fileCount}</span>}</button>
     <button title="Chunks" aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/><span className="inna-nav-label">Chunks</span></button>
     </div>
