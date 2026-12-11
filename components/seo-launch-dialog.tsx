@@ -96,6 +96,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
   const [keyword,setKeyword]=useState(''),[personaId,setPersonaId]=useState(''),[audience,setAudience]=useState('');
   const [report,setReport]=useState<Row>({}),[topic,setTopic]=useState(-1),[fromSaved,setFromSaved]=useState(false);
+  const [siteNotice,setSiteNotice]=useState('');
   const [guides,setGuides]=useState(true);
   const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
   const [feedback,setFeedback]=useState('');
@@ -159,7 +160,14 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     const params=new URLSearchParams({q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page),includeGuides:guides?'1':'0'});
     setArticles(await request('insights?'+params));
   }
-  function browse(page=1){void run('正在读取信源…',()=>loadArticles(page));}
+  function browse(page=1){setSiteNotice('');void run('正在读取信源…',()=>loadArticles(page));}
+  function collectRelatedSites(){void run('正在采集官网内容…',async()=>{
+    setSiteNotice('');
+    const result=await request('insightsRefresh',{officialKeyword:keyword.trim()});
+    const errors=result.details.filter((d:Row)=>d.error).map((d:Row)=>d.name+'：'+d.error);
+    setSiteNotice(['本轮读取'+result.readCount+'篇官网文章',...errors].join(' · '));
+    await loadArticles(1);
+  });}
   function fetchFull(article:Row){void run('正在获取全文…',async()=>{
     await request('insightsArticleContent',{url:article.url});
     await loadArticles(articles?.page||1);
@@ -256,9 +264,9 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </details>
         <details className="research-evidence"><summary>浏览信源文章</summary><div className="launch-controls"><label>时间范围<select value={days} onChange={e=>{setDays(Number(e.target.value));setArticles(null);}}>{INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}</select></label>
         <label>内容范围<select value={scope} onChange={e=>{setScope(e.target.value as typeof scope);setArticles(null);}}><option value="related">与「{keyword}」相关</option><option value="all">全部信源内容</option></select></label></div>
-        <label><input type="checkbox" checked={guides} onChange={e=>{setGuides(e.target.checked);setArticles(null);}}/>包含更早及日期未知的官网产品文档</label>
+        <label style={{display:'flex',alignItems:'center',gap:8}}><input style={{width:'auto',margin:0}} type="checkbox" checked={guides} onChange={e=>{setGuides(e.target.checked);setArticles(null);}}/>包含更早及日期未知的官网产品文档</label>
         <button onClick={()=>browse()}>查看信源内容</button>
-        {articles&&<><p>共{articles.total}篇</p>{articles.items.map((a:Row)=><SourceResult key={a.id} article={a} fetchFull={()=>fetchFull(a)}/>)}
+        {articles&&<><p>共{articles.total}篇</p>{articles.total===0&&scope==='related'&&<button disabled={!!busy} onClick={collectRelatedSites}>采集官网并重新检索</button>}{siteNotice&&<p role="status">{siteNotice}</p>}{articles.items.map((a:Row)=><SourceResult key={a.id} article={a} fetchFull={()=>fetchFull(a)}/>)}
         {articles.pages>1&&<div><button disabled={articles.page<=1} onClick={()=>browse(articles.page-1)}>上一页</button><span>{articles.page}/{articles.pages}</span><button disabled={articles.page>=articles.pages} onClick={()=>browse(articles.page+1)}>下一页</button></div>}</>}
         </details>
         <p>{chunks.length?'请选择支持本次写作的切片，已选'+selected.length+'/'+chunks.length+'条。':'当前没有匹配且可用于写作的知识切片。请补充资料后重新检查，或返回调整关键词。'}</p>

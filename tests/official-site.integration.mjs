@@ -7,9 +7,10 @@ try {
   await db.exec(readFileSync('drizzle/'+file,'utf8').replace(/--> statement-breakpoint/g,'').replace(/\n/g,' '));
  const root='https://www.worldfirst.com.cn',site=mock.get(root);
  const paths=Array.from({length:25},(_,i)=>'/content/articles/guide-'+i);
+ paths[24]='/content/articles/1688buyersolution/guide';
  const reply=(path,body)=>site.intercept({path,method:'GET'}).reply(200,body).persist();
  reply('/cn/','<html><title>官网</title></html>');
- reply('/robots.txt','Sitemap: '+root+'/content/sitemap.xml');
+ reply('/robots.txt','User-agent: *');
  reply('/sitemap.xml','<urlset/>');
  reply('/content/sitemap.xml','<urlset>'+paths.map(p=>'<url><loc>'+root+p+'</loc></url>').join('')+'</urlset>');
  site.intercept({path:paths[0],method:'GET'}).reply(503,'稍后重试');
@@ -18,7 +19,12 @@ try {
  const save=await req('insightsSettings',{sources:[source],revision:0,weeklyEnabled:false,defaultDays:15});
  assert.equal(save.status,200,JSON.stringify(save));
  const collect=async(expected='done')=>{const run=await req('insightsRefresh',{});assert.equal(run.data.state,expected,JSON.stringify(run));};
- await collect('partial');
+ const targeted=await req('insightsRefresh',{officialKeyword:'1688'});
+ assert.equal(targeted.status,200,JSON.stringify(targeted));
+ assert.equal(targeted.data.details[0].state,'partial');
+ const firstHits=await req('insights?days=180&q=1688&includeGuides=1');
+ assert.ok(firstHits.data.items.some(item=>item.url===root+paths[24]),JSON.stringify(firstHits));
+
  const lookup='insightsSiteStatus?source=wf&url='+encodeURIComponent(root+paths[0]);
  assert.equal((await req(lookup)).data.rows[0].state,'读取失败');
  let status=(await req('insightsSiteStatus?source=wf')).data;
