@@ -12,6 +12,15 @@ const promptMotion = {
   '--prompt-status': spring(380,30),
   '--prompt-icon': spring(520,30),
 } as React.CSSProperties;
+const researchSteps = [
+  ['analysis','关键词'], ['intent','搜索意图'], ['sources','内容依据'], ['support','写作方向']
+] as const;
+const progressMotion = {
+  '--progress-line':spring(160,22), '--progress-fill':spring(260,24),
+  '--progress-check':spring(140,20), '--progress-pop':spring(500,14),
+  '--progress-active':spring(300,26),
+} as React.CSSProperties;
+
 const headings = {
   type:'选择任务类型', geo:'GEO', origin:'从哪里开始？', saved:'选择Saved Insights',
   brief:'新建SEO任务', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', support:'确定写作方向'
@@ -179,8 +188,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     });
   }
   const back:Partial<Record<Step,Step>>={geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',intent:'analysis',sources:'intent',support:'sources'};
-  const stages=['analysis','intent','sources','support'];
-  const stageIndex=stages.indexOf(step);
+  const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=report.demand?.keywords||[];
   const chosen=report.topics?.[topic];
   const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')go('support');else write();};
@@ -222,9 +230,12 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </form>
         {!personas.length&&<p>请先在设置中启用目标读者Persona。</p>}
       </>}
-      {stageIndex>=0&&<div className="research-progress" aria-label={'第'+(stageIndex+1)+'步，共4步'}>
-        {stages.map((id,i)=><span key={id} data-current={i===stageIndex} aria-current={i===stageIndex?'step':undefined}>{['关键词','搜索意图','内容依据','写作方向'][i]}</span>)}
-      </div>}
+      {stageIndex>=0&&<ol className="research-progress" style={progressMotion} aria-label="SEO研究进度">
+        {researchSteps.map(([id,label],i)=><li key={id} data-state={i<stageIndex?'done':i===stageIndex?'current':'pending'} aria-current={i===stageIndex?'step':undefined}>
+          <span className="progress-node" aria-hidden="true"><b>{i+1}</b><svg viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+          <span>{label}</span>
+        </li>)}
+      </ol>}
       {step==='analysis'&&<>
         <p><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</p>
         <p>{report.observations?.[0]||'本轮研究返回了'+candidates.length+'个候选词。'}</p>

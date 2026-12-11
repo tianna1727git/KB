@@ -152,9 +152,27 @@ dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:
 dialog.seo-launch button.launch-back { border:0; background:transparent; color:#505050; }
 dialog.seo-launch button.launch-back:hover:not(:disabled) { border:0; background:#ededeb; color:#111; }
 
-.research-progress { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
-.research-progress span { border-top:2px solid #ccc; padding-top:6px; font-size:12px; color:#666; }
-.research-progress [data-current=true] { border-color:#111; color:#111; font-weight:600; }
+.research-progress { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); list-style:none; margin:0; padding:0; }
+.research-progress li { position:relative; display:grid; justify-items:center; gap:8px; font-size:12px; line-height:1.5; color:#666; }
+.research-progress li:not(:last-child)::before,.research-progress li:not(:last-child)::after {
+  content:""; position:absolute; top:13px; left:50%; width:100%; height:2px; background:#d6d6d6;
+}
+.research-progress li:not(:last-child)::after { background:#222; transform:scaleX(0); transform-origin:left; transition:transform var(--progress-line); }
+.research-progress li[data-state=done]::after { transform:scaleX(1); }
+.progress-node { z-index:1; display:grid; place-items:center; position:relative; width:28px; height:28px; border-radius:50%; background:#e8e8e8; transition:background-color var(--progress-fill),color var(--progress-active); }
+.progress-node svg { position:absolute; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+.progress-node path { stroke-dasharray:1; stroke-dashoffset:1; transition:stroke-dashoffset var(--progress-check); }
+.progress-node b { transition:opacity var(--progress-fill); }
+.research-progress li[data-state=done] .progress-node { background:#343434; color:white; }
+.research-progress li[data-state=done] b { opacity:0; }
+.research-progress li[data-state=done] path { stroke-dashoffset:0; transition-delay:120ms; }
+.research-progress li[data-state=current] { font-weight:600; color:#111; }
+.research-progress li[data-state=current] .progress-node { background:#111; color:white; animation:progress-pop var(--progress-pop); }
+@keyframes progress-pop { from { transform:scale(.75); } to { transform:scale(1); } }
+@media(prefers-reduced-motion:reduce) {
+  .research-progress li:not(:last-child)::after,.research-progress .progress-node,.progress-node b,.progress-node path { transition:none; }
+  .research-progress li[data-state=current] .progress-node { animation:none; }
+}
 .research-group,.research-evidence { background:#fff9; padding:12px; border-radius:8px; }
 .seo-launch summary { cursor:pointer; }
 .candidate-search { width:100%; margin:10px 0; }
