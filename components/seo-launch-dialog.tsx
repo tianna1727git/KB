@@ -23,7 +23,7 @@ const progressMotion = {
 
 const headings = {
   type:'选择任务类型', geo:'GEO', origin:'从哪里开始？', saved:'选择Saved Insights',
-  brief:'新建SEO任务', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', support:'确定写作方向'
+  brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', support:'确定写作方向'
 };
 type Step = keyof typeof headings;
 
@@ -128,7 +128,17 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
   const [feedback,setFeedback]=useState('');
   const [chunks,setChunks]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]);
-  useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
+  const workspace=step==='pending'||researchSteps.some(([id])=>id===step);
+  const heading=useRef<HTMLHeadingElement>(null);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
+  useEffect(()=>{
+    if(workspace){heading.current?.focus();return;}
+    const node=dialog.current!;
+    node.showModal();
+    return ()=>node.close();
+  },[workspace]);
+  useEffect(()=>{if(workspace)heading.current?.closest('main')?.scrollTo(0,0);},[step,workspace]);
   const [countFailed,setCountFailed]=useState(false);
   useEffect(()=>{
     if(step!=='origin')return;
@@ -172,13 +182,14 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   useEffect(()=>()=>analysisRequest.current?.abort(),[]);
   function analyze(){
     if(!keyword.trim()||!personaId||lock.current)return;
+    go('pending');
     void run('正在分析关键词…',async()=>{
       const controller=new AbortController();
       analysisRequest.current=controller;
       try {
         const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days},controller.signal);
-        if(!controller.signal.aborted){setReport(result);setTopic(-1);go('analysis');}
-      } catch(e){if(!controller.signal.aborted)throw e;}
+        if(controller.signal.aborted){go('brief');}else{setReport(result);setTopic(-1);go('analysis');}
+      } catch(e){if(controller.signal.aborted)go('brief');else throw e;}
       finally{analysisRequest.current=null;}
 
     });
@@ -220,17 +231,19 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         writingRules:(report.dialogue||[]).map((turn:Row)=>turn.user).join('\n'),personaId:personaId||undefined,platform:'官网',autoProduce:true,titleSelection:true,
         researchSelection:chosen?{id:report.savedId,savedAt:report.savedAt,index:topic}:undefined,
         supportSnapshots:chunks.filter(c=>selected.includes(c.id)).map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}))});
-      onTask(task);
+      if(mounted.current)onTask(task);
     });
   }
-  const back:Partial<Record<Step,Step>>={geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',intent:'analysis',sources:'intent',support:'sources'};
+  const back:Partial<Record<Step,Step>>={pending:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',intent:'analysis',sources:'intent',support:'sources'};
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=report.demand?.keywords||[];
   const chosen=report.topics?.[topic];
   const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')go('support');else write();};
-  return <dialog ref={dialog} className="seo-launch" data-step={step} aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>
-    <header><h2 id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
+  const content=<>
+    <header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy&&step!=='brief'}>
+      {workspace&&<div className="research-prompt"><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</div>}
+      {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}
       {step==='type'&&<TaskTypeChoices onChoose={go}/>}
       {step==='geo'&&<p>GEO写作暂未开放。</p>}
       {step==='origin'&&<div className="launch-choices launch-origins"><button disabled={saved===null&&!countFailed} onClick={()=>begin(true)}>Saved Insights<span className={saved!==null?"inna-count":undefined} aria-live="polite">{saved!==null?saved.length:countFailed?'重试':'…'}</span></button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
@@ -273,8 +286,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </li>)}
       </ol>}
       {step==='analysis'&&<>
-        <p><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</p>
-        <p>{report.observations?.[0]||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
+        <p><small>Innatia</small>{report.observations?.[0]||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
         <CandidateTerms rows={candidates} note={report.demand?.note}/>
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
@@ -307,14 +319,16 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       </>}
       {stageIndex>=0&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
-        <form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
-          <textarea aria-label="补充写作要求" placeholder="给Innatia发消息…" rows={2} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>
-          <button className="launch-primary" disabled={!feedback.trim()} aria-label="发送补充要求"><ArrowUp size={16}/></button>
-        </form>
-        {(!feedback.trim()||stageIndex!==0)&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['直接查看搜索意图','核对信源与知识切片','确认依据并选择方向','开始写作'][stageIndex]}</button>}
+        {(!feedback.trim()||stageIndex!==0)&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
       </>}
     </fieldset>
-    {busy&&step!=='brief'&&<p role="status">{busy}</p>}{error&&<p role="alert">{error}</p>}
+    {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<p role="alert">{error}</p>}
     {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}>上一步</button></footer>}
-  </dialog>;
+    {stageIndex>=0&&<form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
+          <textarea aria-label="补充写作要求" placeholder="给Innatia发消息…" rows={2} disabled={!!busy} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>
+          <button className="launch-primary" disabled={!!busy||!feedback.trim()} aria-label="发送补充要求"><ArrowUp size={16}/></button>
+        </form>}
+  </>;
+  if(workspace)return <section className="seo-launch research-workspace" data-step={step} aria-labelledby="seo-launch-title">{content}</section>;
+  return <dialog ref={dialog} className="seo-launch" data-step={step} aria-labelledby="seo-launch-title" onCancel={e=>{e.preventDefault();if(!lock.current)onClose();}}>{content}</dialog>;
 }

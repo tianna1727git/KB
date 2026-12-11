@@ -5,7 +5,7 @@ import './writing-home.css';
 import {sidebarMotion} from './sidebar-springs';
 
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
-type Props={view?:'content'|'library'|'knowledge'|'task';children?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
+type Props={view?:'content'|'library'|'knowledge'|'task';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
 const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
 const pageSize=10;
 const filters=['All','Completed','In Progress','Attention'];
@@ -14,7 +14,7 @@ function MenuIcon({name}:{name:'writing'|'files'|'knowledge'|'settings'|'help'})
  return <svg aria-hidden="true" focusable="false" fill="currentColor"><use href={'/workspace-menu.svg#'+name}/></svg>;
 }
 
-export function WritingHome({view='content',children,tasks,user,onNavigate,onOpen}:Props){
+export function WritingHome({view='content',children,launch,tasks,user,onNavigate,onOpen}:Props){
  const [collapsed,setCollapsed]=useState(false);
  const [filter,setFilter]=useState('All'),[selected,setSelected]=useState<string[]>([]);
  const [fileCount,setFileCount]=useState<number|null>(null);
@@ -47,7 +47,7 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
      <button className="inna-toggle" type="button" aria-controls="inna-sidebar" aria-expanded={!collapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}><ChevronLeft/></button>
     </div>
     <div className="inna-menu"><span aria-hidden="true" className="inna-menu-highlight"/>
-    <button title="Inna" aria-current={view==='content'||view==='task'?'page':undefined} onClick={()=>{if(view!=='content')onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
+    <button title="Inna" aria-current={view==='content'||view==='task'?'page':undefined} onClick={()=>{if(view!=='content'||launch)onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
     <button aria-label="Files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<span className="inna-count">{fileCount}</span>}</button>
     <button title="Chunks" aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/><span className="inna-nav-label">Chunks</span></button>
     </div>
@@ -61,6 +61,7 @@ export function WritingHome({view='content',children,tasks,user,onNavigate,onOpe
    </div>
   </aside>
   <main className="inna-main">
+   {launch}
    {children ? <div className={'inna-section inna-'+view}>{children}</div> : <>
    <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button disabled={!user} onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
    <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setPage(1);}}>{f}</button>)}</div>
