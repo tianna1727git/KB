@@ -179,13 +179,19 @@ dialog.seo-launch button.launch-back:hover:not(:disabled) { border:0; background
 }
 .research-group,.research-evidence { background:#fff9; padding:12px; border-radius:8px; }
 .seo-launch summary { cursor:pointer; }
-.candidate-search { width:100%; margin:10px 0; }
-.candidate-table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:12px; line-height:1.5; }
-.candidate-table th,.candidate-table td { padding:6px 4px; text-align:left; border-bottom:1px solid #e7e7e7; }
-.candidate-table th:first-child { width:36%; }
-.candidate-table td:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.candidate-table :is(th,td):nth-child(n+3) { text-align:right; font-variant-numeric:tabular-nums; }
-.candidate-pages { display:flex; align-items:center; gap:6px; margin-top:8px; }
+.candidate-panel { min-width:0; max-width:100%; }
+.candidate-panel .inna-filters { margin-top:12px; width:fit-content; font-size:13px; }
+.candidate-panel .candidate-search { width:100%; margin:10px 0; }
+.candidate-scroll { overflow:auto; }
+.inna-home .candidate-table { min-width:620px; }
+.inna-home .candidate-table th { text-align:left; }
+.inna-home .candidate-table th:first-child { width:33%; }
+.inna-home .candidate-table :is(td,th):nth-last-child(-n+2) { width:14%; text-align:right; font-variant-numeric:tabular-nums; }
+.inna-home .candidate-table td:not(:nth-last-child(-n+2)) { white-space:normal; overflow-wrap:anywhere; }
+.inna-home .candidate-table td small { color:inherit; }
+.inna-home .candidate-pages { margin-top:8px; font-size:13px; border:0; }
+.inna-home .expansion-ideas button { display:block; margin-top:8px; padding:8px 12px; background:white; white-space:normal; }
+.inna-home .expansion-ideas button:hover:not(:disabled) { background:#111; color:white; }
 .candidate-pages small { margin-right:auto; }
 .research-chat p { padding:8px 12px; overflow-wrap:anywhere; }
 .research-chat .research-user { margin-left:12%; background:#fff; border-radius:8px; }

@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
@@ -97,27 +97,34 @@ function TopicSources({chosen,report}:{chosen?:Row;report:Row}){
   </section>;
 }
 
+const fitLabels:Record<string,string>={A:'核心',B:'场景',C:'间接',D:'泛词',E:'无关'};
 function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
   const [query,setQuery]=useState('');
   const [page,setPage]=useState(0);
-  const matches=useMemo(()=>{
-    const term=query.trim().toLocaleLowerCase();
-    return term?rows.filter(row=>row.keyword.toLocaleLowerCase().includes(term)):rows;
-  },[rows,query]);
+  const graded=rows.some(row=>row.fit);
+  const recommended=rows.filter(row=>['A','B'].includes(row.fit?.grade));
+  const excluded=rows.filter(row=>['D','E'].includes(row.fit?.grade));
+  const [filter,setFilter]=useState(graded?'推荐':'全部');
+  const groups:Record<string,Row[]>={'推荐':recommended,'间接':rows.filter(row=>row.fit?.grade==='C'),'全部':rows,'已过滤':excluded};
+  const term=query.trim().toLocaleLowerCase();
+  const matches=groups[filter].filter(row=>row.keyword.toLocaleLowerCase().includes(term));
   const pages=Math.ceil(matches.length/10);
   const current=Math.min(page,Math.max(0,pages-1));
   const sources:Record<string,string>={longkeyword:'长尾词',baidutrafficwords:'流量词'};
-  return <details className="research-evidence"><summary>查看{rows.length.toLocaleString('zh-CN')}个候选词</summary>
+  return <details className="research-evidence candidate-panel"><summary>候选词 {rows.length}{graded&&' · 业务初筛推荐 '+recommended.length+' 个'}</summary>
+    {graded&&<div className="inna-filters" role="group" aria-label="业务相关性">{Object.entries(groups).map(([name,list])=>
+      <button type="button" key={name} aria-pressed={filter===name} onClick={()=>{setFilter(name);setPage(0);}}>{name} {list.length}</button>)}</div>}
     {note&&<p>{note}</p>}
     <input className="candidate-search" type="search" aria-label="搜索候选词" placeholder="搜索候选词" value={query}
       onChange={e=>{setQuery(e.target.value);setPage(0);}}/>
-    {matches.length?<table className="candidate-table"><thead><tr><th>关键词</th><th>百度来源</th><th>PC预估</th><th>移动预估</th></tr></thead>
+    {matches.length?<div className="candidate-scroll"><table className="inna-records candidate-table"><thead><tr><th>关键词</th>{graded&&<th>业务相关性</th>}<th>百度来源</th><th>PC预估</th><th>移动预估</th></tr></thead>
       <tbody>{matches.slice(current*10,current*10+10).map(row=>{
         const traffic=row.metrics?.baidutrafficwords,long=row.metrics?.longkeyword;
-        return <tr key={row.keyword}><td title={row.keyword}>{row.keyword}</td><td>{(row.sources||[]).map((id:string)=>sources[id]||id).join('、')}</td>
+        return <tr key={row.keyword}><td title={row.keyword}>{row.keyword}</td>
+          {graded&&<td>{row.fit?<details><summary>{row.fit.grade} · {fitLabels[row.fit.grade]}</summary><small>{row.fit.reason}</small></details>:'—'}</td>}<td>{(row.sources||[]).map((id:string)=>sources[id]||id).join('、')}{row.expandedFrom&&<small>拓词自「{row.expandedFrom}」</small>}</td>
           <td>{traffic?.pcSearchVolume??long?.pcSearchVolume??'—'}</td><td>{traffic?.mobileSearchVolume??long?.mobileSearchVolume??'—'}</td></tr>;
-      })}</tbody></table>:<p>{rows.length?'没有匹配的候选词':'暂无候选词'}</p>}
-    {matches.length>0&&<div className="candidate-pages"><small>{current*10+1}–{Math.min(current*10+10,matches.length)} / {matches.length.toLocaleString('zh-CN')}</small>
+      })}</tbody></table></div>:<p>{!rows.length?'暂无候选词':filter==='推荐'&&!recommended.length?'暂无核心或场景相关词，可查看间接相关词或尝试业务拓词。':'没有匹配的候选词'}</p>}
+    {matches.length>0&&<div className="inna-pages candidate-pages"><small>{current*10+1}–{Math.min(current*10+10,matches.length)} / {matches.length.toLocaleString('zh-CN')}</small>
       {pages>1&&<><button type="button" disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><button type="button" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>下一页</button></>}</div>}
   </details>;
 }
@@ -221,6 +228,12 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       setChunks(items);setSelected(items.map(item=>item.id));go('sources');
     });
   }
+  function expandTerm(expand:string){
+    void run('正在查询百度长尾词并更新研究…',async()=>{
+      const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,expand,savedAt:report.savedAt});
+      setReport(next);setTopic(-1);setArticles(null);setChunks([]);setSelected([]);
+    });
+  }
   function revise(){
     if(!feedback.trim()||lock.current)return;
     void run('正在根据补充要求调整…',async()=>{
@@ -299,7 +312,13 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       </ol>}
       {step==='analysis'&&<>
         <p><small>Innatia</small>{report.observations?.[0]||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
-        <CandidateTerms rows={candidates} note={report.demand?.note}/>
+        <CandidateTerms key={report.savedAt} rows={candidates} note={report.demand?.note}/>
+        {report.demand?.expansions?.map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回 {item.count} 个长尾词，已合并去重。</small>)}
+        {!!report.expansionIdeas?.length&&(report.demand?.expansions?.length||0)<3&&<details className="research-evidence expansion-ideas">
+          <summary>待验证的业务拓词 · {report.expansionIdeas.length}</summary>
+          <small>以下为模型建议。每次查询调用一次百度长尾词接口并重新分析，可能计费，将更新当前研究。每份报告最多查询三次。</small>
+          {report.expansionIdeas.map((idea:string)=><button key={idea} type="button" onClick={()=>expandTerm(idea)}>查询「{idea}」</button>)}
+        </details>}
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
@@ -327,6 +346,11 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       {step==='support'&&<>
         <label>写作方向<select value={topic} onChange={e=>setTopic(Number(e.target.value))}><option value={-1}>沿用关键词「{keyword}」</option>{(report.topics||[]).map((t:Row,i:number)=><option key={i} value={i}>{t.title}</option>)}</select></label>
         <p>{chosen?.angle||'以原关键词作为写作主题。'}</p>
+        {chosen?.businessBrief&&<div className="research-group">
+          <strong>业务相关性 {chosen.businessBrief.grade} · {chosen.businessBrief.reason}</strong>
+          {(['scenario','stage','product','placement','cta','verify'] as const).map((key,i)=>chosen.businessBrief[key]&&
+            <p key={key}>{['客户场景','决策阶段','关联产品','切入位置','行动建议','待核实'][i]} · {chosen.businessBrief[key]}</p>)}
+        </div>}
         <details className="research-evidence"><summary>查看选题依据</summary><p>{chosen?.reason||'主题来自你输入的关键词。'}</p>{(chosen?.evidence||[]).map((v:string,i:number)=><p key={i}>{v}</p>)}<small>已选知识切片</small><p>{chunks.filter(c=>selected.includes(c.id)).map(c=>c.title).join('、')}</p><TopicSources chosen={chosen} report={report}/></details>
       </>}
       {stageIndex>=0&&<>

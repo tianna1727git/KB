@@ -78,10 +78,13 @@ export async function api(req:Request,env:any){try{
  async function referencePolicy(){const saved=(await list('referenceSettings'))[0];return {...saved,...REFERENCE_POLICY,allowAlternativePublicSources:saved?.allowAlternativePublicSources??true};}
  async function knowledgeDocuments(){const [documents,libraries,metadata]=await Promise.all([docs(),list('library'),list('libraryMetadata')]);return withCurrentSourceCategories(documents,libraries,metadata);}
  async function prepareFAQ(t:R){const entries=faqCandidates(t.keyword,await usable(),await knowledgeDocuments());const materials=[...(t.materials||[])];const faqEntries=entries.map((entry:R)=>{let material=materials.find((m:R)=>m.id===entry.id);if(!material){material={...entry,materialRef:'M'+(Math.max(0,...materials.map((m:R)=>Number(String(m.materialRef||'').slice(1))||0))+1)};materials.push(material);}return {...entry,materialRef:material.materialRef};});return {materials,faqEntries,faqPolicyVersion:1};}
- async function researchKnowledge(keyword:string){
+ async function researchKnowledge(keyword:string,audience:string){
   const documents=await docs();
   const chunks=inheritUsage(await list('chunk'),documents).filter((chunk:R)=>chunk.purpose!=='rule'&&canUse(chunk,documents));
-  return retrieveKnowledge(keyword,chunks,documents).items.slice(0,10).map((chunk:R)=>({
+  const direct=retrieveKnowledge(keyword,chunks,documents).items.slice(0,10);
+  const context=retrieveKnowledge([keyword,audience,'派安盈'].join(' '),chunks,documents).items;
+  const unique=new Map([...direct,...context].map((item:R)=>[item.id,item]));
+  return [...unique.values()].slice(0,14).map((chunk:R)=>({
    id:chunk.id,title:chunk.title,excerpt:String(chunk.body||'').slice(0,480),usageScope:chunk.usageScope,region:chunk.region,revision:chunk.revision
   }));
  }

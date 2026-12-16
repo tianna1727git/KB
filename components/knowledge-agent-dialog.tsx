@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 'use client';
+import fitSource from '../lib/studio/research-fit.mjs?raw';
+import {effectiveRules} from '../lib/studio/research-fit.mjs';
 import researchSource from '../lib/studio/research-runtime.mjs?raw';
 import {researchInputs,researchOutputs} from '../lib/studio/research-guide.mjs';
 import {WorkspaceLoading} from './workspace-loading';
@@ -37,7 +39,7 @@ export function KnowledgeAgentDialog({onClose,research=false}:{onClose:()=>void,
  }
  return <dialog ref={dialog} className="knowledge-agent-dialog panel" aria-labelledby="knowledge-agent-title" onClose={onClose}>
   <header><h2 id="knowledge-agent-title">{research?'研究策划Agent':'知识整理Agent'}</h2><button autoFocus aria-label="关闭" className="text-btn" onClick={()=>dialog.current?.close()}>✕</button></header>
-  {research?<><h3>输入</h3><p>{researchInputs}</p><h3>执行规则</h3><ol>{activeRules.map(([name,detail])=><li key={name}><b>{name}。</b>{detail}</li>)}</ol><h3>输出</h3><p>{researchOutputs}向内容写作Agent交付写作Brief。</p></>:<><h3>输入</h3><p>原始资料、资料名与版本、分类、使用权限及已有的公开原文URL。</p>
+  {research?<><h3>输入</h3><p>{researchInputs}</p><h3>执行规则</h3><p>系统先按词义线索和读者匹配度初筛，模型再复核意图。已有自定义规则保留，缺少的业务规则自动补充，同名规则可覆盖默认说明。</p><ol>{effectiveRules(activeRules).map(([name,detail]:string[])=><li key={name}><b>{name}。</b>{detail}</li>)}</ol><h3>输出</h3><p>{researchOutputs}向内容写作Agent交付写作Brief。</p></>:<><h3>输入</h3><p>原始资料、资料名与版本、分类、使用权限及已有的公开原文URL。</p>
   <h3>执行规则</h3><ol>
    <li><b>解析资料。</b>通过MinerU处理需要转换的文件，沿用已有的Markdown。保留标题、步骤、表格及脚注，解析疑点进入复核。</li>
    <li><b>按分类切片。</b>每片完整表达一个知识点，保留适用条件与逐处引文。对照产品、主体、市场、版本和日期判断冲突。</li>
@@ -46,6 +48,6 @@ export function KnowledgeAgentDialog({onClose,research=false}:{onClose:()=>void,
   <h3>输出</h3><p>可按关键词检索的切片、对应原文位置与适用条件，以及待复核原因。</p></>}
   <details><summary>编辑执行规则代码</summary>{revision===null&&!message?<WorkspaceLoading/>:<label>{research?'研究策划规则':'分类与复核规则'}（JSON）<textarea spellCheck={false} value={code} disabled={revision===null||busy} onChange={e=>setCode(e.target.value)}/></label>}<button className="primary" disabled={busy||revision===null} onClick={save}>保存规则</button></details>
   <p role="status">{message}</p>
-  <details><summary>查看实现代码</summary>{(research?[['研究策划',researchSource]]:[['MinerU解析',parserSource],['切片与定位',policySource],['复核与入库',runtimeSource]]).map(([name,source])=><details key={name}><summary>{name}</summary><pre tabIndex={0}>{source}</pre></details>)}</details>
+  <details><summary>查看实现代码</summary>{(research?[['业务相关性',fitSource],['研究策划',researchSource]]:[['MinerU解析',parserSource],['切片与定位',policySource],['复核与入库',runtimeSource]]).map(([name,source])=><details key={name}><summary>{name}</summary><pre tabIndex={0}>{source}</pre></details>)}</details>
  </dialog>;
 }
