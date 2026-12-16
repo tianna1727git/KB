@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 'use client';
+import recoverySource from '../lib/studio/research-recovery.mjs?raw';
 import fitSource from '../lib/studio/research-fit.mjs?raw';
 import {effectiveRules} from '../lib/studio/research-fit.mjs';
 import researchSource from '../lib/studio/research-runtime.mjs?raw';
@@ -48,6 +49,6 @@ export function KnowledgeAgentDialog({onClose,research=false}:{onClose:()=>void,
   <h3>输出</h3><p>可按关键词检索的切片、对应原文位置与适用条件，以及待复核原因。</p></>}
   <details><summary>编辑执行规则代码</summary>{revision===null&&!message?<WorkspaceLoading/>:<label>{research?'研究策划规则':'分类与复核规则'}（JSON）<textarea spellCheck={false} value={code} disabled={revision===null||busy} onChange={e=>setCode(e.target.value)}/></label>}<button className="primary" disabled={busy||revision===null} onClick={save}>保存规则</button></details>
   <p role="status">{message}</p>
-  <details><summary>查看实现代码</summary>{(research?[['业务相关性',fitSource],['研究策划',researchSource]]:[['MinerU解析',parserSource],['切片与定位',policySource],['复核与入库',runtimeSource]]).map(([name,source])=><details key={name}><summary>{name}</summary><pre tabIndex={0}>{source}</pre></details>)}</details>
+  <details><summary>查看实现代码</summary>{(research?[['业务相关性',fitSource],['数据不足时的研究策略',recoverySource],['研究策划',researchSource]]:[['MinerU解析',parserSource],['切片与定位',policySource],['复核与入库',runtimeSource]]).map(([name,source])=><details key={name}><summary>{name}</summary><pre tabIndex={0}>{source}</pre></details>)}</details>
  </dialog>;
 }

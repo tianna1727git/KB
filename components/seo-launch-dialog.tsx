@@ -1,12 +1,13 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {researchGaps,lookupIssue} from '../lib/studio/research-recovery.mjs';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {spring} from './sidebar-springs';
 
 type Row = Record<string,any>;
-type Props = {request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+type Props = {onSettings?:()=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
 const promptMotion = {
   '--prompt-height': spring(420,34),
   '--prompt-status': spring(380,30),
@@ -104,7 +105,7 @@ function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
   const graded=rows.some(row=>row.fit);
   const recommended=rows.filter(row=>['A','B'].includes(row.fit?.grade));
   const excluded=rows.filter(row=>['D','E'].includes(row.fit?.grade));
-  const [filter,setFilter]=useState(graded?'推荐':'全部');
+  const [filter,setFilter]=useState(recommended.length?'推荐':rows.some(row=>row.fit?.grade==='C')?'间接':'全部');
   const groups:Record<string,Row[]>={'推荐':recommended,'间接':rows.filter(row=>row.fit?.grade==='C'),'全部':rows,'已过滤':excluded};
   const term=query.trim().toLocaleLowerCase();
   const matches=groups[filter].filter(row=>row.keyword.toLocaleLowerCase().includes(term));
@@ -129,7 +130,15 @@ function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
   </details>;
 }
 
-export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
+const issueCopy:Record<string,string>={
+  empty:'百度暂未返回更多长尾词。',
+  quota:'关键词接口额度不足，可先用现有资料继续。',
+  config:'关键词接口配置不可用，可前往设置检查。',
+  timeout:'本次查询超时，可稍后重试。',
+  failed:'本次拓词未完成，请稍后重试。'
+};
+
+export function SeoLaunchDialog({onSettings,request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
   const [step,setStep]=useState<Step>('type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
@@ -206,8 +215,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
 
     });
   }
-  async function loadArticles(page:number){
-    const params=new URLSearchParams({view:'seo-browser',q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page),includeGuides:guides?'1':'0'});
+  async function loadArticles(page:number,range=scope){
+    const params=new URLSearchParams({view:'seo-browser',q:range==='all'?'':keyword.trim(),days:String(days),page:String(page),includeGuides:guides?'1':'0'});
     setArticles(await request('insights?'+params));
   }
   function browse(page=1){setSiteNotice('');void run('正在读取信源…',()=>loadArticles(page));}
@@ -231,7 +240,9 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   function expandTerm(expand:string){
     void run('正在查询百度长尾词并更新研究…',async()=>{
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,expand,savedAt:report.savedAt});
-      setReport(next);setTopic(-1);setArticles(null);setChunks([]);setSelected([]);
+      setReport(next);
+      if(next.lookupIssue||next.demand?.expansions?.at(-1)?.count===0)return;
+      setTopic(-1);setArticles(null);setChunks([]);setSelected([]);
     });
   }
   function revise(){
@@ -256,6 +267,14 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=report.demand?.keywords||[];
   const chosen=report.topics?.[topic];
+  const gaps=researchGaps(report.demand);
+  const attempts:Row[]=report.demand?.expansions||[];
+  const last=attempts.at(-1);
+  const diagnostic=[report.demand?.note,...(report.demand?.failures||[])].filter(Boolean).join('\n');
+  const issue=report.lookupIssue||(!attempts.length&&diagnostic?{kind:lookupIssue(diagnostic),detail:diagnostic}:null);
+  const limited=gaps.limited||!!issue||last?.count===0;
+  const canExpand=attempts.length<3&&!!report.expansionIdeas?.length;
+  const settingsNeeded=issue?.kind==='config'||issue?.kind==='quota';
   const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')go('support');else write();};
   const content=<>
     <header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
@@ -312,19 +331,41 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       </ol>}
       {step==='analysis'&&<>
         <p><small>Innatia</small>{report.observations?.[0]||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
-        <CandidateTerms key={report.savedAt} rows={candidates} note={report.demand?.note}/>
-        {report.demand?.expansions?.map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回 {item.count} 个长尾词，已合并去重。</small>)}
-        {!!report.expansionIdeas?.length&&(report.demand?.expansions?.length||0)<3&&<details className="research-evidence expansion-ideas">
-          <summary>待验证的业务拓词 · {report.expansionIdeas.length}</summary>
-          <small>以下为模型建议。每次查询调用一次百度长尾词接口并重新分析，可能计费，将更新当前研究。每份报告最多查询三次。</small>
-          {report.expansionIdeas.map((idea:string)=><button key={idea} type="button" onClick={()=>expandTerm(idea)}>查询「{idea}」</button>)}
+        {limited&&<section className="research-group recovery">
+          <div role="status">
+            {issue&&<p>{issue.term&&'「'+issue.term+'」'}{issueCopy[issue.kind]}</p>}
+            {!issue&&last?.count===0&&<p>「{last.keyword}」没有返回新词，已保留原有研究。</p>}
+            <p>{gaps.total?'目前有 '+gaps.total+' 个候选词，其中 '+gaps.recommended+' 个通过业务初筛。':'目前没有百度候选词。'}
+              {gaps.traffic==='zero'?'现有流量预估为 0，仍可能存在搜索需求。':gaps.traffic==='missing'?'暂无可用流量预估。':''}</p>
+          </div>
+          <small>可参考的资料 · 自然搜索结果 {report.researchBasis?.serpResultCount??0} 条 · 近期文章 {report.articleCount??0} 篇 · 知识切片 {report.researchBasis?.knowledgeCount??'未统计'}</small>
+          <p>建议先用现有资料分析搜索意图，证据不足的方向会标为假设。也可以在下方补充目标读者或业务场景。</p>
+          <div className="recovery-actions">
+            <button type="button" className="launch-primary" onClick={()=>go('intent')}>用现有资料继续分析</button>
+            <button type="button" onClick={checkSupport}>查看行业信源和知识库</button>
+            {settingsNeeded&&onSettings&&<button type="button" onClick={onSettings}>前往接口设置</button>}
+          </div>
+          {(issue?.detail||last?.detail)&&<details><summary>技术详情</summary><small>{issue?.detail||last?.detail}</small></details>}
+        </section>}
+        <CandidateTerms key={report.savedAt} rows={candidates}/>
+        {attempts.filter(item=>item.count>0).map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回 {item.count} 个长尾词，已合并去重。</small>)}
+        {attempts.length>=3&&<small>本次研究已完成三次拓词，可继续使用已有资料。</small>}
+        {canExpand&&!settingsNeeded&&<details key={report.savedAt} open={limited} className="research-evidence expansion-ideas">
+          <summary>{limited?'扩大关键词范围':'待验证的业务拓词'} · 还可查询 {3-attempts.length} 次</summary>
+          <small>以下方向尚未验证。每次调用一次百度长尾词接口，有结果时重新分析，可能计费。</small>
+          {report.expansionIdeas.map((idea:string)=><button key={idea} type="button" onClick={()=>expandTerm(idea)}>{issue?.term===idea?'重试':'查询'}「{idea}」</button>)}
         </details>}
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
+        {limited&&<small>搜索数据有限。以下归类是对现有资料的解读，不能据此判断需求规模。</small>}
         {(report.keywordClusters||[]).map((c:Row,i:number)=><div key={i} className="research-group"><strong>{c.name||c.coreKeyword}</strong>
           <p>{c.reason}</p><details><summary>查看分组依据</summary><small>模型归类 · 核心词「{c.coreKeyword}」</small><p>{(c.relatedKeywords||[]).join('、')}</p><small>{c.evidence}</small></details></div>)}
-        {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
+        {!report.keywordClusters?.length&&<div className="research-group"><strong>待验证的搜索意图 · 编辑假设</strong>
+          {(report.topics||[]).map((item:Row,i:number)=><p key={i}>{item.readerProblem||item.title}</p>)}
+          {!report.topics?.length&&<p>可先核实{audience?'「'+audience+'」':'读者'}希望了解「{keyword}」的哪些条件、费用或操作步骤。</p>}
+          <small>尚未形成可靠的关键词分组。下一步可核对行业文章与知识库，或在下方补充要求。</small>
+        </div>}
       </>}
       {step==='sources'&&<>
         <details className="research-evidence"><summary>研究采用{report.articleCount??0}篇外部文章 · 查看匹配过程</summary>
@@ -332,7 +373,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
           {(report.researchBasis?.sources||[]).filter((r:Row)=>!r.isOwned).map((r:Row)=><p key={r.id}>{r.name} · {r.inventoryCount!=null?'库内'+r.inventoryCount+'篇 · 匹配'+r.matchedArticleCount+'篇 · ':''}本轮采集{r.collectedArticleCount??'—'}篇 · 本次采用{r.analyzedArticleCount??0}篇{r.lastError?' · '+r.lastError:''}</p>)}
           {report.researchBasis?.matches?.map((a:Row)=><details key={a.url}><summary>{a.title} · {a.used?'已采用':'超出本次采用上限'}</summary><p>{a.excerpt}</p><a href={a.url} target="_blank" rel="noreferrer">{a.source} · 查看原文</a></details>)}
         </details>
-        <details className="research-evidence"><summary>浏览信源文章</summary><div className="launch-controls"><label>时间范围<select value={days} onChange={e=>{setDays(Number(e.target.value));setArticles(null);}}>{INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}</select></label>
+        <details open={!chunks.length} className="research-evidence"><summary>浏览信源文章</summary><div className="launch-controls"><label>时间范围<select value={days} onChange={e=>{setDays(Number(e.target.value));setArticles(null);}}>{INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}</select></label>
         <label>内容范围<select value={scope} onChange={e=>{setScope(e.target.value as typeof scope);setArticles(null);}}><option value="related">与「{keyword}」相关</option><option value="all">全部信源内容</option></select></label></div>
         <label style={{display:'flex',alignItems:'center',gap:8}}><input style={{width:'auto',margin:0}} type="checkbox" checked={guides} onChange={e=>{setGuides(e.target.checked);setArticles(null);}}/>包含更早及日期未知的官网参考页</label>
         <button onClick={()=>browse()}>查看信源内容</button>
@@ -341,11 +382,17 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </details>
         <p>{chunks.length?'请选择支持本次写作的切片，已选'+selected.length+'/'+chunks.length+'条。':'当前没有匹配且可用于写作的知识切片。请补充资料后重新检查，或返回调整关键词。'}</p>
         {chunks.map(c=><div className="launch-chunk" key={c.id}><input type="checkbox" aria-label={'选用 '+c.title} checked={selected.includes(c.id)} onChange={e=>setSelected(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/><details><summary>{c.title}</summary><small>{c.sourceName}</small><p>{c.excerpt}</p></details></div>)}
+        {!chunks.length&&<div className="recovery-actions"><button type="button" onClick={()=>go('analysis')}>返回调整研究方向</button><button type="button" onClick={()=>{setScope('all');setSiteNotice('');void run('正在读取信源…',()=>loadArticles(1,'all'));}}>浏览全部信源</button></div>}
         <button onClick={checkSupport}>重新检查</button>{!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
         </>}
       {step==='support'&&<>
         <label>写作方向<select value={topic} onChange={e=>setTopic(Number(e.target.value))}><option value={-1}>沿用关键词「{keyword}」</option>{(report.topics||[]).map((t:Row,i:number)=><option key={i} value={i}>{t.title}</option>)}</select></label>
         <p>{chosen?.angle||'以原关键词作为写作主题。'}</p>
+        {chosen&&<small>选题依据 · {[
+          chosen.evidenceDetails?.some((e:Row)=>e.type==='keywordMetrics'||e.type==='import')&&'关键词数据',
+          (chosen.sourceReferences?.length||chosen.evidenceDetails?.some((e:Row)=>e.type==='article'||e.type==='searchResults'))&&'公开内容',
+          chosen.knowledgeIds?.length&&'业务资料'
+        ].filter(Boolean).join(' · ')||'待验证假设'}</small>}
         {chosen?.businessBrief&&<div className="research-group">
           <strong>业务相关性 {chosen.businessBrief.grade} · {chosen.businessBrief.reason}</strong>
           {(['scenario','stage','product','placement','cta','verify'] as const).map((key,i)=>chosen.businessBrief[key]&&
@@ -355,7 +402,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       </>}
       {stageIndex>=0&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
-        {(!feedback.trim()||stageIndex!==0)&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
+        {!(stageIndex===0&&limited)&&(!feedback.trim()||stageIndex!==0)&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
       </>}
     </fieldset>
     {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<p role="alert">{error}</p>}

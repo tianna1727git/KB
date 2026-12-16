@@ -18,7 +18,7 @@ try {
  for(const file of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))await db.exec(readFileSync('drizzle/'+file,'utf8').replace(/--> statement-breakpoint/g,'').replace(/\n/g,' '));
  const defaults=(await request('researchRules')).data.rules;
  assert.ok(defaults.some(([name])=>name==='评估业务相关性'));
- const rules=defaults.slice(6); // Previously saved account rules.
+ const rules=defaults.slice(8); // Previously saved account rules.
 
  rules.push(['测试角度','从实际订单场景切入']);
  assert.equal((await request('researchRules',{revision:0,rules})).status,200);
@@ -78,15 +78,34 @@ try {
  assert.deepEqual(input.businessCandidates,[['海外买家1688付款','A']]);
  assert.equal(initial.data.demand.serp.queryCount,2);
  assert.deepEqual(initial.data.topics,[]);
- assert.deepEqual(initial.data.expansionIdeas,['跨境采购付款']);
- const expand={...query,savedAt:initial.data.savedAt,expand:'跨境采购付款'};
+ assert.deepEqual(initial.data.expansionIdeas,['1688跨境采购','1688海外采购','跨境采购付款']);
+ const expand={...query,savedAt:initial.data.savedAt,expand:'1688跨境采购'};
  assert.equal((await request('insightsResearch',{...expand,expand:'未知'})).status,400);
  long(['海外买家1688付款','1688跨境采购']);
  const expanded=await request('insightsResearch',expand);
  assert.equal(expanded.status,200,JSON.stringify(expanded.data));
  assert.equal(expanded.data.demand.keywords.length,110);
  assert.equal(expanded.data.demand.keywords[1].fit.grade,'B');
- assert.deepEqual(expanded.data.expansionIdeas,[]);
+ assert.ok(!expanded.data.expansionIdeas.includes(expand.expand));
+ const emptyQuery={...query,savedAt:expanded.data.savedAt,expand:expanded.data.expansionIdeas[0]};
+ provider.intercept({path:/^\/v1\/1001\/longkeyword\?/}).reply(200,{StateCode:10006,Reason:'暂无数据'});
+ const retained=await request('insightsResearch',emptyQuery);
+ assert.equal(retained.status,200,JSON.stringify(retained.data));
+ assert.equal(retained.data.demand.expansions[1].count,0);
+ assert.deepEqual(retained.data.demand.keywords,expanded.data.demand.keywords);
+ assert.ok(!retained.data.expansionIdeas.includes(emptyQuery.expand));
+ assert.equal((await request('insightsResearch',{...emptyQuery,savedAt:retained.data.savedAt})).status,400);
+ const lastQuery={...query,savedAt:retained.data.savedAt,expand:retained.data.expansionIdeas[0]};
+ provider.intercept({path:/^\/v1\/1001\/longkeyword\?/}).reply(200,{StateCode:999,Reason:'余额不足'});
+ const quota=await request('insightsResearch',lastQuery);
+ assert.equal(quota.data.lookupIssue.kind,'quota');
+ assert.equal(quota.data.savedAt,retained.data.savedAt);
+ long([]);
+ const emptyList=await request('insightsResearch',lastQuery);
+ assert.equal(emptyList.data.demand.expansions.length,3);
+ assert.deepEqual(emptyList.data.expansionIdeas,[]);
+ const reopened=(await request('insightsSavedResearch')).data.items.find(item=>item.keyword==='1688');
+ assert.deepEqual(reopened.report.demand,emptyList.data.demand);
  assert.equal((await request('insightsResearch',expand)).status,409);
  console.log('Research rules, Sources, imported metrics, saved topic and writing Brief passed.');
 } finally {await mf.dispose();}

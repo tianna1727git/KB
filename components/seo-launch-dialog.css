@@ -240,3 +240,10 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .research-workspace .research-reply textarea { border:0; background:white !important; box-shadow:none; }
 .inna-home .research-workspace fieldset > button { justify-self:start; width:fit-content; max-width:100%; padding:8px 12px; border-radius:6px; }
 .inna-home .research-workspace button.launch-back { padding:6px 10px; }
+
+.research-workspace .recovery { display:grid; gap:10px; }
+.recovery-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.inna-home .recovery-actions button { padding:8px 12px; border-radius:6px; white-space:normal; background:white; }
+.inna-home .recovery-actions button.launch-primary { background:#151515; color:white; }
+.inna-home .recovery-actions button:hover:not(:disabled) { background:#292929; color:white; }
+.recovery details { font-size:12px; color:#666; }
