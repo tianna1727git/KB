@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
-import {ArrowUp, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
+import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {spring} from './sidebar-springs';
 
@@ -27,19 +27,24 @@ const headings = {
 };
 type Step = keyof typeof headings;
 
-function TaskTypeChoices({onChoose}:{onChoose:(step:'origin'|'geo')=>void}){
+type LaunchOption = {
+  name:string; description:string; icon:typeof Search; onChoose:()=>void;
+  disabled?:boolean; count?:number;
+};
+
+function LaunchChoices({options}:{options:[LaunchOption,LaunchOption]}){
   const [hover,setHover]=useState<number|null>(null);
   const [focus,setFocus]=useState<number|null>(null);
   const active=hover??focus;
   return <div className="launch-types" data-side={active} onPointerLeave={()=>setHover(null)}>
     <span className="launch-type-ink" aria-hidden="true"/>
-    {([{name:'SEO',description:'搜索引擎优化',icon:Search,step:'origin'},
-       {name:'GEO',description:'生成式引擎优化',icon:Sparkles,step:'geo'}] as const).map(({name,description,icon:Icon,step},i)=>
-      <button key={name} type="button" data-lit={active===i} aria-label={name} aria-description={description}
-        onPointerEnter={()=>setHover(i)} onFocus={()=>setFocus(i)} onBlur={()=>setFocus(null)}
-        onKeyDown={()=>setHover(null)} onClick={()=>onChoose(step)}>
+    {options.map(({name,description,icon:Icon,onChoose,disabled,count},i)=>
+      <button key={name} type="button" disabled={disabled} data-lit={active===i} aria-label={name}
+        aria-description={count===undefined?description:description+'，共'+count+'条'}
+        onPointerMove={()=>setHover(disabled?null:i)} onFocus={()=>setFocus(i)} onBlur={()=>setFocus(null)}
+        onKeyDown={()=>setHover(null)} onClick={onChoose}>
         <Icon size={18} aria-hidden="true"/><ArrowRight className="launch-type-arrow" size={16} aria-hidden="true"/>
-        <strong>{name}</strong><small>{description}</small>
+        <strong>{name}</strong><small aria-live="polite">{description}{count!==undefined&&<span className="inna-count">{count}</span>}</small>
       </button>)}
   </div>;
 }
@@ -244,9 +249,16 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     <fieldset disabled={!!busy&&step!=='brief'}>
       {workspace&&<div className="research-prompt"><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</div>}
       {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}
-      {step==='type'&&<TaskTypeChoices onChoose={go}/>}
+      {step==='type'&&<LaunchChoices options={[
+        {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
+        {name:'GEO',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
+      ]}/>}
       {step==='geo'&&<p>GEO写作暂未开放。</p>}
-      {step==='origin'&&<div className="launch-choices launch-origins"><button disabled={saved===null&&!countFailed} onClick={()=>begin(true)}>Saved Insights<span className={saved!==null?"inna-count":undefined} aria-live="polite">{saved!==null?saved.length:countFailed?'重试':'…'}</span></button><button onClick={()=>begin(false)}>新的SEO任务</button></div>}
+      {step==='origin'&&<LaunchChoices options={[
+        {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
+          disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
+        {name:'新的 SEO 任务',description:'从关键词开始分析',icon:Plus,onChoose:()=>begin(false)}
+      ]}/>}
       {step==='saved'&&(saved?.length?<div className="launch-saved-list">{saved.map(s=>{
         const timestamp=Date.parse(s.savedAt);
         return <button className="launch-saved-row" key={s.id} onClick={()=>restore(s)}>
@@ -323,7 +335,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       </>}
     </fieldset>
     {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<p role="alert">{error}</p>}
-    {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}>上一步</button></footer>}
+    {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}><ArrowLeft size={16} aria-hidden="true"/>上一步</button></footer>}
     {stageIndex>=0&&<form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
           <textarea aria-label="补充写作要求" placeholder="给Innatia发消息…" rows={2} disabled={!!busy} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>
           <button className="launch-primary" disabled={!!busy||!feedback.trim()} aria-label="发送补充要求"><ArrowUp size={16}/></button>
