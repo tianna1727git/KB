@@ -4,6 +4,7 @@ import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {spring} from './sidebar-springs';
+import {UIFeedback} from './ui-feedback';
 
 type Row = Record<string,any>;
 type Props = {request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
@@ -133,6 +134,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
   const [step,setStep]=useState<Step>('type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
+  const [fieldErrors,setFieldErrors]=useState<{keyword?:string;persona?:string}>({});
+  const keywordInput=useRef<HTMLTextAreaElement>(null),personaInput=useRef<HTMLSelectElement>(null);
   const [keyword,setKeyword]=useState(''),[personaId,setPersonaId]=useState(''),[audience,setAudience]=useState('');
   const [report,setReport]=useState<Row>({}),[topic,setTopic]=useState(-1),[fromSaved,setFromSaved]=useState(false);
   const [siteNotice,setSiteNotice]=useState('');
@@ -162,7 +165,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     }).catch(()=>{if(active)setCountFailed(true);});
     return ()=>{active=false;};
   },[step,request]);
-  function go(next:Step){setError('');setStep(next);}
+  function go(next:Step){setError('');setFieldErrors({});setStep(next);}
   async function run(label:string,operation:()=>Promise<void>){
     if(lock.current)return;
     lock.current=true;setBusy(label);setError('');
@@ -193,7 +196,10 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   },[step]);
   useEffect(()=>()=>analysisRequest.current?.abort(),[]);
   function analyze(){
-    if(!keyword.trim()||!personaId||lock.current)return;
+    if(lock.current)return;
+    const invalid={...(!keyword.trim()?{keyword:'请输入关键词'}:{}),...(!personaId?{persona:'请选择目标读者'}:{})};
+    setFieldErrors(invalid);
+    if(invalid.keyword||invalid.persona){(invalid.keyword?keywordInput.current:personaInput.current)?.focus();return;}
     go('pending');
     void run('正在分析关键词…',async()=>{
       const controller=new AbortController();
@@ -282,15 +288,16 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       })}</div>:<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<>
         <p className="prompt-question">为哪个SEO关键词规划内容写作任务？</p>
-        <form className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();analyze();}}>
+        <form noValidate className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();analyze();}}>
           <div className="prompt-field">
             <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
-            <textarea autoFocus rows={1} aria-label="关键词" required placeholder="请输入关键词" maxLength={200}
-              value={keyword} disabled={!!busy} style={{height:fieldHeight+16}} onChange={e=>{const value=e.currentTarget.value;e.currentTarget.setCustomValidity(value.trim()?'':'请输入关键词');setKeyword(value);}}
+            <textarea ref={keywordInput} autoFocus rows={1} aria-label="关键词" aria-invalid={!!fieldErrors.keyword} aria-describedby={fieldErrors.keyword?'keyword-error':undefined} required placeholder="请输入关键词" maxLength={200}
+              value={keyword} disabled={!!busy} style={{height:fieldHeight+16}} onChange={e=>{const value=e.currentTarget.value;setKeyword(value);if(value.trim())setFieldErrors(current=>({...current,keyword:undefined}));}}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!busy)e.currentTarget.form?.requestSubmit();}}}/>
           </div>
+          {fieldErrors.keyword&&<UIFeedback id="keyword-error" tone="error">{fieldErrors.keyword}</UIFeedback>}
           <div className="prompt-actions">
-            <div className="prompt-reader"><select className="prompt-reader-select" aria-label="目标读者" required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
+            <div className="prompt-reader"><select ref={personaInput} className="prompt-reader-select" aria-label="目标读者" aria-invalid={!!fieldErrors.persona} aria-describedby={fieldErrors.persona?'persona-error':undefined} required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);if(e.target.value)setFieldErrors(current=>({...current,persona:undefined}));const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
               <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></div>
             <button className="launch-primary prompt-send" type={busy?'button':'submit'}
               aria-label={busy?'停止等待分析':'发送关键词分析'} title={busy?'停止等待分析':'发送关键词分析'}
@@ -298,6 +305,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
               <ArrowUp size={17} aria-hidden="true"/><Square size={11} fill="currentColor" aria-hidden="true"/>
             </button>
           </div>
+          {fieldErrors.persona&&<UIFeedback id="persona-error" tone="error">{fieldErrors.persona}</UIFeedback>}
           <div className="prompt-status" role="status">
             {busy&&<><span className="prompt-thinking-dot" aria-hidden="true"/><span className="prompt-thinking-label">正在分析关键词…</span></>}
           </div>
@@ -358,7 +366,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         {(!feedback.trim()||stageIndex!==0)&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
       </>}
     </fieldset>
-    {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<p role="alert">{error}</p>}
+    {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<UIFeedback tone="error">{error}</UIFeedback>}
     {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}><ArrowLeft size={16} aria-hidden="true"/>上一步</button></footer>}
     {stageIndex>=0&&<form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
           <textarea aria-label="补充写作要求" placeholder="给Innatia发消息…" rows={2} disabled={!!busy} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>

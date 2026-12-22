@@ -1,0 +1,11 @@
+/* Shared feedback capsule, independent of legacy page typography and controls. */
+.ui-feedback.ui-feedback{box-sizing:border-box;display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;margin:12px 0;padding:10px 14px;border:1px solid #ffffff12;border-radius:18px;background:#252525;color:#f5f5f5;font:400 13px/1.6 Inter,system-ui,sans-serif;box-shadow:0 4px 16px #00000014;overflow-wrap:anywhere}
+.ui-feedback .ui-feedback-icon{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border-radius:50%;background:#bc8acc1a;color:#c9a2d7}
+.ui-feedback[data-tone=success] .ui-feedback-icon{background:#b3c6a21a;color:#b3c6a2}
+.ui-feedback[data-tone=error] .ui-feedback-icon{background:#dfb27b1a;color:#dfb27b}
+.ui-feedback .ui-feedback-text{flex:1;min-width:0;color:#f5f5f5;text-align:left}
+.ui-feedback button.ui-feedback-close{display:grid;place-items:center;flex:0 0 28px;width:28px;min-height:28px;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:#bcbcbc;box-shadow:none;font:inherit;cursor:pointer}
+.ui-feedback button.ui-feedback-close:hover{background:#ffffff14;color:#fff;transform:none;box-shadow:none}
+.ui-feedback button.ui-feedback-close:focus-visible{outline:2px solid #c9a2d7;outline-offset:2px}
+.ui-feedback.ui-feedback[data-variant=toast]{position:fixed;z-index:500;bottom:24px;left:50%;transform:translateX(-50%);max-width:min(620px,calc(100vw - 32px));margin:0;border-radius:999px}
+@media(max-width:600px){.ui-feedback.ui-feedback{padding:9px 12px;font-size:13px}.ui-feedback.ui-feedback[data-variant=toast]{bottom:16px;border-radius:18px}}
