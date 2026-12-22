@@ -241,5 +241,5 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .inna-home .research-workspace fieldset > button { justify-self:start; width:fit-content; max-width:100%; padding:8px 12px; border-radius:6px; }
 .inna-home .research-workspace button.launch-back { padding:6px 10px; }
 
-.seo-launch .keyword-prompt>.ui-feedback{margin:0}
-.seo-launch .keyword-prompt :is(textarea,select)[aria-invalid=true]{outline:1px solid #a87d52!important;outline-offset:2px!important}
+.seo-launch .keyword-prompt>.ui-feedback{margin:8px 0 0}
+.seo-launch .keyword-prompt :is(textarea,select)[aria-invalid=true]{outline:1px solid #bd3737!important;outline-offset:2px!important}
