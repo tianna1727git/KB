@@ -23,3 +23,10 @@
 数据目录、服务器secrets、登录账号、Nginx和PMI均不修改，不执行SQL或数据库迁移。服务器基线或配置发生变化时停止；替换后健康检查失败会恢复原代码和构建。服务重启会短暂中断正在进行的请求，请等待现有任务完成后执行。
 
 本地构建通过与GitHub提交不代表服务器部署已经完成。必须看到部署脚本成功输出，并在Stage登录检查设置页，才可确认上线。
+
+
+## Innatia全站样式修正
+
+后续基线为f5e339e28bee0c894f9ad7aea5243b18a7f35244。Settings原来仍在旧pencil-shell下，服务卡片局部样式未能统一侧栏、字体和控件。本次将整个Settings视图接入WritingHome共享框架，覆盖Sources、Persona、Fields、Agents、Settings五个页签。保留原有设置状态、请求与保存逻辑，使用Innatiа中性灰表面、系统字体、黑色主按钮和一致的焦点样式，清除设置视图的旧手绘覆盖。Sidebar在Settings页保持设置入口高亮，不让主菜单滑块错误显示在Inna下。
+
+本次专项验证：严格TypeScript、生产构建、model-settings、MinerU、material-categories、single-origin均通过。浏览器在本地隔离预览检查五个页签、共享侧栏、模型表单和分类编辑器；未发起实际供应商调用，未改线上配置。全量回归的历史限制仍如上所述。

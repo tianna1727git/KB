@@ -1,69 +1,109 @@
-/* Service settings keep the existing graphite palette and shared field surface. */
-.service-settings{max-width:1080px;margin:0 auto;font-size:16px;line-height:1.7}
-.service-settings>.panel,.service-settings .settings-panel{border:1px solid #dedbd5;border-radius:12px;background:var(--paper);margin-bottom:24px;box-shadow:none}
-.service-settings .settings-panel{padding:28px 32px}
-.service-settings h2{font-size:20px;color:var(--ink);line-height:1.4}
-.service-settings p{font-size:16px;line-height:1.75;color:#65615c}
-.service-settings small{font-size:13px;line-height:1.6;color:#716c65}
-.service-settings .model-config-title{gap:12px;align-items:center}
-.service-icon{width:40px;height:40px;display:grid;place-items:center;background:#f0eee8;border-radius:10px;flex-shrink:0}
-.service-settings .model-config-title .badge{margin-left:auto}
-.service-settings .badge{font-size:13px;padding:5px 10px;line-height:1.5;white-space:nowrap}
-.service-settings .service-description{margin-top:12px}
-.service-settings .model-config-form{max-width:900px;gap:24px;margin:28px 0 0;grid-template-columns:repeat(2,minmax(0,1fr))}
-.service-settings .model-config-form>label,.service-settings .field>span{font-size:14px;font-weight:600;color:#3c3934;gap:10px}
-.service-settings input:not([type=checkbox]),.service-settings select{width:100%;min-height:46px;padding:11px 14px;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
-.service-settings input::placeholder{color:#77726b}
-.service-settings input[readonly]{color:#6e6961}
-.service-settings input[type=checkbox]{width:18px;height:18px;flex-shrink:0;margin-top:3px}
-.service-settings a{text-underline-offset:3px;color:#5b5145}
-.service-settings .model-key-field small{font-weight:400}
-.service-settings .model-config-info{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #e4dfd7;border-radius:8px;background:#f7f5ef;margin:0}
-.service-settings .model-config-info>svg{flex-shrink:0;margin-top:3px}
-.service-settings .model-config-info p{font-size:14px}
-.service-settings .model-config-info strong{display:block;color:#454039;margin-bottom:4px}
-.service-settings .model-config-consent{gap:10px!important;align-items:flex-start!important;margin:0;font-weight:400!important}
-.service-settings .model-config-consent span{font-size:14px;color:#454039}
-.service-settings .model-config-consent small{display:block;margin-top:3px}
-.service-settings button,.service-settings .button{min-height:44px;padding:10px 16px;border-radius:6px;font-size:14px;box-shadow:none}
-.service-settings button:hover:not(:disabled){transform:none}
-.service-settings button:disabled{opacity:1;background:#eae7e1;color:#817b72;border-color:#dfdad1;box-shadow:none}
-.service-settings .model-config-form .actions{gap:12px;padding-top:24px;border-top:1px solid #e8e3db;margin:0}
-.service-test-status{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;color:#46614b;font-size:14px}
-.service-test-status>svg{margin-top:3px;flex-shrink:0}
-.service-test-status small{display:block;margin-top:4px}
-.service-settings .service-billing-note{font-size:13px;border-top:1px solid #e8e3db;margin-top:24px;padding-top:20px}
-.service-billing-note a{margin-left:8px}
-.service-settings .banner{font-size:14px;line-height:1.7;margin-top:20px}
-.service-details>summary{display:flex;align-items:center;gap:16px;cursor:pointer;padding:24px 32px;list-style:none}
-.service-details>summary::-webkit-details-marker{display:none}
-.service-details>summary:before{content:'+';font-size:22px;width:20px;color:#72685b}
-.service-details[open]>summary:before{content:'−'}
-.service-details>summary>span:first-of-type{flex:1}
-.service-details strong{font-size:18px;color:var(--ink)}
-.service-details small{display:block;margin-top:5px}
-.service-details>form{display:grid;gap:20px;padding:24px 32px;border-top:1px solid #e8e3db}
-.service-details .check-label{font-size:14px;line-height:1.7;color:#454039}
-.service-details form>button{justify-self:start}
-.service-settings .panel-heading{padding:24px 32px;gap:16px;align-items:flex-start}
-.service-settings .panel-heading p{margin-top:8px;font-size:14px}
-.service-settings .baidu-keyword-settings form{padding:24px 32px}
-.service-settings .baidu-api-key-fields{display:grid;grid-template-columns:1fr;gap:20px;max-width:900px}
-.service-settings .baidu-api-key-fields>.field{margin:0}
-.service-settings .baidu-api-key-fields>button{justify-self:start}
-.service-settings .baidu-api-endpoints{margin-top:24px}
-.service-settings .settings-grid{gap:20px}
-.service-settings .settings-grid h2{font-size:18px}
-.service-settings .settings-grid p,.service-settings .settings-panel dd,.service-settings .settings-panel dt{font-size:14px;line-height:1.7;color:#65615c}
-.service-settings .subtle{font-size:14px;color:#716c65}
+/* Settings uses the same Innatia shell, neutral surfaces and controls as Files/Chunks. */
+.inna-home[data-view=settings] .inna-menu-highlight{display:none}
+.inna-home .inna-settings{--ink:#363636;--muted:#737373;--purple:#363636;--pink:#ededed;--border:#e6e6e6;--paper:#fff;--form-field-surface:#ededed;--form-field-hover:#e5e5e5;--form-field-focus:#dedede;line-height:1.6}
+.inna-home .inna-settings-heading{margin-bottom:24px}
+.inna-home .inna-settings h1,.inna-home .inna-settings h2,.inna-home .inna-settings h3,.inna-home .inna-settings h4{font-family:inherit;letter-spacing:normal;color:var(--ink)}
+.inna-home .inna-settings-heading h1{font-size:24px;line-height:1.3;margin:0 0 8px;font-weight:600}
+.inna-home .inna-settings p{color:var(--muted);font-size:14px;line-height:1.65}
+.inna-home .inna-settings small,.inna-home .inna-settings .subtle{color:var(--muted);font-size:12px;line-height:1.6}
+.inna-home .inna-settings .settings-navigation{gap:8px;height:auto;padding:5px;margin-bottom:24px;background:#f3f3f3;border:1px solid #eee;border-radius:8px;overflow-x:auto}
+.inna-home .inna-settings .settings-navigation [role=tab]{height:36px;min-height:36px;padding:8px 18px;border:0;border-radius:4px;background:transparent;font-size:14px;color:#737373;white-space:nowrap}
+.inna-home .inna-settings .settings-navigation [role=tab][data-state=active]{background:#fff;color:#111;box-shadow:0 1px 3px #0000000d}
+.inna-home .inna-settings .settings-navigation [role=tab]:hover{color:#111;background:#eaeaea}
+.inna-home .inna-settings .settings-navigation [role=tab][data-state=active]:hover{background:#fff}
+.inna-home .inna-settings :is(.panel,.agent-card,.material-cascade-column,.material-field-settings){border-color:#eee!important;border-radius:8px!important;box-shadow:none}
+.inna-home .inna-settings .panel{background:#f8f8f8;border:1px solid #eee;border-radius:8px;box-shadow:none;overflow-wrap:anywhere}
+.inna-home .inna-settings .settings-panel{padding:24px;margin-bottom:20px}
+.inna-home .inna-settings .panel-heading{padding:24px;gap:16px;align-items:flex-start;border-color:var(--border);flex-wrap:wrap}
+.inna-home .inna-settings h2{font-size:18px;line-height:1.4;font-weight:600}
+.inna-home .inna-settings h3{font-size:15px}
+.inna-home .inna-settings .page-heading{margin-bottom:20px}
+.inna-home .inna-settings .page-heading h1{font-size:20px}
+.inna-home .inna-settings .page-heading p,.inna-home .inna-settings .panel-heading p{font-size:14px;margin-top:6px;color:var(--muted)}
+.inna-home .inna-settings .field>span,.inna-home .inna-settings .model-config-form>label{font-size:13px;font-weight:500;color:var(--ink)}
+.inna-home .inna-settings :is(input:not([type=checkbox]),select,textarea){font:inherit;color:var(--ink);min-width:0;max-width:100%;padding:10px 12px;min-height:40px}
+.inna-home .inna-settings select{appearance:auto}
+.inna-home .inna-settings input::placeholder,.inna-home .inna-settings textarea::placeholder{color:#8a8a8a}
+.inna-home .inna-settings input:read-only{color:var(--muted)}
+.inna-home .inna-settings input[type=checkbox]{width:16px;height:16px;accent-color:#363636;flex-shrink:0}
+.inna-home .inna-settings .check-label{gap:10px;line-height:1.65;font-size:13px;color:var(--ink)}
+.inna-home .inna-settings button,.inna-home .inna-settings .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:8px 14px;border:1px solid #ddd;border-radius:4px;background:#fff;color:#505050;font-size:13px;line-height:1.5;box-shadow:none}
+.inna-home .inna-settings button:hover:not(:disabled){background:#ededed;color:#111;transform:none;box-shadow:none}
+.inna-home .inna-settings :is(button.primary,a.primary){background:#111!important;background-image:none!important;border:1px solid #111!important;border-radius:4px!important;color:#fff!important}
+.inna-home .inna-settings button.primary:hover:not(:disabled){background:#292929!important}
+.inna-home .inna-settings button:disabled{cursor:not-allowed;opacity:.45;box-shadow:none}
+.inna-home .inna-settings .text-btn{border:0;background:transparent;text-decoration:underline;text-underline-offset:3px}
+.inna-home .inna-settings .actions{gap:10px;flex-wrap:wrap}
+.inna-home .inna-settings a{color:var(--ink);text-underline-offset:3px}
+.inna-home .inna-settings .badge{background:#eee!important;color:#666!important;border:1px solid #ddd;border-radius:4px;background:#eee;color:#666;padding:3px 8px;font-size:11px;line-height:1.5;white-space:nowrap}
+.inna-home .inna-settings .badge.approved,.inna-home .inna-settings .badge.ready{background:#edf1e8!important;border-color:#d7dfcf;color:#58634c!important}
+.inna-home .inna-settings .badge.pending{background:#f4f0e7!important;border-color:#e5dcc8;color:#7a6848!important}
+.inna-home .inna-settings .banner{margin:16px 0;padding:12px 16px;border:1px solid #dce2d6;background:#f0f3ed;color:#58634c;font-size:13px;border-radius:6px;gap:12px}
+.inna-home .inna-settings .banner.error,.inna-home .inna-settings .risk-note{background:#faf0ed;border-color:#e9d4cc;color:#95523e}
+.inna-home .inna-settings .model-config-title{gap:12px;align-items:center}
+.inna-home .inna-settings .model-config-title .badge{margin-left:auto}
+.inna-home .inna-settings .service-icon{width:36px;height:36px;display:grid;place-items:center;background:#ededed;border-radius:6px;flex-shrink:0;color:#505050}
+.inna-home .inna-settings .service-description{margin-top:10px}
+.inna-home .inna-settings .model-config-form{max-width:none;margin:24px 0 0;gap:20px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.inna-home .inna-settings .model-config-form input:not([type=checkbox]){width:100%}
+.inna-home .inna-settings .model-config-info{display:flex;align-items:flex-start;gap:12px;margin:0;padding:16px;border:1px solid #e3e3e3;border-radius:6px;background:#f1f1f1}
+.inna-home .inna-settings .model-config-info>svg{flex-shrink:0;margin-top:3px;color:#737373}
+.inna-home .inna-settings .model-config-info p{font-size:13px;margin:0}
+.inna-home .inna-settings .model-config-info strong{display:block;margin-bottom:4px;color:#505050;font-weight:500}
+.inna-home .inna-settings .model-config-consent{gap:10px;align-items:flex-start}
+.inna-home .inna-settings .model-config-consent span{font-size:13px;font-weight:400}
+.inna-home .inna-settings .model-config-consent small{display:block;margin-top:3px}
+.inna-home .inna-settings .model-config-form .actions{padding-top:20px;border-top:1px solid var(--border)}
+.inna-home .inna-settings .service-test-status{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;font-size:13px;color:#58634c}
+.inna-home .inna-settings .service-test-status>svg{flex-shrink:0;margin-top:3px}
+.inna-home .inna-settings .service-test-status small{display:block;margin-top:4px}
+.inna-home .inna-settings .service-billing-note{border-top:1px solid var(--border);margin-top:20px;padding-top:16px;font-size:12px}
+.inna-home .inna-settings .service-billing-note a{margin-left:8px}
+.inna-home .inna-settings .service-details{margin-bottom:20px}
+.inna-home .inna-settings .service-details>summary{display:flex;align-items:center;gap:12px;list-style:none;padding:20px 24px}
+.inna-home .inna-settings .service-details>summary::-webkit-details-marker{display:none}
+.inna-home .inna-settings .service-details>summary:before{content:'›';font-size:20px;line-height:1;transition:transform .15s}
+.inna-home .inna-settings .service-details[open]>summary:before{transform:rotate(90deg)}
+.inna-home .inna-settings .service-details>summary>span:first-of-type{flex:1}
+.inna-home .inna-settings .service-details strong{font-size:16px;font-weight:500;color:var(--ink)}
+.inna-home .inna-settings .service-details small{display:block;margin-top:4px}
+.inna-home .inna-settings .service-details>form{display:grid;gap:16px;border-top:1px solid var(--border);padding:24px}
+.inna-home .inna-settings .service-details form>button{justify-self:start}
+.inna-home .inna-settings :is(.insights-source-fields,.insights-source-card,.insights-mangyun-key,.baidu-api-endpoints article,.agent-spec-grid section,.material-field-properties,.material-column-heading){background:#f3f3f3;border-color:var(--border);color:var(--ink)}
+.inna-home .inna-settings .insights-source-fields{background:#f3f3f3!important;border-color:var(--border)!important}
+.inna-home .inna-settings .agent-icon{background:#ededed!important;color:#666!important}
+.inna-home .inna-settings :is(.insights-mangyun-key,.baidu-api-endpoints,.agent-spec){color:var(--muted)}
+.inna-home .inna-settings .insights-settings form{padding:24px}
+.inna-home .inna-settings .baidu-api-key-fields{max-width:none;gap:20px}
+.inna-home .inna-settings .baidu-api-key-fields>button{justify-self:start}
+.inna-home .inna-settings .settings-grid{gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.inna-home .inna-settings .settings-grid .settings-panel{padding:20px;margin-bottom:0}
+.inna-home .inna-settings .settings-grid h2{font-size:16px}
+.inna-home .inna-settings .settings-panel :is(dt,dd){font-size:13px;line-height:1.65;color:var(--muted)}
+.inna-home .inna-settings .persona-card{padding:24px}
+.inna-home .inna-settings .persona-toolbar,.inna-home .inna-settings .persona-footer{gap:16px;flex-wrap:wrap}
+.inna-home .inna-settings .persona-robot{filter:none;color:#737373}
+.inna-home .inna-settings .material-cascade-column li button.active{background:#e5e5e5;color:#111}
+.inna-home .inna-settings .material-cascade-column li button:first-child{display:grid;justify-content:stretch}
+.inna-home .inna-settings .material-cascade-column li button:first-child small{font-size:11px;color:var(--muted)}
+.inna-home .inna-settings .material-column-heading h3{font-size:13px}
+.inna-home .inna-settings .material-field-properties :is(strong,code){color:var(--ink)}
+.inna-home .inna-settings .material-field-help{color:var(--muted)}
 @layer form-fields{
- .service-settings input:focus-visible,.service-settings select:focus-visible,.service-settings textarea:focus-visible{outline:2px solid #776b5c!important;outline-offset:3px!important}
+ .inna-home .inna-settings :is(input,select,textarea):focus-visible{outline:2px solid #696e58!important;outline-offset:2px!important}
 }
 @media(max-width:640px){
- .service-settings .settings-panel,.service-details>summary,.service-details>form,.service-settings .panel-heading,.service-settings .baidu-keyword-settings form{padding:22px 18px}
- .service-settings .model-config-form{grid-template-columns:1fr;gap:20px}
- .service-settings .model-config-title .badge{margin-left:0}
- .service-settings .model-config-form .actions{flex-direction:column;align-items:stretch}
- .service-settings .model-config-form .actions button{width:100%;white-space:normal}
- .service-settings .settings-grid{grid-template-columns:1fr}
+ .inna-home .inna-settings .settings-panel,.inna-home .inna-settings .panel-heading,.inna-home .inna-settings .service-details>summary,.inna-home .inna-settings .service-details>form,.inna-home .inna-settings .insights-settings form,.inna-home .inna-settings .persona-card{padding:18px}
+ .inna-home .inna-settings .model-config-form{grid-template-columns:1fr}
+ .inna-home .inna-settings .model-config-title .badge{margin-left:0}
+ .inna-home .inna-settings .settings-navigation [role=tab]{padding:8px 12px}
+ .inna-home .inna-settings .model-config-form .actions{align-items:stretch;flex-direction:column}
+ .inna-home .inna-settings .model-config-form .actions button{width:100%}
 }
+
+.inna-home .inna-settings button>svg{flex-shrink:0}
+.inna-home .inna-settings button.icon-btn,.inna-home .inna-settings button.material-option-edit{padding:7px;width:32px;min-height:32px}
+.inna-home .inna-settings button[aria-label^="选项操作"]{padding:7px;min-height:32px;width:32px}
+.inna-home .inna-settings :is(.icon-btn,.material-option-edit) svg{width:16px;height:16px}
+.inna-home .inna-settings .tag-list>span{background:#ededed;color:#666;font-size:12px;padding:4px 8px;border-radius:4px}
+.inna-home .inna-settings .material-field-properties code,.inna-home .inna-settings .agent-code pre{background:#ededed;color:#505050;border-radius:6px;font:12px/1.6 ui-monospace,monospace}

@@ -5,7 +5,7 @@ import './writing-home.css';
 import {sidebarMotion} from './sidebar-springs';
 
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
-type Props={view?:'content'|'library'|'knowledge'|'task';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
+type Props={view?:'content'|'library'|'knowledge'|'task'|'settings';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
 const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
 const pageSize=10;
 const filters=['All','Completed','In Progress','Attention'];
@@ -34,7 +34,7 @@ export function WritingHome({view='content',children,launch,tasks,user,onNavigat
  const visible=matches.slice((currentPage-1)*pageSize,currentPage*pageSize);
  const allSelected=visible.length>0&&visible.every(t=>selected.includes(t.id));
  useEffect(()=>{if(selectAll.current)selectAll.current.indeterminate=!allSelected&&visible.some(t=>selected.includes(t.id));},[allSelected,visible,selected]);
- return <div className="inna-home" data-collapsed={collapsed} style={{...sidebarMotion,'--side-index':['content','library','knowledge'].indexOf(view==='task'?'content':view)} as React.CSSProperties}>
+ return <div className="inna-home" data-view={view} data-collapsed={collapsed} style={{...sidebarMotion,'--side-index':Math.max(0,['content','library','knowledge'].indexOf(view==='task'?'content':view))} as React.CSSProperties}>
   <div className="inna-profile">
    <button type="button" className="inna-account" popoverTarget="writing-account" disabled={!user} aria-label={user?'Account: '+user.name:'Account'}>
     <span className="inna-avatar" aria-hidden="true">{user?.name?.slice(0,1)||'·'}</span><span>{user?.name}</span><ChevronDown size={15}/>
@@ -56,7 +56,7 @@ export function WritingHome({view='content',children,launch,tasks,user,onNavigat
     <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
-    <details><summary title="Settings" onClick={()=>setCollapsed(false)}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span><ChevronDown/></summary><button disabled={!user} onClick={()=>onNavigate('settings')}>Workspace settings</button><button disabled={!user} onClick={()=>onNavigate('agents')}>Agents</button></details>
+    <details key={view==='settings'?'settings':'workspace'} open={view==='settings'?true:undefined}><summary aria-current={view==='settings'?'page':undefined} title="Settings" onClick={()=>setCollapsed(false)}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span><ChevronDown/></summary><button disabled={!user} onClick={()=>onNavigate('settings')}>Workspace settings</button><button disabled={!user} onClick={()=>onNavigate('agents')}>Agents</button></details>
     <details><summary title="Help Center" onClick={()=>setCollapsed(false)}><MenuIcon name="help"/><span className="inna-nav-label">Help Center</span><ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
    </div>
   </aside>
