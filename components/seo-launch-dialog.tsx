@@ -98,36 +98,56 @@ function TopicSources({chosen,report}:{chosen?:Row;report:Row}){
   </section>;
 }
 
-const fitLabels:Record<string,string>={A:'核心',B:'场景',C:'间接',D:'泛词',E:'无关'};
+const fitLabels:Record<string,string>={A:'核心业务词',B:'场景相关词',C:'间接相关',D:'泛词',E:'无关词'};
 function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
   const [query,setQuery]=useState('');
   const [page,setPage]=useState(0);
   const graded=rows.some(row=>row.fit);
   const recommended=rows.filter(row=>['A','B'].includes(row.fit?.grade));
   const excluded=rows.filter(row=>['D','E'].includes(row.fit?.grade));
-  const [filter,setFilter]=useState(graded?'推荐':'全部');
-  const groups:Record<string,Row[]>={'推荐':recommended,'间接':rows.filter(row=>row.fit?.grade==='C'),'全部':rows,'已过滤':excluded};
+  const [filter,setFilter]=useState(recommended.length?'推荐':'全部');
+  const groups:Record<string,Row[]>={'推荐':recommended,'核心业务词':rows.filter(row=>row.fit?.grade==='A'),'场景相关词':rows.filter(row=>row.fit?.grade==='B'),'间接相关':rows.filter(row=>row.fit?.grade==='C'),'全部':rows,'已过滤':excluded};
   const term=query.trim().toLocaleLowerCase();
   const matches=groups[filter].filter(row=>row.keyword.toLocaleLowerCase().includes(term));
-  const pages=Math.ceil(matches.length/10);
+  const pages=Math.ceil(matches.length/5);
   const current=Math.min(page,Math.max(0,pages-1));
   const sources:Record<string,string>={longkeyword:'长尾词',baidutrafficwords:'流量词'};
-  return <details className="research-evidence candidate-panel"><summary>候选词 {rows.length}{graded&&' · 业务初筛推荐 '+recommended.length+' 个'}</summary>
-    {graded&&<div className="inna-filters" role="group" aria-label="业务相关性">{Object.entries(groups).map(([name,list])=>
-      <button type="button" key={name} aria-pressed={filter===name} onClick={()=>{setFilter(name);setPage(0);}}>{name} {list.length}</button>)}</div>}
+  return <section className="term-panel candidate-panel" aria-label="候选关键词">
+    <div className="term-heading"><strong>候选关键词<span>{rows.length}</span></strong>
+      <label className="term-search"><Search size={15} aria-hidden="true"/>
+        <input type="search" aria-label="搜索候选词" placeholder="搜索候选词" value={query}
+          onChange={e=>{setQuery(e.target.value);setPage(0);}}/>
+      </label>
+    </div>
+    {graded&&<>
+      <small>优先推荐核心业务词和场景相关词。按业务相关性筛选，不按搜索量评级。</small>
+      <div className="term-filters" role="group" aria-label="业务相关性">{Object.entries(groups).map(([name,list])=>
+        <button type="button" key={name} aria-pressed={filter===name} onClick={()=>{setFilter(name);setPage(0);}}>{name}<span>{list.length}</span></button>)}</div>
+    </>}
     {note&&<p>{note}</p>}
-    <input className="candidate-search" type="search" aria-label="搜索候选词" placeholder="搜索候选词" value={query}
-      onChange={e=>{setQuery(e.target.value);setPage(0);}}/>
-    {matches.length?<div className="candidate-scroll"><table className="inna-records candidate-table"><thead><tr><th>关键词</th>{graded&&<th>业务相关性</th>}<th>百度来源</th><th>PC预估</th><th>移动预估</th></tr></thead>
-      <tbody>{matches.slice(current*10,current*10+10).map(row=>{
+    {matches.length?<div className="candidate-scroll"><table className="inna-records candidate-table"><thead><tr><th>关键词</th>{graded&&<th>业务相关性与依据</th>}<th>百度来源</th><th>PC预估</th><th>移动预估</th></tr></thead>
+      <tbody>{matches.slice(current*5,current*5+5).map(row=>{
         const traffic=row.metrics?.baidutrafficwords,long=row.metrics?.longkeyword;
         return <tr key={row.keyword}><td title={row.keyword}>{row.keyword}</td>
-          {graded&&<td>{row.fit?<details><summary>{row.fit.grade} · {fitLabels[row.fit.grade]}</summary><small>{row.fit.reason}</small></details>:'—'}</td>}<td>{(row.sources||[]).map((id:string)=>sources[id]||id).join('、')}{row.expandedFrom&&<small>拓词自「{row.expandedFrom}」</small>}</td>
+          {graded&&<td>{row.fit?<details className="fit-reason"><summary>{fitLabels[row.fit.grade]||row.fit.grade}<ChevronDown size={13} aria-hidden="true"/></summary><small>{row.fit.reason}</small></details>:'—'}</td>}<td>{(row.sources||[]).map((id:string)=>sources[id]||id).join('、')}{row.expandedFrom&&<small>拓词自「{row.expandedFrom}」</small>}</td>
           <td>{traffic?.pcSearchVolume??long?.pcSearchVolume??'—'}</td><td>{traffic?.mobileSearchVolume??long?.mobileSearchVolume??'—'}</td></tr>;
       })}</tbody></table></div>:<p>{!rows.length?'暂无候选词':filter==='推荐'&&!recommended.length?'暂无核心或场景相关词，可查看间接相关词或尝试业务拓词。':'没有匹配的候选词'}</p>}
-    {matches.length>0&&<div className="inna-pages candidate-pages"><small>{current*10+1}–{Math.min(current*10+10,matches.length)} / {matches.length.toLocaleString('zh-CN')}</small>
+    {matches.length>0&&<div className="inna-pages candidate-pages"><small>{current*5+1}–{Math.min(current*5+5,matches.length)} / {matches.length.toLocaleString('zh-CN')}</small>
       {pages>1&&<><button type="button" disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><button type="button" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>下一页</button></>}</div>}
-  </details>;
+  </section>;
+}
+
+function ExpansionIdeas({ideas,used,onQuery}:{ideas:string[],used:number,onQuery:(idea:string)=>void}){
+  const [selected,setSelected]=useState('');
+  return <section className="term-panel" aria-label="待验证的业务拓词">
+    <div className="term-heading"><strong>待验证的业务拓词<span>{ideas.length}</span></strong><small>还可查询{3-used}次</small></div>
+    <small>以下是AI建议，尚无百度数据。选择一个词，再点击查询。</small>
+    <div className="term-filters">{ideas.map(idea=>
+      <button key={idea} type="button" aria-pressed={selected===idea} onClick={()=>setSelected(selected===idea?'':idea)}>{idea}</button>)}</div>
+    <div className="term-heading"><small>每次查询会调用百度长尾词接口并重新分析，可能产生费用。</small>
+      <button className="launch-primary" type="button" disabled={!ideas.includes(selected)} onClick={()=>onQuery(selected)}>查询并更新分析</button>
+    </div>
+  </section>;
 }
 
 export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
@@ -319,14 +339,10 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </li>)}
       </ol>}
       {step==='analysis'&&<>
-        <p><small>Innatia</small>{report.observations?.[0]||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
+        <p><small>Innatia</small>{report.observations?.[0]?.replace(/A\s*[/／]\s*B级(?:长尾词)?/g,'核心业务词和场景相关词')||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
         <CandidateTerms key={report.savedAt} rows={candidates} note={report.demand?.note}/>
         {report.demand?.expansions?.map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回 {item.count} 个长尾词，已合并去重。</small>)}
-        {!!report.expansionIdeas?.length&&(report.demand?.expansions?.length||0)<3&&<details className="research-evidence expansion-ideas">
-          <summary>待验证的业务拓词 · {report.expansionIdeas.length}</summary>
-          <small>以下为模型建议。每次查询调用一次百度长尾词接口并重新分析，可能计费，将更新当前研究。每份报告最多查询三次。</small>
-          {report.expansionIdeas.map((idea:string)=><button key={idea} type="button" onClick={()=>expandTerm(idea)}>查询「{idea}」</button>)}
-        </details>}
+        {!!report.expansionIdeas?.length&&(report.demand?.expansions?.length||0)<3&&<ExpansionIdeas key={report.savedAt} ideas={report.expansionIdeas} used={report.demand?.expansions?.length||0} onQuery={expandTerm}/>}
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>

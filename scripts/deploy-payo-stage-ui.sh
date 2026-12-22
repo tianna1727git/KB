@@ -6,7 +6,7 @@ repo=/home/ubuntu/payo-staging/kb
 service=payo-stage-kb
 target=${1:?Pass the full reviewed target commit SHA}
 [[ "$target" =~ ^[a-f0-9]{40}$ ]] || { echo 'Expected a full commit SHA.' >&2; exit 1; }
-expected=2ff1f4df80708018f6790fdc2730acf8825bea33
+expected=3ef052804c33b6493161cc77293872a00c6a3680
 [[ -d "$repo/.git" || -f "$repo/.git" ]] || { echo 'Stage checkout not found; no changes made.' >&2; exit 1; }
 cd "$repo"
 exec 9>/home/ubuntu/payo-staging/.seo-deploy.lock
