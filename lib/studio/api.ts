@@ -17,7 +17,7 @@ import {matchInsights} from './insights.mjs';
 import {resolvePublicEvidence} from './public-evidence.mjs';
 import {usageAPI} from './usage-api.mjs';
 import {sourceUsage,withSourceUsage,inheritUsage,isPublicEvidence,REFERENCE_POLICY,publicReferenceURL,validUsageScope} from './usage-scope.mjs';
-import {retrieveKnowledge} from './retrieval.mjs';
+import {retrieveKnowledge,writingMatches} from './retrieval.mjs';
 import {libraryCategoryBatchAPI} from './library-category-batch.mjs';
 import {materialCategoriesAPI,validMaterialCategory,readMaterialCategories} from './material-categories.mjs';
 import {knowledgeSummary} from './library-state.mjs';
@@ -81,11 +81,12 @@ export async function api(req:Request,env:any){try{
  async function researchKnowledge(keyword:string,audience:string){
   const documents=await docs();
   const chunks=inheritUsage(await list('chunk'),documents).filter((chunk:R)=>chunk.purpose!=='rule'&&canUse(chunk,documents));
-  const direct=retrieveKnowledge(keyword,chunks,documents).items.slice(0,10);
-  const context=retrieveKnowledge([keyword,audience,'派安盈'].join(' '),chunks,documents).items;
+  const result=writingMatches(keyword,chunks,documents);
+  const direct=result.items.slice(0,result.platformScoped?14:10);
+  const context=result.platformScoped?[]:retrieveKnowledge([keyword,audience,'派安盈'].join(' '),chunks,documents).items;
   const unique=new Map([...direct,...context].map((item:R)=>[item.id,item]));
   return [...unique.values()].slice(0,14).map((chunk:R)=>({
-   id:chunk.id,title:chunk.title,excerpt:String(chunk.body||'').slice(0,480),usageScope:chunk.usageScope,region:chunk.region,revision:chunk.revision
+   id:chunk.id,title:chunk.title,excerpt:chunk.writingExcerpt||String(chunk.body||'').slice(0,480),usageScope:chunk.usageScope,region:chunk.region,revision:chunk.revision
   }));
  }
  async function usable(){const ds=await docs();return inheritUsage(await list('chunk'),ds).filter((k:R)=>canUse(k,ds));}
@@ -199,10 +200,10 @@ export async function api(req:Request,env:any){try{
  async function writingSupport(keyword:string){
   const documents=await docs();
   const facts=inheritUsage(await list('chunk'),documents).filter((k:R)=>k.purpose!=='rule'&&canUse(k,documents));
-  const matches=retrieveKnowledge(keyword,facts,documents);
+  const matches=writingMatches(keyword,facts,documents);
   if(!matches.terms.length)return [];
   return matches.items.slice(0,20).map((k:R)=>({
-   id:k.id,title:k.title,excerpt:String(k.body||'').slice(0,480),docId:k.docId,
+   id:k.id,title:k.title,matchReason:k.matchReason,excerpt:k.writingExcerpt||String(k.body||'').slice(0,480),docId:k.docId,
    sourceName:documents.find((d:R)=>d.id===k.docId)?.name,revision:k.revision,docRevision:k.docRevision,usageRevision:k.usageRevision,usageScope:k.usageScope
   }));
  }
@@ -212,7 +213,7 @@ export async function api(req:Request,env:any){try{
  }
  if(action==='prepareSources'){
  const t=await get(b.id,'task');if(t.stage!=='sources'||t.state==='running'||t.revision!==b.revision)fail('任务状态已变化',409);
- const sourceDocs=await docs(),sourceChunks=await currentChunks(),diagnostics=sourceDiagnostics(sourceChunks,sourceDocs,t.keyword),facts=sourceChunks.filter((k:R)=>canUse(k,sourceDocs)&&k.purpose!=='rule'),queries=topicQueries(t.keyword),retrieval=retrieveKnowledge(t.keyword,facts,sourceDocs),found=[...retrieval.items];
+ const sourceDocs=await docs(),sourceChunks=await currentChunks(),diagnostics=sourceDiagnostics(sourceChunks,sourceDocs,t.keyword),facts=sourceChunks.filter((k:R)=>canUse(k,sourceDocs)&&k.purpose!=='rule'),queries=topicQueries(t.keyword),retrieval=writingMatches(t.keyword,facts,sourceDocs),found=[...retrieval.items];
  const selected=(t.requestedSources||[]).map((rid:string)=>facts.find((k:R)=>k.id===rid)).filter(Boolean);for(const k of selected)if(!found.some(f=>f.id===k.id))found.unshift(k);
  const candidates=found.slice(0,60).map((k:R)=>({...k,body:k.body.slice(0,2000),excerpt:k.body.length>2000,sourceName:sourceDocs.find((d:R)=>d.id===k.docId)?.name,sourceVersion:sourceDocs.find((d:R)=>d.id===k.docId)?.sourceVersion||1}));
  return json(await save(t,{sourceCandidates:candidates,sourceCandidateIds:found.map((k:R)=>k.id),sourceDiagnostics:diagnostics,queries,sourceCount:found.length,sourceRetrieval:{directCount:retrieval.directCount,contextCount:retrieval.contextCount},missing:candidates.length?['候选可分批加载，不限于前60条；单篇文章最多选择20条证据。请核对时间、地区、账户条件及流程版本。']:[diagnostics.eligible?'有可引用知识，但当前主题未匹配到结果。':'当前没有有效的写作素材或参考引用，请核对来源审核状态。']}));

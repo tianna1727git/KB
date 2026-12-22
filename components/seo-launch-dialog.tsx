@@ -85,10 +85,10 @@ function ChunkPicker({chunks,selected,change,recheck}:{chunks:Row[],selected:str
       <button type="button" disabled={!visible.length} onClick={()=>change(all?selected.filter(id=>!visibleIds.includes(id)):[...new Set([...selected,...visibleIds])])}>{all?'取消选中当前结果':'全选当前结果'}</button>
     </div>
     <small>至少选择一条作为写作依据。点击标题展开内容。</small>
-    {!visible.length&&<p>{chunks.length?'没有符合筛选条件的切片。':'暂无可用切片，请补充资料后重新检查。'}</p>}
+    {!visible.length&&<p>{chunks.length?'没有符合筛选条件的切片。':'没有匹配当前关键词的可用切片。请返回调整关键词，或补充相关资料后重新检查。'}</p>}
     {!!visible.length&&<div className="evidence-list">{visible.map(c=><div key={c.id} className="evidence-row">
       <input type="checkbox" aria-label={'选用'+c.title} checked={selected.includes(c.id)} onChange={e=>change(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/>
-      <details><summary><span>{c.title}</span><ChevronDown size={16} aria-hidden="true"/></summary>
+      <details><summary><span>{c.title}{c.matchReason&&<small className="chunk-match">{c.matchReason}</small>}</span><ChevronDown size={16} aria-hidden="true"/></summary>
         <small>{c.sourceName}</small><p>{c.excerpt}</p>
       </details></div>)}</div>}
   </section>;

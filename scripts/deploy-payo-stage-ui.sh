@@ -30,7 +30,7 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == "$expected" || "$previous" == "$target" || "$previous" == 77afcf5431ff03613538e0af7d9e0b4344bb0abf || "$previous" == ba9b7885175eb19e67dae93fb253ba9b1ab22bbf ]] || { echo 'Server code changed since review; stopped.' >&2; exit 1; }
+[[ "$previous" == 46b79ebb35cef3a90d976fede745b15a3ab728fb || "$previous" == "$expected" || "$previous" == "$target" || "$previous" == 77afcf5431ff03613538e0af7d9e0b4344bb0abf || "$previous" == ba9b7885175eb19e67dae93fb253ba9b1ab22bbf ]] || { echo 'Server code changed since review; stopped.' >&2; exit 1; }
 previous_ref=$(git symbolic-ref --short -q HEAD || true)
 backup=$(mktemp -d /home/ubuntu/payo-staging/payo-settings-backup.XXXXXX)
 build_dir="$backup/build"

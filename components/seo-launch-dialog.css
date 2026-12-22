@@ -333,3 +333,5 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .picked-source span { flex:1; min-width:0; }
 .seo-launch .picked-source button { padding:6px; min-height:28px; }
 .seo-launch[data-step=sources] form.research-reply { position:static; }
+
+.seo-launch .evidence-row .chunk-match { display:block; margin-top:4px; color:#60635c; font:400 13px/20px Inter,system-ui,sans-serif; }
