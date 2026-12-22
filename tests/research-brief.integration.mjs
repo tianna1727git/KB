@@ -39,6 +39,27 @@ try {
  assert.equal(result.status,200,JSON.stringify(result.data));
  assert.ok(input.constraints.some(text=>text.includes('从实际订单场景切入')));
  const {topics,savedId,savedAt,keywordClusters}=result.data;
+ const available=await request('insightsSourceList');
+ assert.ok(available.data.sources.some(s=>s.id==='industry'));
+ assert.equal((await request('insights?sourceId=other&days=7')).data.total,0);
+ assert.equal((await request('insights?sourceId=industry&days=7&q=不相干内容')).data.total,0);
+ assert.equal((await request('insights?sourceId=industry&days=7')).data.total,1);
+ const ref={savedId,savedAt};
+ assert.equal((await request('insightsLearn',{...ref,ids:['article','article']})).status,400);
+ assert.equal((await request('insightsLearn',{...ref,ids:['missing']})).status,404);
+ mock.get('https://model.example').intercept({path:'/generate',method:'POST'}).reply(200,async opts=>{
+  const data=JSON.parse(JSON.parse(await new Response(opts.body).text()).messages[1].content);
+  assert.deepEqual(data.articles.map(a=>a.text),[article.content]);
+  return JSON.stringify({choices:[{message:{content:JSON.stringify({structure:'先给结论',keywords:'订单对账',style:'简短',suggestions:'按步骤写'})}}]});
+ });
+ const learned=await request('insightsLearn',{...ref,ids:['article']});
+ assert.equal(learned.status,200,JSON.stringify(learned.data));
+ assert.match(learned.data.notes,/先给结论/);
+ const edit={...ref,previous:'',notes:'改为先列订单清单'};
+ const savedNotes=await request('insightsLearnSave',edit);
+ assert.equal(savedNotes.status,200,JSON.stringify(savedNotes.data));
+ assert.equal((await request('insightsLearnSave',edit)).status,409);
+ assert.equal((await request('insightsSavedResearch')).data.saved.report.learningNotes,edit.notes);
  assert.equal(topics[0].sourceReferences.length,1);
  assert.deepEqual(keywordClusters[0].topicIndices,[0]);
  const saved=(await request('insightsSavedResearch')).data.saved;

@@ -307,3 +307,29 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 
 .seo-launch .keyword-prompt>.ui-feedback{margin:8px 0 0}
 .seo-launch .keyword-prompt :is(textarea,select)[aria-invalid=true]{outline:1px solid #bd3737!important;outline-offset:2px!important}
+
+.seo-launch .evidence-picker { font-size:14px; line-height:22px; gap:14px; }
+.evidence-picker .evidence-tools,.picked-source { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.evidence-tools input[type=search] { flex:1 1 200px; }
+.seo-launch .evidence-picker :is(button,select,input[type=search],textarea) {
+  min-height:36px; padding:7px 12px; font:inherit; border:1px solid #dedede; border-radius:6px; width:auto;
+}
+.seo-launch .evidence-picker button { display:inline-flex; align-items:center; gap:6px; font-size:13px; line-height:20px; }
+.seo-launch .evidence-picker button:hover:enabled { background:#efefee; color:#171717; }
+.seo-launch .evidence-picker button:is(.launch-primary,[aria-pressed=true]) { background:#171717; border-color:#171717; color:white; }
+.seo-launch .evidence-picker :is(select,textarea) { width:100%; min-width:0; }
+.seo-launch .evidence-picker textarea { line-height:1.7; resize:vertical; background:#fafafa; }
+.evidence-picker .evidence-list { max-height:min(440px,55dvh); overflow:auto; scrollbar-gutter:stable; }
+.evidence-row { display:grid; grid-template-columns:18px minmax(0,1fr); align-items:start; gap:12px; padding:12px; border-bottom:1px solid #eaeaea; }
+.evidence-row:hover,.evidence-row:focus-within { background:#f7f7f6; }
+.seo-launch .evidence-row input[type=checkbox] { width:16px; height:16px; min-height:0; margin:3px 0; accent-color:#252525; }
+.evidence-row summary { font:500 14px/22px Inter,system-ui,sans-serif; }
+.evidence-row>details>summary { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.evidence-row>details>summary svg { flex:none; }
+.evidence-row>details[open]>summary svg { transform:rotate(180deg); }
+.evidence-row .launch-source { padding:0; border:0; }
+.evidence-row .launch-source-title { white-space:normal; }
+.seo-launch .evidence-row p { margin-top:8px; line-height:1.75; color:#454545; }
+.picked-source span { flex:1; min-width:0; }
+.seo-launch .picked-source button { padding:6px; min-height:28px; }
+.seo-launch[data-step=sources] form.research-reply { position:static; }

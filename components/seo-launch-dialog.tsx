@@ -71,6 +71,29 @@ function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
   {a.url&&<a href={a.url} target="_blank" rel="noreferrer">打开原文</a>}</details>;
 }
 
+function ChunkPicker({chunks,selected,change,recheck}:{chunks:Row[],selected:string[],change:(ids:string[])=>void,recheck:()=>void}){
+  const [query,setQuery]=useState(''),[only,setOnly]=useState(false);
+  const visible=chunks.filter(c=>(!only||selected.includes(c.id))&&[c.title,c.sourceName,c.excerpt].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const visibleIds=visible.map(c=>c.id);
+  const all=visible.length>0&&visible.every(c=>selected.includes(c.id));
+  return <section className="term-panel evidence-picker">
+    <div className="term-heading"><strong>知识切片<span>已选{selected.length}/{chunks.length}</span></strong>
+      <button type="button" onClick={recheck}>重新检查</button></div>
+    <div className="evidence-tools">
+      <input type="search" aria-label="搜索知识切片" placeholder="搜索标题、来源或内容" value={query} onChange={e=>setQuery(e.target.value)}/>
+      <button type="button" aria-pressed={only} onClick={()=>setOnly(!only)}>只看已选</button>
+      <button type="button" disabled={!visible.length} onClick={()=>change(all?selected.filter(id=>!visibleIds.includes(id)):[...new Set([...selected,...visibleIds])])}>{all?'取消选中当前结果':'全选当前结果'}</button>
+    </div>
+    <small>至少选择一条作为写作依据。点击标题展开内容。</small>
+    {!visible.length&&<p>{chunks.length?'没有符合筛选条件的切片。':'暂无可用切片，请补充资料后重新检查。'}</p>}
+    {!!visible.length&&<div className="evidence-list">{visible.map(c=><div key={c.id} className="evidence-row">
+      <input type="checkbox" aria-label={'选用'+c.title} checked={selected.includes(c.id)} onChange={e=>change(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/>
+      <details><summary><span>{c.title}</span><ChevronDown size={16} aria-hidden="true"/></summary>
+        <small>{c.sourceName}</small><p>{c.excerpt}</p>
+      </details></div>)}</div>}
+  </section>;
+}
+
 function TopicSources({chosen,report}:{chosen?:Row;report:Row}){
   const references=new Map<string,Row>();
   for(const source of chosen?.sourceReferences||[])if(source.url)references.set(source.url,{...source});
@@ -206,10 +229,28 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const [keyword,setKeyword]=useState(''),[personaId,setPersonaId]=useState(''),[audience,setAudience]=useState('');
   const [report,setReport]=useState<Row>({}),[topic,setTopic]=useState(-1),[fromSaved,setFromSaved]=useState(false);
   const [siteNotice,setSiteNotice]=useState('');
-  const [guides,setGuides]=useState(true);
+  const [guides,setGuides]=useState(false);
+  const [sources,setSources]=useState<Row[]>([]),[sourceId,setSourceId]=useState(''),[period,setPeriod]=useState(0);
+  const [picked,setPicked]=useState<Row[]>([]),[notes,setNotes]=useState('');
+  const [suggestion,setSuggestion]=useState('');
+  const [chunks,setChunks]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]);
+  const [sourceError,setSourceError]=useState('');
+  const dirty=notes.trim()!==(report.learningNotes||'');
+  function resetLearning(text=''){
+    setNotes(text);setSuggestion('');setPicked([]);setSourceId('');setPeriod(0);setGuides(false);
+    setScope('related');setArticles(null);setSiteNotice('');
+  }
+  useEffect(()=>{
+    if(step!=='sources')return;
+    let active=true;
+    setSourceError('');
+    request('insightsSourceList').then(data=>{
+      if(active)setSources(data.sources);
+    }).catch(()=>{if(active)setSourceError('信源加载失败，请重新检查。');});
+    return ()=>{active=false;};
+  },[step,request,chunks]);
   const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
   const [feedback,setFeedback]=useState('');
-  const [chunks,setChunks]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]);
   const workspace=step==='pending'||researchSteps.some(([id])=>id===step);
   const heading=useRef<HTMLHeadingElement>(null);
   const mounted=useRef(false);
@@ -248,7 +289,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     });
   }
   function restore(item:Row){
-    setKeyword(item.keyword);setAudience(item.audience||'');setDays(item.days||15);
+    setChunks([]);resetLearning(item.report.learningNotes);setKeyword(item.keyword);setAudience(item.audience||'');setDays(item.days||15);
     setReport({...item.report,savedId:item.id,savedAt:item.savedAt});
     setTopic(item.workflow?.selectedTopic??-1);go('analysis');
   }
@@ -273,20 +314,34 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       analysisRequest.current=controller;
       try {
         const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days},controller.signal);
-        if(controller.signal.aborted){go('brief');}else{setReport(result);setTopic(-1);go('analysis');}
+        if(controller.signal.aborted){go('brief');}else{setChunks([]);resetLearning();setReport(result);setTopic(-1);go('analysis');}
       } catch(e){if(controller.signal.aborted)go('brief');else throw e;}
       finally{analysisRequest.current=null;}
 
     });
   }
-  async function loadArticles(page:number){
-    const params=new URLSearchParams({view:'seo-browser',q:scope==='all'?'':keyword.trim(),days:String(days),page:String(page),includeGuides:guides?'1':'0'});
+  async function loadArticles(page:number,windowDays=period,mode=scope,include=guides){
+    const params=new URLSearchParams({view:'seo-browser',sourceId,q:mode==='all'?'':keyword.trim(),days:String(windowDays),page:String(page),includeGuides:include?'1':'0'});
     setArticles(await request('insights?'+params));
   }
-  function browse(page=1){setSiteNotice('');void run('正在读取信源…',()=>loadArticles(page));}
+  function browse(page=1,windowDays=period,mode=scope,include=guides){
+    setSiteNotice('');setArticles(null);setPeriod(windowDays);setScope(mode);
+    void run('正在读取信源…',()=>loadArticles(page,windowDays,mode,include));
+  }
+  function learn(){
+    void run('正在分析所选文章…',async()=>{
+      const result=await request('insightsLearn',{savedId:report.savedId,savedAt:report.savedAt,ids:picked.map(a=>a.id)});
+      if(notes.trim())setSuggestion(result.notes);else setNotes(result.notes);
+    });
+  }
+  async function saveNotes(){
+    if(!dirty)return;
+    const result=await request('insightsLearnSave',{savedId:report.savedId,savedAt:report.savedAt,previous:report.learningNotes||'',notes});
+    setReport({...report,learningNotes:result.notes});setNotes(result.notes);
+  }
   function collectRelatedSites(){void run('正在采集官网内容…',async()=>{
     setSiteNotice('');
-    const result=await request('insightsRefresh',{officialKeyword:keyword.trim()});
+    const result=await request('insightsRefresh',{officialKeyword:keyword.trim(),sourceId});
     const errors=result.details.filter((d:Row)=>d.error).map((d:Row)=>d.name+'：'+d.error);
     setSiteNotice(['本轮读取'+result.readCount+'篇官网文章',...errors].join(' · '));
     await loadArticles(1);
@@ -298,11 +353,12 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   function checkSupport(){
     void run('正在检索知识切片…',async()=>{
       const items:Row[]=(await request('writingSupport',{keyword:keyword.trim()})).items;
-      setChunks(items);setSelected(items.map(item=>item.id));go('sources');
+      setChunks(items);setSelected(items.filter(item=>!chunks.length||selected.includes(item.id)).map(item=>item.id));go('sources');
     });
   }
   function expandTerm(expand:string){
     void run('正在查询百度长尾词并更新研究…',async()=>{
+      await saveNotes();
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,expand,savedAt:report.savedAt});
       setReport(next);setTopic(-1);setArticles(null);setChunks([]);setSelected([]);
     });
@@ -310,6 +366,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   function revise(){
     if(!feedback.trim()||lock.current)return;
     void run('正在根据补充要求调整…',async()=>{
+      await saveNotes();
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,feedback:feedback.trim(),savedAt:report.savedAt});
       setReport(next);setTopic(-1);setFeedback('');setArticles(null);
       if(step==='analysis')go('intent');
@@ -318,8 +375,9 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   function write(){
     void run('正在创建写作任务…',async()=>{
       const chosen=report.topics?.[topic];
+      if(notes.trim()&&(report.dialogue||[]).map((turn:Row)=>turn.user).join('\n').length+notes.trim().length+40>5000)throw Error('补充要求和学习笔记合计过长，请返回上一步精简笔记。');
       const task=await request('createTask',{keyword:keyword.trim(),topic:chosen?.title||keyword.trim(),audience,
-        writingRules:(report.dialogue||[]).map((turn:Row)=>turn.user).join('\n'),personaId:personaId||undefined,platform:'官网',autoProduce:true,titleSelection:true,
+        writingRules:[...(report.dialogue||[]).map((turn:Row)=>turn.user),notes.trim()&&'信源学习笔记（仅供结构与表达参考，不作为事实依据）：\n'+notes.trim()].filter(Boolean).join('\n'),personaId:personaId||undefined,platform:'官网',autoProduce:true,titleSelection:true,
         researchSelection:chosen?{id:report.savedId,savedAt:report.savedAt,index:topic}:undefined,
         supportSnapshots:chunks.filter(c=>selected.includes(c.id)).map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}))});
       if(mounted.current)onTask(task);
@@ -329,7 +387,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=report.demand?.keywords||[];
   const chosen=report.topics?.[topic];
-  const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')go('support');else write();};
+  const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')void run('正在保存学习结果…',async()=>{await saveNotes();go('support');});else write();};
   const content=<>
     <header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy&&step!=='brief'}>
@@ -398,23 +456,62 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
       </>}
       {step==='sources'&&<>
+        <ChunkPicker chunks={chunks} selected={selected} change={setSelected} recheck={checkSupport}/>
+        <section className="term-panel evidence-picker">
+          <div className="term-heading"><strong>信源文章<span>可选</span></strong><small>按发布时间或更新时间筛选</small></div>
+          <div className="launch-controls">
+            <label>1. 选择信源<select value={sourceId} onChange={e=>{setSourceId(e.target.value);setPeriod(0);setScope('related');setArticles(null);setGuides(false);setSiteNotice('');}}>
+              <option value="">请选择信源</option>
+              {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}
+            </select></label>
+            <label>2. 选择时间<select disabled={!sourceId} value={period} onChange={e=>browse(1,Number(e.target.value))}>
+              <option value={0} disabled>请选择时间范围</option>
+              {INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}
+            </select></label>
+          </div>
+          {sourceError&&<UIFeedback tone="error">{sourceError}</UIFeedback>}
+          {!sourceError&&!sources.length&&<small>请在Settings的Sources中启用信源。</small>}
+          {!!period&&<>
+            <div className="term-filters">
+              <button aria-pressed={scope==='related'} onClick={()=>browse(1,period,'related')}>与「{keyword}」相关</button>
+              <button aria-pressed={scope==='all'} onClick={()=>browse(1,period,'all')}>全部文章</button>
+              {period<180&&<button onClick={()=>browse(1,INSIGHT_DAYS.find(d=>d>period))}>扩大到近{INSIGHT_DAYS.find(d=>d>period)}天</button>}
+              {sources.some(s=>s.id===sourceId&&s.type==='website')&&<button aria-pressed={guides} onClick={()=>{setGuides(!guides);browse(1,period,scope,!guides);}}>包含更早或无日期的官网参考页</button>}
+              <button onClick={()=>browse()}>重新检索</button>
+            </div>
+            {articles&&<>
+              <small aria-live="polite">找到{articles.total}篇文章 · {scope==='all'?'包含与当前关键词无关的文章':'仅显示关键词相关内容'}</small>
+              {!articles.total&&scope==='related'&&sources.some(s=>s.id===sourceId&&s.type==='website')&&<button onClick={collectRelatedSites}>采集当前官网并重新检索</button>}
+              {siteNotice&&<small role="status">{siteNotice}</small>}
+              <div className="evidence-list">{articles.items.map((a:Row)=>{
+                const checked=picked.some(item=>item.id===a.id),ready=!!(a.content||a.body)?.trim();
+                return <div className="evidence-row" key={a.id}>
+                  <input type="checkbox" aria-label={'学习'+a.title} disabled={!ready||(!checked&&picked.length>=5)} checked={checked} onChange={()=>setPicked(checked?picked.filter(item=>item.id!==a.id):[...picked,{id:a.id,title:a.title}])}/>
+                  <div><SourceResult article={a} fetchFull={()=>fetchFull(a)}/>{!ready&&<small>暂无正文，不能用于学习</small>}</div>
+                </div>;
+              })}</div>
+              {articles.pages>1&&<div className="term-heading"><button disabled={articles.page<=1} onClick={()=>browse(articles.page-1)}>上一页</button><small>第{articles.page}/{articles.pages}页</small><button disabled={articles.page>=articles.pages} onClick={()=>browse(articles.page+1)}>下一页</button></div>}
+            </>}
+          </>}
+          {busy==='正在分析所选文章…'&&<small role="status">{busy}</small>}
+          <div className="term-heading"><strong>学习文章<span>已选{picked.length}/5</span></strong>
+            <button className="launch-primary" disabled={!picked.length||!modelReady||!!suggestion} onClick={learn}><Sparkles size={15}/>学习所选文章</button></div>
+          <small>可跨信源勾选。点击学习会将每篇最多8000字的正文发送至模型，消耗API额度。</small>
+          {picked.map(a=><div className="picked-source" key={a.id}><span>{a.title}</span><button aria-label={'移除'+a.title} onClick={()=>setPicked(picked.filter(item=>item.id!==a.id))}><X size={14}/></button></div>)}
+          {suggestion&&<div className="research-evidence"><strong>新建议</strong><p>{suggestion}</p><div className="evidence-tools"><button onClick={()=>{setNotes(suggestion);setSuggestion('');}}>替换现有笔记</button><button onClick={()=>setSuggestion('')}>保留原笔记</button></div></div>}
+          <label>学习笔记<textarea rows={notes?8:3} value={notes} maxLength={2400} onChange={e=>setNotes(e.target.value)} placeholder="学习后可在这里修改文章结构、关键词布局和表达建议，也可直接填写。"/></label>
+          <div className="term-heading"><small>{notes.length}/2400 · {dirty?'未保存，继续下一步时自动保存':notes?'已保存至本次研究':'可选'}，仅供后续写作参考。</small>
+            <button disabled={!dirty} onClick={()=>void run('正在保存…',saveNotes)}>保存笔记</button></div>
+        </section>
         <details className="research-evidence"><summary>研究采用{report.articleCount??0}篇外部文章 · 查看匹配过程</summary>
           <p>按「{keyword}」匹配已启用外部信源的标题、正文或摘要，研究窗口为近{report.days||15}天{report.researchBasis?.officialDocumentsIncluded?'，官网产品文档可跨时段匹配':''}，最多采用16篇。</p>
           {(report.researchBasis?.sources||[]).filter((r:Row)=>!r.isOwned).map((r:Row)=><p key={r.id}>{r.name} · {r.inventoryCount!=null?'库内'+r.inventoryCount+'篇 · 匹配'+r.matchedArticleCount+'篇 · ':''}本轮采集{r.collectedArticleCount??'—'}篇 · 本次采用{r.analyzedArticleCount??0}篇{r.lastError?' · '+r.lastError:''}</p>)}
           {report.researchBasis?.matches?.map((a:Row)=><details key={a.url}><summary>{a.title} · {a.used?'已采用':'超出本次采用上限'}</summary><p>{a.excerpt}</p><a href={a.url} target="_blank" rel="noreferrer">{a.source} · 查看原文</a></details>)}
         </details>
-        <details className="research-evidence"><summary>浏览信源文章</summary><div className="launch-controls"><label>时间范围<select value={days} onChange={e=>{setDays(Number(e.target.value));setArticles(null);}}>{INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}</select></label>
-        <label>内容范围<select value={scope} onChange={e=>{setScope(e.target.value as typeof scope);setArticles(null);}}><option value="related">与「{keyword}」相关</option><option value="all">全部信源内容</option></select></label></div>
-        <label style={{display:'flex',alignItems:'center',gap:8}}><input style={{width:'auto',margin:0}} type="checkbox" checked={guides} onChange={e=>{setGuides(e.target.checked);setArticles(null);}}/>包含更早及日期未知的官网参考页</label>
-        <button onClick={()=>browse()}>查看信源内容</button>
-        {articles&&<><p>共{articles.total}个页面</p>{articles.total===0&&scope==='related'&&<button disabled={!!busy} onClick={collectRelatedSites}>采集官网并重新检索</button>}{siteNotice&&<p role="status">{siteNotice}</p>}{articles.items.map((a:Row)=><SourceResult key={a.id} article={a} fetchFull={()=>fetchFull(a)}/>)}
-        {articles.pages>1&&<div><button disabled={articles.page<=1} onClick={()=>browse(articles.page-1)}>上一页</button><span>{articles.page}/{articles.pages}</span><button disabled={articles.page>=articles.pages} onClick={()=>browse(articles.page+1)}>下一页</button></div>}</>}
-        </details>
-        <p>{chunks.length?'请选择支持本次写作的切片，已选'+selected.length+'/'+chunks.length+'条。':'当前没有匹配且可用于写作的知识切片。请补充资料后重新检查，或返回调整关键词。'}</p>
-        {chunks.map(c=><div className="launch-chunk" key={c.id}><input type="checkbox" aria-label={'选用 '+c.title} checked={selected.includes(c.id)} onChange={e=>setSelected(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/><details><summary>{c.title}</summary><small>{c.sourceName}</small><p>{c.excerpt}</p></details></div>)}
-        <button onClick={checkSupport}>重新检查</button>{!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
+        {!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
         </>}
       {step==='support'&&<>
+        {notes.trim()&&<details className="research-evidence"><summary>本次写作采用的学习笔记</summary><p>{notes}</p></details>}
         <label>写作方向<select value={topic} onChange={e=>setTopic(Number(e.target.value))}><option value={-1}>沿用关键词「{keyword}」</option>{(report.topics||[]).map((t:Row,i:number)=><option key={i} value={i}>{t.title}</option>)}</select></label>
         <p>{chosen?.angle||'以原关键词作为写作主题。'}</p>
         {chosen?.businessBrief&&<div className="research-group">
@@ -426,7 +523,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       </>}
       {stageIndex>=0&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
-        {stageIndex!==0&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
+        {stageIndex!==0&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&(!selected.length||!!suggestion))||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
       </>}
     </fieldset>
     {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<UIFeedback tone="error">{error}</UIFeedback>}

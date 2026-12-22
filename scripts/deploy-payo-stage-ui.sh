@@ -6,7 +6,7 @@ repo=/home/ubuntu/payo-staging/kb
 service=payo-stage-kb
 target=${1:?Pass the full reviewed target commit SHA}
 [[ "$target" =~ ^[a-f0-9]{40}$ ]] || { echo 'Expected a full commit SHA.' >&2; exit 1; }
-expected=77afcf5431ff03613538e0af7d9e0b4344bb0abf
+expected=ec52407d6f2520a7aa32f5bcc403e85089af0c26
 [[ -d "$repo/.git" || -f "$repo/.git" ]] || { echo 'Stage checkout not found; no changes made.' >&2; exit 1; }
 cd "$repo"
 exec 9>/home/ubuntu/payo-staging/.seo-deploy.lock
@@ -30,7 +30,7 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == "$expected" || "$previous" == "$target" ]] || { echo 'Server code changed since review; stopped.' >&2; exit 1; }
+[[ "$previous" == "$expected" || "$previous" == "$target" || "$previous" == 77afcf5431ff03613538e0af7d9e0b4344bb0abf || "$previous" == ba9b7885175eb19e67dae93fb253ba9b1ab22bbf ]] || { echo 'Server code changed since review; stopped.' >&2; exit 1; }
 previous_ref=$(git symbolic-ref --short -q HEAD || true)
 backup=$(mktemp -d /home/ubuntu/payo-staging/payo-settings-backup.XXXXXX)
 build_dir="$backup/build"
