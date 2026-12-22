@@ -69,13 +69,21 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
  return <>
  {!home.configured&&<div className="geo-setup" role="status">查询前请先配置爱搜API。<button type="button" onClick={()=>onSettings({prompt,codes})}>前往服务设置 →</button></div>}
  {!study?<><section className="term-panel brief-editor evidence-picker">
-  <label>你希望AI回答什么问题？<textarea rows={3} maxLength={200} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="例如：海外电商卖家如何在1688采购并向供应商付款？"/></label>
+  <label>你希望AI回答什么问题？<textarea className="geo-prompt-input" rows={3} maxLength={200} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="请输入"/></label>
   <div className="term-heading"><strong>选择AI平台</strong><small>已选{codes.length}个平台</small></div>
   <div className="evidence-tools">{Object.keys(home.platforms).map(code=><button key={code} aria-pressed={codes.includes(code)} onClick={()=>setCodes(toggle(codes,code))}>{home.platforms[code]}</button>)}</div>
   <small>每个平台提交一次，消耗爱搜积分。通常5–30分钟，可稍后从历史任务查看。<a href="https://geo.aidso.com/question" target="_blank" rel="noreferrer">查看计费</a></small>
   <div className="brief-actions"><button className="launch-primary" disabled={!home.configured||!codes.length||!prompt.trim()} onClick={()=>run('正在提交爱搜查询…',()=>open('geoSubmit',{prompt,codes}))}>提交{codes.length}个查询</button></div>
  </section>
- {!!home.history.length&&<section className="term-panel brief-editor"><strong>最近的GEO任务</strong>{home.history.map((h:Row)=><button key={h.id} onClick={()=>run('正在读取研究…',()=>open('geoRead',{id:h.id}))}>{h.prompt} · {new Date(h.created).toLocaleString()}</button>)}</section>}</>:<>
+ {!!home.history.length&&<section className="term-panel brief-editor geo-history">
+  <strong>最近的GEO任务</strong>
+  <div>{home.history.map((h:Row)=>
+   <button type="button" className="geo-history-row" key={h.id} onClick={()=>run('正在读取研究…',()=>open('geoRead',{id:h.id}))}>
+    <span>{h.prompt}</span>
+    <time dateTime={h.created}>{new Date(h.created).toLocaleString()}</time>
+   </button>
+  )}</div>
+ </section>}</>:<>
  <div className="research-prompt geo-question">{study.prompt}</div>
  <GeoResults key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
    onRefresh={refresh} selected={urls} toggle={url=>setUrls(prev=>toggle(prev,url))}

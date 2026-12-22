@@ -30,7 +30,7 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 482411028694ec624158398136b9d114a9e57857 || "$previous" == 8283dc58b9ff0413f5c01b7ceba98c9977b2da4a || "$previous" == f25e5d5c7c15e2317aafaec4d8d4c16e47e3a84c || "$previous" == 9561f6a08a4020f672ae51545be515fa17d4a9e6 || "$previous" == 2fc16f0bb295245a2f59c80e6d919a1c2bca3e4c || "$previous" == 46b79ebb35cef3a90d976fede745b15a3ab728fb || "$previous" == "$expected" || "$previous" == "$target" || "$previous" == 77afcf5431ff03613538e0af7d9e0b4344bb0abf || "$previous" == ba9b7885175eb19e67dae93fb253ba9b1ab22bbf ]] || { echo 'Server code changed since review; stopped.' >&2; exit 1; }
+[[ "$previous" == 218602938ff5dc727166d235017cb45b3b2bfbc6 || "$previous" == 482411028694ec624158398136b9d114a9e57857 || "$previous" == 8283dc58b9ff0413f5c01b7ceba98c9977b2da4a || "$previous" == f25e5d5c7c15e2317aafaec4d8d4c16e47e3a84c || "$previous" == 9561f6a08a4020f672ae51545be515fa17d4a9e6 || "$previous" == 2fc16f0bb295245a2f59c80e6d919a1c2bca3e4c || "$previous" == 46b79ebb35cef3a90d976fede745b15a3ab728fb || "$previous" == "$expected" || "$previous" == "$target" || "$previous" == 77afcf5431ff03613538e0af7d9e0b4344bb0abf || "$previous" == ba9b7885175eb19e67dae93fb253ba9b1ab22bbf ]] || { echo 'Server code changed since review; stopped.' >&2; exit 1; }
 previous_ref=$(git symbolic-ref --short -q HEAD || true)
 backup=$(mktemp -d /home/ubuntu/payo-staging/payo-settings-backup.XXXXXX)
 build_dir="$backup/build"
