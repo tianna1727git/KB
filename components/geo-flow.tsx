@@ -87,18 +87,18 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
   )}</div>
  </section>}</>:<>
  <div className="research-prompt geo-question">{study.prompt}</div>
- <GeoResults key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
+ <GeoResults allRefs={refs} key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
    onRefresh={refresh} selected={urls} toggle={url=>setUrls(prev=>toggle(prev,url))}
    refreshError={refreshError} onBack={()=>{setRefreshError('');setStudy(undefined);}}/>
  {!!refs.length&&<>
- <section className="term-panel brief-editor">
- <div className="term-heading"><strong>全部平台的引用域名 · {domains.length}</strong><small>已选{urls.length}/5篇</small></div>
+ <details className="term-panel geo-domains">
+ <summary>按域名查看全部平台引用 · {domains.length}个域名<ChevronRight size={16} aria-hidden/></summary>
  <small>按引用平台数排序，同一链接合并。每个平台最多显示40条，样本不代表长期引用率。</small>
  {domains.map(d=><details key={d.domain}><summary>{d.domain} · {d.links.length}篇 · {d.names.join('、')}</summary>
  {d.links.map(r=><div key={r.url} className="evidence-row"><input type="checkbox" aria-label={'学习'+r.title} checked={urls.includes(r.url)} disabled={!urls.includes(r.url)&&urls.length>=5} onChange={()=>setUrls(toggle(urls,r.url))}/>
  <div><a href={r.url} target="_blank" rel="noreferrer">{r.title||r.url}</a><small>{r.platforms.join('、')}</small><p>{r.snippet}</p>
  {analysis?.samples.filter((s:Row)=>s.url===r.url).map((s:Row)=><small key={s.url}>{s.mode} · {s.headings?.join(' → ')}</small>)}</div></div>)}</details>)}
- </section>
+ </details>
  <Picker chunks={chunks} selected={ids} change={setIds} recheck={()=>run('正在检查知识库…',async()=>{
  const items=(await request('writingSupport',{keyword:study.prompt})).items;setChunks(items);setIds(items.map((k:Row)=>k.id));
  })}/>
