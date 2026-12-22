@@ -45,15 +45,12 @@
 .inna-home .seo-launch .brief-editor textarea.geo-prompt-input,
 .inna-home .seo-launch .brief-editor textarea.geo-prompt-input::placeholder{font-weight:400}
 .inna-home .seo-launch .brief-editor.geo-history{gap:8px}
-.inna-home .seo-launch .geo-history button.geo-history-row{
- display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;
- width:100%;height:auto;padding:12px 0;text-align:left;white-space:normal;
- font-size:14px;font-weight:400;line-height:22px;background:transparent;border:0;border-radius:0;
+.inna-home .seo-launch .geo-history .launch-saved-list{margin-inline:-10px}
+.inna-home .seo-launch .geo-history button.launch-saved-row{
+ width:100%;height:auto;white-space:normal;font-size:14px;font-weight:400;line-height:22px;
 }
-.geo-history-row span{overflow-wrap:anywhere}
-.geo-history-row time{color:#696969;font-size:13px;white-space:nowrap}
-.inna-home .seo-launch .geo-history button.geo-history-row+.geo-history-row{border-top:1px solid #eee}
-.inna-home .seo-launch .geo-history button.geo-history-row:hover:not(:disabled){background:#f7f7f7}
 @media(max-width:620px){
- .inna-home .seo-launch .geo-history button.geo-history-row{grid-template-columns:minmax(0,1fr);gap:4px}
+ .inna-home .seo-launch .geo-history button.launch-saved-row{grid-template-columns:minmax(0,1fr) 14px;row-gap:4px}
+ .geo-history .launch-saved-row time{grid-column:1}
+ .geo-history .launch-saved-row svg{grid-area:1/2/3/3}
 }

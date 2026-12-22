@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
+import {ChevronRight} from 'lucide-react';
 import {GeoResults} from './geo-results';
 type Row=Record<string,any>;
 export type GeoDraft={prompt:string;codes:string[]};
@@ -77,10 +78,11 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
  </section>
  {!!home.history.length&&<section className="term-panel brief-editor geo-history">
   <strong>最近的GEO任务</strong>
-  <div>{home.history.map((h:Row)=>
-   <button type="button" className="geo-history-row" key={h.id} onClick={()=>run('正在读取研究…',()=>open('geoRead',{id:h.id}))}>
-    <span>{h.prompt}</span>
+  <div className="launch-saved-list">{home.history.map((h:Row)=>
+   <button type="button" className="launch-saved-row" key={h.id} onClick={()=>run('正在读取研究…',()=>open('geoRead',{id:h.id}))}>
+    <span className="launch-saved-text">{h.prompt}</span>
     <time dateTime={h.created}>{new Date(h.created).toLocaleString()}</time>
+    <ChevronRight size={14} aria-hidden="true"/>
    </button>
   )}</div>
  </section>}</>:<>
