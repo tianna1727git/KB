@@ -39,10 +39,6 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
   const timer=setInterval(()=>{if(!document.hidden)void refresh();},60000);
   return ()=>clearInterval(timer);
  },[study,busy,refreshing,pending]);
- const domains=Array.from(new Set<string>(refs.map(r=>r.domain))).map(domain=>{
-  const links=refs.filter(r=>r.domain===domain);
-  return {domain,links,names:[...new Set(links.flatMap(r=>r.platforms))]};
- }).sort((a,b)=>b.names.length-a.names.length||b.links.length-a.links.length);
  const snapshots=chunks.filter(k=>ids.includes(k.id)).map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}));
  const valid=analysis&&JSON.stringify(analysis.snapshots)===JSON.stringify(snapshots)&&JSON.stringify(analysis.samples.map((s:Row)=>s.url))===JSON.stringify(urls);
  function show(result:Row){
@@ -87,18 +83,10 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
   )}</div>
  </section>}</>:<>
  <div className="research-prompt geo-question">{study.prompt}</div>
- <GeoResults allRefs={refs} key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
+ <GeoResults samples={analysis?.samples} allRefs={refs} key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
    onRefresh={refresh} selected={urls} toggle={url=>setUrls(prev=>toggle(prev,url))}
    refreshError={refreshError} onBack={()=>{setRefreshError('');setStudy(undefined);}}/>
  {!!refs.length&&<>
- <details className="term-panel geo-domains">
- <summary>按域名查看全部平台引用 · {domains.length}个域名<ChevronRight size={16} aria-hidden/></summary>
- <small>按引用平台数排序，同一链接合并。每个平台最多显示40条，样本不代表长期引用率。</small>
- {domains.map(d=><details key={d.domain}><summary>{d.domain} · {d.links.length}篇 · {d.names.join('、')}</summary>
- {d.links.map(r=><div key={r.url} className="evidence-row"><input type="checkbox" aria-label={'学习'+r.title} checked={urls.includes(r.url)} disabled={!urls.includes(r.url)&&urls.length>=5} onChange={()=>setUrls(toggle(urls,r.url))}/>
- <div><a href={r.url} target="_blank" rel="noreferrer">{r.title||r.url}</a><small>{r.platforms.join('、')}</small><p>{r.snippet}</p>
- {analysis?.samples.filter((s:Row)=>s.url===r.url).map((s:Row)=><small key={s.url}>{s.mode} · {s.headings?.join(' → ')}</small>)}</div></div>)}</details>)}
- </details>
  <Picker chunks={chunks} selected={ids} change={setIds} recheck={()=>run('正在检查知识库…',async()=>{
  const items=(await request('writingSupport',{keyword:study.prompt})).items;setChunks(items);setIds(items.map((k:Row)=>k.id));
  })}/>

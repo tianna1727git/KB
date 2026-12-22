@@ -6,14 +6,15 @@ import './geo-results.css';
 
 type Row=Record<string,any>;
 type Props={
-  allRefs:Row[]; rows:Row[]; platforms:Record<string,string>; refreshing:boolean; onRefresh:()=>void;
+  samples?:Row[]; allRefs:Row[]; rows:Row[]; platforms:Record<string,string>; refreshing:boolean; onRefresh:()=>void;
   selected:string[]; toggle:(url:string)=>void; onBack:()=>void; refreshError:string;
 };
 
-export function GeoResults({allRefs,rows,platforms,refreshing,onRefresh,selected,toggle,onBack,refreshError}:Props){
+export function GeoResults({samples=[],allRefs,rows,platforms,refreshing,onRefresh,selected,toggle,onBack,refreshError}:Props){
  const [code,choose]=useState('');
  const [showSources,setShowSources]=useState(true);
- const [pickedOnly,setPickedOnly]=useState(false);
+ const [scope,setScope]=useState<'current'|'domains'|'picked'>('current');
+ const pickedOnly=scope==='picked';
  const done=rows.filter(r=>r.status==='已完成');
  const pending=rows.some(r=>r.status==='处理中');
  const row=rows.find(r=>r.code===code)||done[0]||rows[0];
@@ -23,8 +24,26 @@ export function GeoResults({allRefs,rows,platforms,refreshing,onRefresh,selected
  const ready=row.status==='已完成';
  const refs:Row[]=row.refs||[],queries:string[]=row.queries||[];
  const picked=allRefs.filter(r=>selected.includes(r.url));
- const visible:Row[]=pickedOnly?picked:refs;
- const domains=new Set(visible.map(r=>r.domain)).size;
+ const visible:Row[]=pickedOnly?picked:scope==='domains'?allRefs:refs;
+ const domainCount=new Set(visible.map(r=>r.domain)).size;
+ const domains=Array.from(new Set<string>(allRefs.map(r=>r.domain))).map(domain=>{
+  const links=allRefs.filter(r=>r.domain===domain);
+  return {domain,links,names:[...new Set(links.flatMap(r=>r.platforms))]};
+ }).sort((a,b)=>b.names.length-a.names.length||b.links.length-a.links.length);
+ function article(r:Row, grouped=false){
+      const chosen=selected.includes(r.url);
+      const matches=allRefs.find(item=>item.url===r.url)?.platforms||[];
+      return <div className="geo-reference" key={r.url} data-selected={chosen}>
+       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={!chosen&&selected.length>=5} onChange={()=>toggle(r.url)}/>
+       <div>
+        {!grouped&&<small>{r.site&&r.site!==r.domain?r.site+' · ':''}{r.domain}</small>}
+        <a href={r.url} target="_blank" rel="noopener noreferrer"><span>{r.title||r.url}</span><ArrowUpRight size={14} aria-hidden/></a>
+        {(scope!=='current'||matches.length>1)&&matches.length>0&&<small className="geo-shared">{matches.join('、')}引用</small>}
+        {samples.filter(s=>s.url===r.url).map(s=><small key={s.url}>{s.mode} · {s.headings?.join(' → ')}</small>)}
+        {r.snippet&&<details><summary>摘要<ChevronDown size={14} aria-hidden/></summary><p>{r.snippet}</p></details>}
+       </div>
+      </div>;
+ }
  return <section className="geo-results" aria-label="AI平台回答">
   <div className="geo-heading">
    <div><small>Innatia</small><strong aria-live="polite">{done.length}/{rows.length}个平台已完成</strong></div>
@@ -39,14 +58,14 @@ export function GeoResults({allRefs,rows,platforms,refreshing,onRefresh,selected
    {rows.map(r=>{
     const complete=r.status==='已完成',waiting=r.status==='处理中';
     const Icon=complete?CheckCircle2:waiting?LoaderCircle:CircleAlert;
-    return <button key={r.code} aria-pressed={r===row} onClick={()=>{choose(r.code);setPickedOnly(false);}}>
+    return <button key={r.code} aria-pressed={r===row} onClick={()=>{choose(r.code);setScope('current');}}>
      <strong>{platforms[r.code]}</strong>
      <span data-state={complete?'done':waiting?'wait':'error'}><Icon size={14} className={waiting?'geo-spin':''}/>{complete?'已完成 · '+(r.refs?.length||0)+'条引用':waiting?'处理中':'未完成'}</span>
     </button>;
    })}
   </div>
   {row.error&&<p className="geo-error" role="alert">{row.error}</p>}
-  {!ready?row.status!=='处理中'&&<p className="geo-error">{row.status}</p>:
+  {!ready&&!allRefs.length?null:
    <div className="geo-comparison" data-sources={showSources}>
     <div className="geo-reader">
      <div className="geo-bar">
@@ -59,29 +78,24 @@ export function GeoResults({allRefs,rows,platforms,refreshing,onRefresh,selected
       <summary>检索词 · {queries.length}<ChevronDown size={14} aria-hidden/></summary>
       <ul>{queries.map((q,i)=><li key={i}>{q}</li>)}</ul>
      </details>}
-     {row.answer?<SEOReportPreview markdown={row.answer} label={platforms[row.code]+'的回答'}/>:<p>该平台未返回回答正文。</p>}
+     {!ready?<p>{row.status}</p>:row.answer?<SEOReportPreview markdown={row.answer} label={platforms[row.code]+'的回答'}/>:<p>该平台未返回回答正文。</p>}
     </div>
     <aside id="geo-sources" hidden={!showSources} aria-label="引用来源">
-     <div className="geo-bar"><strong>引用来源</strong><small>{domains}个域名</small></div>
+     <div className="geo-bar"><strong>引用来源</strong><small>{domainCount}个域名</small></div>
      <div className="geo-scope" role="group" aria-label="筛选引用">
-      <button type="button" aria-pressed={!pickedOnly} onClick={()=>setPickedOnly(false)}>当前平台 · {refs.length}</button>
-      <button type="button" aria-pressed={pickedOnly} onClick={()=>setPickedOnly(true)}>已选 · {selected.length}/5</button>
+      <button type="button" aria-pressed={scope==='current'} onClick={()=>setScope('current')}>当前平台 · {refs.length}</button>
+      <button type="button" aria-pressed={scope==='domains'} onClick={()=>setScope('domains')}>按域名 · {domains.length}</button>
+      <button type="button" aria-pressed={pickedOnly} onClick={()=>setScope('picked')}>已选 · {selected.length}/5</button>
      </div>
      <small aria-live="polite">{selected.length>=5?'已选满5篇，取消勾选后可更换。':pickedOnly?'汇总各平台已选文章，同一链接只计一次。':'勾选文章用于学习，可跨平台选择。'}</small>
-     {visible.map(r=>{
-      const chosen=selected.includes(r.url);
-      const matches=allRefs.find(item=>item.url===r.url)?.platforms||[];
-      return <div className="geo-reference" key={r.url} data-selected={chosen}>
-       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={!chosen&&selected.length>=5} onChange={()=>toggle(r.url)}/>
-       <div>
-        <small>{r.site&&r.site!==r.domain?r.site+' · ':''}{r.domain}</small>
-        <a href={r.url} target="_blank" rel="noreferrer">{r.title||r.url} <ArrowUpRight size={14} aria-hidden/></a>
-        {(pickedOnly||matches.length>1)&&<small className="geo-shared">{matches.join('、')}引用</small>}
-        {r.snippet&&<details><summary>摘要<ChevronDown size={14} aria-hidden/></summary><p>{r.snippet}</p></details>}
-       </div>
-      </div>;
-     })}
-     {!visible.length&&<p>{pickedOnly?'还没有勾选文章。':'该平台未返回可用的公开引用。'}</p>}
+     {scope==='domains'?<>
+      <small>全部平台按引用平台数排序，同一链接合并。每个平台最多40条，样本不代表长期引用率。</small>
+      {domains.map(d=><details className="geo-domain" key={d.domain} open={domains.length<=5}>
+       <summary><strong>{d.domain}</strong><span>{d.links.length}篇</span><ChevronDown size={14} aria-hidden/></summary>
+       {d.links.map(r=>article(r,true))}
+      </details>)}
+     </>:visible.map(r=>article(r))}
+     {!visible.length&&<p>{pickedOnly?'还没有勾选文章。':scope==='domains'?'暂无可用引用。':'该平台未返回可用的公开引用。'}</p>}
     </aside>
    </div>}
  </section>;
