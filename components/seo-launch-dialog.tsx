@@ -4,6 +4,7 @@ import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronLeft, ChevronRight, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {spring} from './sidebar-springs';
+import {GeoFlow} from './geo-flow';
 import {UIFeedback} from './ui-feedback';
 
 type Row = Record<string,any>;
@@ -23,7 +24,7 @@ const progressMotion = {
 } as React.CSSProperties;
 
 const headings = {
-  type:'选择任务类型', geo:'GEO', origin:'从哪里开始？', saved:'选择Saved Insights',
+  type:'选择任务类型', geo:'GEO内容研究', origin:'从哪里开始？', saved:'选择Saved Insights',
   brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', support:'确认写作Brief'
 };
 type Step = keyof typeof headings;
@@ -231,7 +232,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   },[step,request,chunks]);
   const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
   const [feedback,setFeedback]=useState('');
-  const workspace=step==='pending'||researchSteps.some(([id])=>id===step);
+  const workspace=step==='geo'||step==='pending'||researchSteps.some(([id])=>id===step);
   const heading=useRef<HTMLHeadingElement>(null);
   const mounted=useRef(false);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
@@ -392,7 +393,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
         {name:'GEO',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
       ]}/>}
-      {step==='geo'&&<p>GEO写作暂未开放。</p>}
+      {step==='geo'&&<GeoFlow request={request} modelReady={modelReady} run={run} onTask={onTask} Picker={ChunkPicker}/>}
       {step==='origin'&&<LaunchChoices options={[
         {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
