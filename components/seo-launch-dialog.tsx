@@ -270,7 +270,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       {step==='origin'&&<LaunchChoices options={[
         {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
-        {name:'新的 SEO 任务',description:'从关键词开始分析',icon:Plus,onChoose:()=>begin(false)}
+        {name:'新的SEO任务',description:'从关键词开始分析',icon:Plus,onChoose:()=>begin(false)}
       ]}/>}
       {step==='saved'&&(saved?.length?<div className="launch-saved-list">{saved.map(s=>{
         const timestamp=Date.parse(s.savedAt);
