@@ -99,6 +99,34 @@ function TopicSources({chosen,report}:{chosen?:Row;report:Row}){
 }
 
 const fitLabels:Record<string,string>={A:'核心业务词',B:'场景相关词',C:'间接相关',D:'泛词',E:'无关词'};
+function IntentGroup({group,rows}:{group:Row,rows:Row[]}){
+  const terms=[...new Set<string>([group.coreKeyword,...(group.relatedKeywords||[])].filter(Boolean))];
+  const evidence=terms.map(keyword=>{
+    const row=rows.find(r=>r.keyword===keyword);
+    const metric=group.keywordData?.find((m:Row)=>m.keyword===keyword);
+    const traffic=row?.metrics?.baidutrafficwords,long=row?.metrics?.longkeyword;
+    return {keyword,grade:row?.fit?.grade,
+      pc:metric?.pcEstimate??traffic?.pcSearchVolume??long?.pcSearchVolume,
+      mobile:metric?.mobileEstimate??traffic?.mobileSearchVolume??long?.mobileSearchVolume};
+  });
+  const recommended=evidence.filter(r=>r.grade==='A'||r.grade==='B').length;
+  const graded=evidence.every(r=>r.grade);
+  return <section className="term-panel intent-group">
+    <strong>{group.name||group.coreKeyword}</strong>
+    <p>{group.reason}</p>
+    <small>核心词：{group.coreKeyword} · 共{terms.length}个词{graded&&'，其中'+recommended+'个推荐词'}</small>
+    <details>
+      <summary>查看关键词与百度数据<ChevronDown size={15} aria-hidden="true"/></summary>
+      <div className="candidate-scroll"><table className="inna-records candidate-table" aria-label={group.coreKeyword+'分组依据'}>
+        <thead><tr><th>关键词</th><th>业务相关性</th><th>PC预估</th><th>移动预估</th></tr></thead>
+        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{r.keyword}</td><td>{fitLabels[r.grade]||'—'}</td>
+          <td>{r.pc==null||r.pc===''?'—':r.pc}</td><td>{r.mobile==null||r.mobile===''?'—':r.mobile}</td></tr>)}</tbody>
+      </table></div>
+      <small>预估流量不等于月搜索量。0表示返回值为零，—表示缺少数据。</small>
+    </details>
+  </section>;
+}
+
 function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
   const [query,setQuery]=useState('');
   const [page,setPage]=useState(0);
@@ -125,7 +153,7 @@ function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
       </label>
     </div>
     {graded&&<>
-      <small>优先推荐核心业务词和场景相关词。按业务相关性筛选，不按搜索量评级。</small>
+      <small>推荐词按业务相关性筛选。切换分类只影响列表，不改变搜索意图分组。</small>
       <div className="term-filters" role="group" aria-label="业务相关性">{Object.entries(groups).map(([name,list])=>
         <button type="button" key={name} aria-pressed={filter===name} onClick={()=>{setFilter(name);setPage(0);}}>{name}<span>{list.length}</span></button>)}</div>
     </>}
@@ -365,8 +393,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
-        {(report.keywordClusters||[]).map((c:Row,i:number)=><div key={i} className="research-group"><strong>{c.name||c.coreKeyword}</strong>
-          <p>{c.reason}</p><details><summary>查看分组依据</summary><small>模型归类 · 核心词「{c.coreKeyword}」</small><p>{(c.relatedKeywords||[]).join('、')}</p><small>{c.evidence}</small></details></div>)}
+        {!!report.keywordClusters?.length&&<small>AI按读者想解决的问题分组，优先参考核心业务词和场景相关词。百度数据辅助判断需求，不直接决定分组。</small>}
+        {(report.keywordClusters||[]).map((c:Row,i:number)=><IntentGroup group={c} rows={candidates} key={i}/>)}
         {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
       </>}
       {step==='sources'&&<>

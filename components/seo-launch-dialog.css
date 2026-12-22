@@ -212,7 +212,16 @@ dialog.seo-launch button.launch-back:hover:not(:disabled) { border:0; background
   .term-search { width:100%; }
 }
 .candidate-scroll { overflow:auto; }
-.inna-home .candidate-table { min-width:620px; font-size:13px; }
+.inna-home .term-panel .candidate-table { min-width:620px; font-size:13px; line-height:20px; }
+.inna-home .term-panel .candidate-table :is(td,th,details,summary,small) { font-size:13px; line-height:20px; }
+.inna-home .term-panel .fit-reason summary { width:fit-content; font-weight:500; }
+.inna-home .term-panel .fit-reason small { color:#5c5c5c; }
+.intent-group summary { display:flex; align-items:center; gap:6px; width:fit-content; font-size:13px; list-style:none; }
+.intent-group summary::-webkit-details-marker { display:none; }
+.intent-group details[open] summary svg { transform:rotate(180deg); }
+.intent-group .candidate-scroll { margin:12px 0 8px; }
+.inna-home .term-panel.intent-group .candidate-table { min-width:460px; }
+.inna-home .intent-group .candidate-table th:first-child { width:44%; }
 .inna-home .candidate-table th { text-align:left; }
 .inna-home .candidate-table th:first-child { width:29%; }
 .inna-home .candidate-table :is(td,th):nth-last-child(-n+2) { width:14%; text-align:right; font-variant-numeric:tabular-nums; }
