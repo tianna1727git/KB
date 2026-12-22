@@ -14,7 +14,7 @@ const promptMotion = {
   '--prompt-icon': spring(520,30),
 } as React.CSSProperties;
 const researchSteps = [
-  ['analysis','关键词'], ['intent','搜索意图'], ['sources','内容依据'], ['support','写作方向']
+  ['analysis','关键词'], ['intent','搜索意图'], ['sources','内容依据'], ['support','写作Brief']
 ] as const;
 const progressMotion = {
   '--progress-line':spring(160,22), '--progress-fill':spring(260,24),
@@ -24,7 +24,7 @@ const progressMotion = {
 
 const headings = {
   type:'选择任务类型', geo:'GEO', origin:'从哪里开始？', saved:'选择Saved Insights',
-  brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', support:'确定写作方向'
+  brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', support:'确认写作Brief'
 };
 type Step = keyof typeof headings;
 
@@ -94,35 +94,14 @@ function ChunkPicker({chunks,selected,change,recheck}:{chunks:Row[],selected:str
   </section>;
 }
 
-function TopicSources({chosen,report}:{chosen?:Row;report:Row}){
-  const references=new Map<string,Row>();
-  for(const source of chosen?.sourceReferences||[])if(source.url)references.set(source.url,{...source});
-  for(const evidence of chosen?.evidenceDetails||[]){
-    if(evidence.type==='article'&&evidence.url){
-      references.set(evidence.url,{...evidence,...references.get(evidence.url),publishedAt:references.get(evidence.url)?.publishedAt||evidence.date});
-    }
-  }
-  const used=(report.researchBasis?.matches||[]).filter((article:Row)=>article.used);
-  for(const article of used){
-    const ref=references.get(article.url);
-    if(ref&&!ref.excerpt)ref.excerpt=article.excerpt;
-  }
-  const topicRefs=Array.from(references.values());
-  const rows=topicRefs.length?topicRefs:used;
-  return <section><small>{topicRefs.length?'本选题参考的信源':'本次研究的相关信源'}</small>
-    {rows.length===0&&<p>本次研究没有记录外部信源依据。</p>}
-    {rows.map((source:Row)=><details key={source.url} className="launch-source">
-      <summary><span className="launch-source-title">{source.title}</span><small>{[source.source,source.publishedAt?.slice(0,10),source.snapshotDate&&'官网快照 '+source.snapshotDate].filter(Boolean).join(' · ')}</small></summary>
-      {source.excerpt&&<blockquote>{source.excerpt}</blockquote>}
-      {source.borrowableIdea&&<p>{source.borrowableIdea}</p>}
-      {source.payoAngle&&<p>{source.payoAngle}</p>}
-      <a href={source.url} target="_blank" rel="noreferrer">查看信源原文</a>
-    </details>)}
-  </section>;
-}
+const briefFields=[
+  ['title','文章标题',200,1],['intent','搜索意图',300,2],['angle','核心问题',500,2],
+  ['secondaryKeywords','次级关键词',400,2],['outline','文章结构（每行一个小标题）',1800,6],
+  ['brand','品牌切入点',500,3],['requirements','补充要求',800,3]
+] as const;
 
 const fitLabels:Record<string,string>={A:'核心业务词',B:'场景相关词',C:'间接相关',D:'泛词',E:'无关词'};
-function IntentGroup({group,rows}:{group:Row,rows:Row[]}){
+function IntentGroup({group,rows,active,choose}:{group:Row,rows:Row[],active:boolean,choose:()=>void}){
   const terms=[...new Set<string>([group.coreKeyword,...(group.relatedKeywords||[])].filter(Boolean))];
   const evidence=terms.map(keyword=>{
     const row=rows.find(r=>r.keyword===keyword);
@@ -135,7 +114,7 @@ function IntentGroup({group,rows}:{group:Row,rows:Row[]}){
   const recommended=evidence.filter(r=>r.grade==='A'||r.grade==='B').length;
   const graded=evidence.every(r=>r.grade);
   return <section className="term-panel intent-group">
-    <strong>{group.name||group.coreKeyword}</strong>
+    <label className="intent-choice"><input type="radio" name="seo-intent" checked={active} onChange={choose}/><strong>{group.name||group.coreKeyword}</strong></label>
     <p>{group.reason}</p>
     <small>核心词：{group.coreKeyword} · 共{terms.length}个词{graded&&'，其中'+recommended+'个推荐词'}</small>
     <details>
@@ -227,7 +206,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const [fieldErrors,setFieldErrors]=useState<{keyword?:string;persona?:string}>({});
   const keywordInput=useRef<HTMLTextAreaElement>(null),personaInput=useRef<HTMLSelectElement>(null);
   const [keyword,setKeyword]=useState(''),[personaId,setPersonaId]=useState(''),[audience,setAudience]=useState('');
-  const [report,setReport]=useState<Row>({}),[topic,setTopic]=useState(-1),[fromSaved,setFromSaved]=useState(false);
+  const [report,setReport]=useState<Row>({}),[cluster,setCluster]=useState(0),[fromSaved,setFromSaved]=useState(false);
+  const [brief,setBrief]=useState<Row>({}),[briefKey,setBriefKey]=useState(''),[previous,setPrevious]=useState<Row|null>(null);
   const [siteNotice,setSiteNotice]=useState('');
   const [guides,setGuides]=useState(false);
   const [sources,setSources]=useState<Row[]>([]),[sourceId,setSourceId]=useState(''),[period,setPeriod]=useState(0);
@@ -237,7 +217,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   const [sourceError,setSourceError]=useState('');
   const dirty=notes.trim()!==(report.learningNotes||'');
   function resetLearning(text=''){
-    setNotes(text);setSuggestion('');setPicked([]);setSourceId('');setPeriod(0);setGuides(false);
+    setBrief({});setBriefKey('');setPrevious(null);setNotes(text);setSuggestion('');setPicked([]);setSourceId('');setPeriod(0);setGuides(false);
     setScope('related');setArticles(null);setSiteNotice('');
   }
   useEffect(()=>{
@@ -291,7 +271,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
   function restore(item:Row){
     setChunks([]);resetLearning(item.report.learningNotes);setKeyword(item.keyword);setAudience(item.audience||'');setDays(item.days||15);
     setReport({...item.report,savedId:item.id,savedAt:item.savedAt});
-    setTopic(item.workflow?.selectedTopic??-1);go('analysis');
+    setCluster(item.workflow?.selectedCluster??0);go('analysis');
   }
   const analysisRequest=useRef<AbortController|null>(null);
   const mirror=useRef<HTMLDivElement>(null);
@@ -314,7 +294,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       analysisRequest.current=controller;
       try {
         const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days},controller.signal);
-        if(controller.signal.aborted){go('brief');}else{setChunks([]);resetLearning();setReport(result);setTopic(-1);go('analysis');}
+        if(controller.signal.aborted){go('brief');}else{setChunks([]);resetLearning();setReport(result);setCluster(0);go('analysis');}
       } catch(e){if(controller.signal.aborted)go('brief');else throw e;}
       finally{analysisRequest.current=null;}
 
@@ -360,7 +340,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     void run('正在查询百度长尾词并更新研究…',async()=>{
       await saveNotes();
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,expand,savedAt:report.savedAt});
-      setReport(next);setTopic(-1);setArticles(null);setChunks([]);setSelected([]);
+      setReport(next);setCluster(0);setArticles(null);setChunks([]);setSelected([]);
     });
   }
   function revise(){
@@ -368,26 +348,41 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
     void run('正在根据补充要求调整…',async()=>{
       await saveNotes();
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,feedback:feedback.trim(),savedAt:report.savedAt});
-      setReport(next);setTopic(-1);setFeedback('');setArticles(null);
-      if(step==='analysis')go('intent');
+      setReport(next);setCluster(0);setFeedback('');setArticles(null);
+      if(step==='analysis'||step==='sources')go('intent');
+    });
+  }
+  const clusterIndex=report.keywordClusters?.length?(report.keywordClusters[cluster]?cluster:0):-1;
+  const briefResearch={id:report.savedId,savedAt:report.savedAt,cluster:clusterIndex,notes:notes.trim()};
+  const selectedChunks=chunks.filter(c=>selected.includes(c.id));
+  const supportSnapshots=selectedChunks.map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}));
+  const inputKey=JSON.stringify([briefResearch,supportSnapshots]);
+  const reusable=briefKey===inputKey;
+  const complete=['title','intent','angle','outline'].every(k=>brief[k]?.trim());
+  function generate(regenerate=false){
+    if(reusable&&!regenerate){go('support');return;}
+    void run('正在根据搜索意图和所选切片生成Brief…',async()=>{
+      await saveNotes();
+      const result=await request('generateWritingBrief',{keyword:keyword.trim(),briefResearch,supportSnapshots,previous:regenerate&&complete?brief:undefined});
+      setPrevious(regenerate?brief:null);setBrief(result.brief);setBriefKey(inputKey);go('support');
     });
   }
   function write(){
+    if(!complete||!reusable)return;
     void run('正在创建写作任务…',async()=>{
-      const chosen=report.topics?.[topic];
-      if(notes.trim()&&(report.dialogue||[]).map((turn:Row)=>turn.user).join('\n').length+notes.trim().length+40>5000)throw Error('补充要求和学习笔记合计过长，请返回上一步精简笔记。');
-      const task=await request('createTask',{keyword:keyword.trim(),topic:chosen?.title||keyword.trim(),audience,
-        writingRules:[...(report.dialogue||[]).map((turn:Row)=>turn.user),notes.trim()&&'信源学习笔记（仅供结构与表达参考，不作为事实依据）：\n'+notes.trim()].filter(Boolean).join('\n'),personaId:personaId||undefined,platform:'官网',autoProduce:true,titleSelection:true,
-        researchSelection:chosen?{id:report.savedId,savedAt:report.savedAt,index:topic}:undefined,
-        supportSnapshots:chunks.filter(c=>selected.includes(c.id)).map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}))});
+      const writingRules=[...(report.dialogue||[]).map((turn:Row)=>turn.user),brief.requirements].filter(Boolean).join('\n');
+      if(writingRules.length>5000)throw Error('补充要求过长，请精简后重试');
+      const task=await request('createTask',{keyword:keyword.trim(),topic:brief.title.trim(),audience,
+        writingRules,personaId:personaId||undefined,platform:'官网',autoProduce:true,titleSelection:true,
+        briefResearch,confirmedBrief:brief,supportSnapshots});
       if(mounted.current)onTask(task);
     });
   }
   const back:Partial<Record<Step,Step>>={pending:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',intent:'analysis',sources:'intent',support:'sources'};
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=report.demand?.keywords||[];
-  const chosen=report.topics?.[topic];
-  const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')void run('正在保存学习结果…',async()=>{await saveNotes();go('support');});else write();};
+
+  const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')generate();else write();};
   const content=<>
     <header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy&&step!=='brief'}>
@@ -451,8 +446,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
-        {!!report.keywordClusters?.length&&<small>AI按读者想解决的问题分组，优先参考核心业务词和场景相关词。百度数据辅助判断需求，不直接决定分组。</small>}
-        {(report.keywordClusters||[]).map((c:Row,i:number)=><IntentGroup group={c} rows={candidates} key={i}/>)}
+        {!!report.keywordClusters?.length&&<small>选择本篇文章要解决的一个问题。生成写作Brief时将采用所选方向。</small>}
+        {(report.keywordClusters||[]).map((c:Row,i:number)=><IntentGroup active={clusterIndex===i} choose={()=>setCluster(i)} group={c} rows={candidates} key={i}/>)}
         {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
       </>}
       {step==='sources'&&<>
@@ -510,27 +505,37 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         </details>
         {!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
         </>}
-      {step==='support'&&<>
-        {notes.trim()&&<details className="research-evidence"><summary>本次写作采用的学习笔记</summary><p>{notes}</p></details>}
-        <label>写作方向<select value={topic} onChange={e=>setTopic(Number(e.target.value))}><option value={-1}>沿用关键词「{keyword}」</option>{(report.topics||[]).map((t:Row,i:number)=><option key={i} value={i}>{t.title}</option>)}</select></label>
-        <p>{chosen?.angle||'以原关键词作为写作主题。'}</p>
-        {chosen?.businessBrief&&<div className="research-group">
-          <strong>业务相关性 {chosen.businessBrief.grade} · {chosen.businessBrief.reason}</strong>
-          {(['scenario','stage','product','placement','cta','verify'] as const).map((key,i)=>chosen.businessBrief[key]&&
-            <p key={key}>{['客户场景','决策阶段','关联产品','切入位置','行动建议','待核实'][i]} · {chosen.businessBrief[key]}</p>)}
-        </div>}
-        <details className="research-evidence"><summary>查看选题依据</summary><p>{chosen?.reason||'主题来自你输入的关键词。'}</p>{(chosen?.evidence||[]).map((v:string,i:number)=><p key={i}>{v}</p>)}<small>已选知识切片</small><p>{chunks.filter(c=>selected.includes(c.id)).map(c=>c.title).join('、')}</p><TopicSources chosen={chosen} report={report}/></details>
-      </>}
+      {step==='support'&&<section className="term-panel brief-editor">
+        <div className="term-heading"><strong>官网SEO文章</strong><small>确认后按以下内容写作</small></div>
+        <div className="brief-context"><span>核心关键词：{keyword}</span><span>目标读者：{audience||'未指定'}</span></div>
+        {briefFields.map(([key,label,max,rows])=><label key={key}>{label}
+          <textarea rows={rows} maxLength={max} value={brief[key]||''} onChange={e=>setBrief({...brief,[key]:e.target.value})}/>
+        </label>)}
+        <details><summary>内容依据 · {selectedChunks.length}条知识切片</summary>
+          {selectedChunks.map(c=><details key={c.id}><summary>{c.title}</summary><small>{c.sourceName}</small><p>{c.excerpt}</p></details>)}
+        </details>
+        {notes.trim()&&<details><summary>信源学习笔记 · 仅参考结构与表达</summary><p>{notes}</p></details>}
+        {!complete&&<UIFeedback tone="error">请填写文章标题、搜索意图、核心问题和文章结构。</UIFeedback>}
+      </section>}
       {stageIndex>=0&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
-        {stageIndex!==0&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&(!selected.length||!!suggestion))||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
+        {stageIndex===2&&!reusable&&<small>将根据所选意图、切片和学习笔记生成可编辑的Brief，消耗模型用量。</small>}
+        {stageIndex>0&&<div className="brief-actions">
+          {stageIndex===3&&<>
+            {previous&&<button type="button" onClick={()=>{setBrief(previous);setPrevious(null);}}>恢复上一版</button>}
+            <button type="button" disabled={!modelReady} onClick={()=>generate(true)}>重新生成Brief</button>
+          </>}
+          <button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&(!selected.length||!!suggestion||!modelReady))||(stageIndex===3&&(!complete||!reusable))} onClick={nextStep}>
+            {stageIndex===1?'核对内容依据':stageIndex===2?(reusable?'继续编辑Brief':'生成写作Brief'):'确认并开始写作'}<ArrowRight size={16}/>
+          </button>
+        </div>}
       </>}
     </fieldset>
     {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<UIFeedback tone="error">{error}</UIFeedback>}
     {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}><ArrowLeft size={16} aria-hidden="true"/>上一步</button>
       {step==='analysis'&&<button type="button" className="launch-primary intent-next" disabled={!!busy} onClick={nextStep}>下一步：查看搜索意图<ArrowRight size={16} aria-hidden="true"/></button>}
     </footer>}
-    {stageIndex>=0&&<form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
+    {stageIndex>=0&&stageIndex<3&&<form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
           <textarea aria-label="补充写作要求" placeholder="给Innatia发消息…" rows={2} disabled={!!busy} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>
           <button className="launch-primary" disabled={!!busy||!feedback.trim()} aria-label="发送补充要求"><ArrowUp size={16}/></button>
         </form>}

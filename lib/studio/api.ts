@@ -207,6 +207,48 @@ export async function api(req:Request,env:any){try{
    sourceName:documents.find((d:R)=>d.id===k.docId)?.name,revision:k.revision,docRevision:k.docRevision,usageRevision:k.usageRevision,usageScope:k.usageScope
   }));
  }
+ async function selectedSupport(keyword:string){
+  const refs=b.supportSnapshots;
+  if(!Array.isArray(refs)||!refs.length||refs.length>20||new Set(refs.map(s=>s?.id)).size!==refs.length)fail('请选择1至20条不同的知识切片');
+  const current=await writingSupport(keyword);
+  return refs.map((s:R)=>{
+   const k=current.find((item:R)=>item.id===s?.id);
+   if(!k||k.revision!==s.revision||k.docRevision!==s.docRevision||k.usageRevision!==s.usageRevision)fail('切片已变化，请返回重新检查知识库支持情况',409);
+   return k;
+  });
+ }
+ async function briefContext(keyword:string){
+  const ref=b.briefResearch;
+  if(!ref||typeof ref.id!=='string'||!keyword||keyword.length>200)fail('缺少研究记录');
+  const saved=await get(ref.id,'insightsResearchSaved');
+  const notes=saved.report.learningNotes||'';
+  if(saved.keyword!==keyword||saved.savedAt!==ref.savedAt||notes!==ref.notes)fail('研究或学习笔记已更新，请重新打开研究',409);
+  const group=saved.report.keywordClusters?.[ref.cluster];
+  if(!Number.isInteger(ref.cluster)||(saved.report.keywordClusters?.length?!group:ref.cluster!==-1))fail('请重新选择搜索意图');
+  return {saved,notes,group};
+ }
+ function readBrief(value:R,generated=false){
+  const field=(key:string,max:number,required=false)=>{
+   const v=value?.[key]??'';
+   if(typeof v!=='string'||v.trim().length>max||required&&!v.trim())fail(generated?'生成的Brief格式异常，请重试':'请检查标题、搜索意图、核心问题和文章结构是否完整');
+   return v.trim();
+  };
+  return {title:field('title',200,true),intent:field('intent',300,true),angle:field('angle',500,true),
+   secondaryKeywords:field('secondaryKeywords',400),outline:field('outline',1800,true),brand:field('brand',500),requirements:field('requirements',800)};
+ }
+ if(action==='generateWritingBrief'){
+  const keyword=String(b.keyword||'').trim();
+  const {saved,notes,group}=await briefContext(keyword);
+  const evidence=await selectedSupport(keyword);
+  const input={keyword,platform:'官网',audience:saved.audience,
+   intent:group?{name:group.name,reason:group.reason,coreKeyword:group.coreKeyword,relatedKeywords:group.relatedKeywords?.slice(0,30)}:keyword,
+   feedback:saved.report.dialogue?.map((t:R)=>t.user),learningNotes:notes,
+   evidence:evidence.map(({title,excerpt,sourceName}:R)=>({title,excerpt,sourceName})),
+   previous:b.previous?readBrief(b.previous):undefined};
+  const output=await modelJSON(await resolveModelEnv(env,uid),messages('研究策划 Agent',input,
+   '为官网SEO文章制作一份可编辑的写作Brief。围绕选定搜索意图，区分采购付款与卖家收款。仅用所选切片作为事实素材，笔记只参考结构和表达。没有证据的品牌功能、案例和数字不写，缺口列入补充要求。若有旧稿，保留用户要求并改进角度。仅返回JSON，所有值均为字符串：{title:推荐标题最多100字,intent:搜索意图最多150字,angle:核心问题最多200字,secondaryKeywords:次级关键词用顿号分隔最多200字,outline:文章结构每行一个小标题最多1000字,brand:品牌切入点最多200字,requirements:补充要求最多500字}'),2400);
+  return json({brief:readBrief(output,true)});
+ }
  if(action==='writingSupport'){
   const keyword=String(b.keyword||'').trim();if(!keyword||keyword.length>200)fail('请输入有效关键词');
   return json({items:await writingSupport(keyword)});
@@ -301,14 +343,19 @@ export async function api(req:Request,env:any){try{
  }
  let confirmedSupport:R={};
  if(b.supportSnapshots!==undefined){
-  if(!Array.isArray(b.supportSnapshots)||!b.supportSnapshots.length||b.supportSnapshots.length>20)fail('请选择支持写作的知识切片');
-  const current=await writingSupport(keyword);
-  const snapshots=b.supportSnapshots.map((s:R)=>{
-   const k=current.find((item:R)=>item.id===s?.id);
-   if(!k||k.revision!==s.revision||k.docRevision!==s.docRevision||k.usageRevision!==s.usageRevision)fail('切片已变化，请重新检查知识库支持情况',409);
+  const snapshots=(await selectedSupport(keyword)).map((k:R)=>{
    return {id:k.id,docId:k.docId,docRevision:k.docRevision,revision:k.revision,usageRevision:k.usageRevision,usageScope:k.usageScope};
   });
   confirmedSupport={stage:'research',sourcesConfirmed:true,selectedSourceIds:snapshots.map((k:R)=>k.id),selectedSourceSnapshots:snapshots};
+ }
+ if(b.confirmedBrief!==undefined){
+  if(!confirmedSupport.sourcesConfirmed||writingBrief||!b.titleSelection||platform!=='官网')fail('请重新确认写作依据');
+  const {saved,group,notes}=await briefContext(keyword);
+  const edited=readBrief(b.confirmedBrief);
+  if(edited.title!==topic)fail('文章标题已变化，请重新确认');
+  writingBrief={...edited,outline:edited.outline.split(/\n+/).map(line=>line.trim()).filter(Boolean),
+   seedKeyword:keyword,audience,knowledgeIds:confirmedSupport.selectedSourceIds,researchDate:saved.savedAt,
+   researchId:saved.id,cluster:group?.name,learningNotes:notes,sourceUsage:'学习笔记仅参考结构和表达，不作为事实依据。'};
  }
  const t=await create('task',{writingBrief,topic,insightContext,titleSelection:b.titleSelection===true,autoProduce:b.autoProduce===true,platformRulesVersion:SEO_RULES.version,secondaryKeywords:[],writingRules,requestedSources:writingBrief?.knowledgeIds||requestedSources,draftVersion:0,keyword,platform,audience:persona?`${persona.name}｜${persona.title}`:audience,persona:persona?{id:persona.id,name:persona.name,title:persona.title,careerStage:persona.careerStage,goals:persona.goals,challenges:persona.challenges,decisionCriteria:persona.decisionCriteria,communicationStyle:persona.communicationStyle,typicalQuestion:persona.typicalQuestion,notes:persona.notes}:null,description:String(b.description||''),title:topic+'写作任务',executionMode:'api',stage:'sources',...confirmedSupport,events:[],queries:[],evidence:[],rules:[],outline:'',markdown:'',missing:[],issues:[],error:'',round:0},'waiting');return json(t);}
  if(action==='selectTitles'){
@@ -357,6 +404,7 @@ export async function api(req:Request,env:any){try{
  const available=await usable();if(t.sourcesConfirmed&&(!t.selectedSourceIds?.length&&!t.insightContext?.length||t.selectedSourceIds.some((rid:string)=>!available.some((k:R)=>k.id===rid&&(!t.selectedSourceSnapshots?.length||t.selectedSourceSnapshots.some((s:R)=>s.id===rid&&s.revision===k.revision&&s.docRevision===k.docRevision&&(s.usageRevision===undefined||s.usageRevision===k.usageRevision)))))))throw Error('已确认的来源版本已变化，请重新选择 Sources');const all=available,facts=all.filter((k:R)=>k.purpose!=='rule'&&(!t.sourcesConfirmed||t.selectedSourceIds?.includes(k.id))),rules=all.filter((k:R)=>k.purpose!=='fact');if(!facts.length&&!t.insightContext?.length)throw Error('暂无有效写作素材或参考引用，请先上传并确认资料。');if(rules.length>30)throw Error('写作规则较多，请先整理规则范围');
  const plan:any=await modelJSON(env,messages('研究策划 Agent',{keyword:t.keyword,audience:t.audience,description:t.description,writingBrief:t.writingBrief,writingRules:t.writingRules||'',...writingContext(t),knowledgeCatalog:facts.slice(0,300).map((k:R)=>({title:k.title,region:k.region,category:k.category}))},'{intent:string, queries:string[]（最多8个检索问题）}'),1500);
  if(typeof plan.intent!=='string'||!Array.isArray(plan.queries)||!plan.queries.length||plan.queries.length>8||plan.queries.some((q:any)=>typeof q!=='string'||q.length>300))throw Error('研究计划格式无效，请重试');
+ if(t.writingBrief?.researchId)plan.intent=t.writingBrief.intent;
  const searchDocuments=await docs();const queries=[t.keyword,...plan.queries],hits=new Map();for(const q of queries)for(const k of retrieveKnowledge(q,facts,searchDocuments).items)hits.set(k.id,k);const primary=[...hits.values()].sort((a:any,b:any)=>b.score-a.score).slice(0,10) as R[];const contextHits=new Map(primary.map(k=>[k.id,k]));for(const k of primary)for(const neighbor of facts.filter((x:R)=>x.docId===k.docId&&Math.abs(x.order-k.order)<=1))contextHits.set(neighbor.id,neighbor);const found=(t.sourcesConfirmed?facts:[...contextHits.values()]) as R[];
  if(!found.length&&!t.insightContext?.length)throw Error('没有找到相关的可用写作素材，请补充资料或修改关键词');
  const ds=await docs();const snap=(k:R)=>({id:k.id,revision:k.revision,docId:k.docId,docRevision:k.docRevision,title:k.title,body:k.body,originalBody:k.originalBody,statement:k.statement,purpose:k.purpose,heading:k.heading,region:k.region,source:ds.find((d:R)=>d.id===k.docId)?.source,sourceVersion:ds.find((d:R)=>d.id===k.docId)?.sourceVersion||1,type:k.type,products:k.products,platforms:k.platforms,start:k.start,end:k.end,...sourceUsage(ds.find((d:R)=>d.id===k.docId)),usageRevision:k.usageRevision});const materials=[...found.map(snap),...t.insightContext||[]].map((m:R,i:number)=>({...m,materialRef:'M'+(i+1)})),resolved=await resolvePublicEvidence(materials,[...all.map(snap),...await insightCatalog()],await referencePolicy(),env),evidence=resolved.evidence,ruleSnaps=rules.map(snap);
