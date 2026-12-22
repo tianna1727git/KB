@@ -19,6 +19,7 @@ try {
  const api=mock.get('https://openapi.aidso.com');
  const reply=(path,data,method='GET')=>api.intercept({method,path:'/geo_api/'+path}).reply(200,{code:200,data});
  reply('points',{total:12});
+ assert.deepEqual((await request('geoSettings',{})).data,{configured:false});
  const keyResult=await request('geoKey',{token:'fixture'}); assert.equal(keyResult.data.total,12,JSON.stringify(keyResult));
  const prompt='1688跨境采购怎么付款？';
  assert.equal((await request('geoSubmit',{prompt,codes:['DB','DB']})).status,400);
@@ -34,6 +35,7 @@ try {
  reply('get_result?reqId=DB',result);
  const done=await request('geoRefresh',{id});
  assert.deepEqual(done.data.refs[0].platforms,['豆包','DeepSeek']);
+ assert.deepEqual((await request('geoSettings',{})).data,{configured:true});
  assert.equal((await request('geoHome',{})).data.history[0].id,id);
  assert.equal((await request('geoRefresh',{id})).data.refs.length,1);
  async function insert(key,kind,payload,state='ready'){

@@ -1,14 +1,15 @@
 'use client';
 import {useEffect,useState} from 'react';
 type Row=Record<string,any>;
-type Props={request:(key:string,body:Row)=>Promise<Row>;modelReady:boolean;onTask:(t:Row)=>void;
+export type GeoDraft={prompt:string;codes:string[]};
+type Props={draft?:GeoDraft;onSettings:(draft:GeoDraft)=>void;request:(key:string,body:Row)=>Promise<Row>;modelReady:boolean;onTask:(t:Row)=>void;
  run:(message:string,fn:()=>Promise<void>)=>Promise<void>;
  Picker:React.ComponentType<{chunks:Row[],selected:string[],change:(ids:string[])=>void,recheck:()=>void}>};
 const toggle=(values:string[],key:string)=>values.includes(key)?values.filter(v=>v!==key):[...values,key];
 
-export function GeoFlow({request,modelReady,onTask,run,Picker}:Props){
- const [home,setHome]=useState<Row>(),[error,setError]=useState(''),[token,setToken]=useState('');
- const [prompt,setPrompt]=useState(''),[codes,setCodes]=useState<string[]>(['DB','DP']);
+export function GeoFlow({draft,onSettings,request,modelReady,onTask,run,Picker}:Props){
+ const [home,setHome]=useState<Row>(),[error,setError]=useState('');
+ const [prompt,setPrompt]=useState(draft?.prompt||''),[codes,setCodes]=useState<string[]>(draft?.codes||['DB','DP']);
  const [study,setStudy]=useState<Row>(),[urls,setUrls]=useState<string[]>([]),[chunks,setChunks]=useState<Row[]>([]);
  const [ids,setIds]=useState<string[]>([]),[channel,setChannel]=useState(''),[title,setTitle]=useState(''),[extra,setExtra]=useState('');
  const load=async()=>setHome(await request('geoHome',{}));
@@ -43,14 +44,7 @@ export function GeoFlow({request,modelReady,onTask,run,Picker}:Props){
  }
  if(!home)return <p>{error||'正在读取GEO任务…'}</p>;
  return <>
- <details className="term-panel brief-editor" open={!home.configured}>
-  <summary>爱搜API · {home.configured?'已连接':'等待配置'}{home.total!=null&&' · 余额'+home.total+'积分'}</summary>
-  <label>爱搜密钥<input type="password" autoComplete="off" value={token} placeholder="仅保存在服务端，已保存的密钥不回显" onChange={e=>setToken(e.target.value)}/></label>
-  <div className="brief-actions"><a href="https://geo.aidso.com/setting?type=apiKeyManage" target="_blank" rel="noreferrer">获取密钥</a>
-   <button disabled={!token.trim()} onClick={()=>run('正在验证积分余额…',async()=>{
-    const data=await request('geoKey',{token});setToken('');setHome({...home,configured:true,total:data.total});
-   })}>验证并保存</button></div>
- </details>
+ {!home.configured&&<div className="geo-setup" role="status">查询前请先配置爱搜API。<button type="button" onClick={()=>onSettings({prompt,codes})}>前往服务设置 →</button></div>}
  {!study?<><section className="term-panel brief-editor evidence-picker">
   <label>你希望AI回答什么问题？<textarea rows={3} maxLength={200} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="例如：海外电商卖家如何在1688采购并向供应商付款？"/></label>
   <div className="term-heading"><strong>选择AI平台</strong><small>已选{codes.length}个平台</small></div>

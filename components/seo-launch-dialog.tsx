@@ -4,7 +4,7 @@ import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronLeft, ChevronRight, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {spring} from './sidebar-springs';
-import {GeoFlow} from './geo-flow';
+import {GeoFlow,type GeoDraft} from './geo-flow';
 import {UIFeedback} from './ui-feedback';
 
 function SelectFrame({children}:{children:React.ReactNode}){
@@ -12,7 +12,7 @@ function SelectFrame({children}:{children:React.ReactNode}){
 }
 
 type Row = Record<string,any>;
-type Props = {request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+type Props = {draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
 const promptMotion = {
   '--prompt-height': spring(420,34),
   '--prompt-status': spring(380,30),
@@ -204,9 +204,9 @@ function ExpansionIdeas({ideas,used,onQuery}:{ideas:string[],used:number,onQuery
   </section>;
 }
 
-export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
+export function SeoLaunchDialog({draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
-  const [step,setStep]=useState<Step>('type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
+  const [step,setStep]=useState<Step>(draft?'geo':'type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
   const [fieldErrors,setFieldErrors]=useState<{keyword?:string;persona?:string}>({});
   const keywordInput=useRef<HTMLTextAreaElement>(null),personaInput=useRef<HTMLSelectElement>(null);
@@ -397,7 +397,7 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
         {name:'GEO',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
       ]}/>}
-      {step==='geo'&&<GeoFlow request={request} modelReady={modelReady} run={run} onTask={onTask} Picker={ChunkPicker}/>}
+      {step==='geo'&&<GeoFlow draft={draft} onSettings={onGeoSettings} request={request} modelReady={modelReady} run={run} onTask={onTask} Picker={ChunkPicker}/>}
       {step==='origin'&&<LaunchChoices options={[
         {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},

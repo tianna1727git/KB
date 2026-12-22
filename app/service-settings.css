@@ -127,3 +127,31 @@
  .inna-home .inna-settings .insights-key-row{align-items:stretch;flex-direction:column}
  .inna-home .inna-settings .insights-key-row>button{align-self:flex-start}
 }
+
+.inna-settings .integration-list{border:1px solid var(--border);border-radius:10px;margin-bottom:24px;background:white}
+.inna-settings .integration-row+.integration-row{border-top:1px solid var(--border)}
+.inna-settings .integration-row>summary{display:flex;align-items:center;gap:16px;padding:18px 20px;cursor:pointer;list-style:none}
+.inna-settings .integration-row>summary::-webkit-details-marker{display:none}
+.inna-settings .integration-row>summary:hover,.inna-settings .integration-row[open]>summary{background:#f8f8f8}
+.inna-settings .integration-row>summary:focus-visible{outline:2px solid #626756;outline-offset:-3px}
+.inna-settings .integration-copy{display:grid;flex:1;gap:3px;min-width:0;overflow-wrap:anywhere}
+.inna-settings .integration-copy strong{font-size:15px;font-weight:600;line-height:22px}
+.inna-home .inna-settings .integration-copy small{font-size:13px;line-height:20px}
+.inna-settings .integration-state{display:inline-flex;gap:7px;align-items:center;color:#696969;font-size:13px;line-height:20px}
+.inna-settings .integration-state:before{content:'';width:7px;height:7px;border-radius:50%;background:#b5b5b5}
+.inna-settings .integration-state[data-ready=true]:before{background:#618254}
+.inna-settings .integration-arrow{flex:none;color:#686868}
+.inna-settings .integration-row[open]>summary .integration-arrow{transform:rotate(180deg)}
+.inna-settings .integration-body{padding:20px 72px 24px;border-top:1px solid #eee}
+.inna-home .inna-settings .integration-body form,.inna-settings .integration-body .baidu-api-key-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:720px;margin:0;padding:0}
+.inna-settings .integration-body form button{justify-self:start}
+.inna-home .inna-settings .integration-body .model-config-form .actions{padding:0;border:0}
+.inna-home .inna-settings .integration-body .service-billing-note{border:0;margin:12px 0 0;padding:0}
+.inna-settings .integration-body .field{display:grid;gap:6px;margin:0}
+.inna-settings .connection-hint{padding:12px 24px;font-size:13px;color:var(--muted)}
+@media(max-width:700px){
+ .inna-settings .integration-row>summary{padding:14px;gap:10px}
+ .inna-home .inna-settings .integration-row .service-icon{display:none}
+ .inna-settings .integration-body{padding:16px}
+ .inna-settings .integration-state{font-size:12px}
+}
