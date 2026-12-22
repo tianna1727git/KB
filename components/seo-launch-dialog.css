@@ -218,8 +218,36 @@ dialog.seo-launch button.launch-back:hover:not(:disabled) { border:0; background
 .inna-home .candidate-table :is(td,th):nth-last-child(-n+2) { width:14%; text-align:right; font-variant-numeric:tabular-nums; }
 .inna-home .candidate-table td:not(:nth-last-child(-n+2)) { white-space:normal; overflow-wrap:anywhere; }
 .inna-home .candidate-table td small { color:inherit; }
-.inna-home .candidate-pages { margin-top:8px; font-size:13px; border:0; }
-.candidate-pages small { margin-right:auto; }
+.term-panel { container-type:inline-size; }
+.candidate-pages,.page-info,.page-links,.page-links>span {
+  display:flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums;
+}
+.candidate-pages { justify-content:space-between; flex-wrap:wrap; gap:12px; font-size:13px; }
+.page-info { gap:12px; color:#606060; }
+.seo-launch .page-info select { height:32px; padding:4px 8px; border-radius:6px; }
+.seo-launch .page-links button {
+  display:grid; place-items:center; min-width:32px; height:32px; padding:0 5px;
+  border:0; border-radius:6px; background:transparent; color:#383838;
+}
+.seo-launch .page-links button:hover:not(:disabled) { background:#f1f1ef; }
+.seo-launch .page-links button[aria-current=page]:not(:disabled) { background:#191919; color:#fff; }
+.seo-launch .page-links button:disabled { opacity:.35; cursor:not-allowed; }
+.seo-launch .term-heading button.term-query,.seo-launch footer button.intent-next {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:40px; padding:8px 12px; border-radius:6px; font-size:14px; line-height:22px;
+  white-space:nowrap; font-weight:500;
+}
+.seo-launch .term-heading button.term-query { background:white; border:1px solid #c8c8c6; color:#242424; }
+.seo-launch .term-heading button.term-query:hover:not(:disabled) { background:#f5f5f3; border-color:#888; }
+.seo-launch .term-heading button.term-query:disabled { opacity:1; color:#797979; background:#f4f4f3; border-color:#e8e8e6; cursor:not-allowed; }
+.seo-launch footer button.intent-next { background:#151515; color:#fff; border:1px solid transparent; }
+.seo-launch[data-step=analysis] footer { flex-wrap:wrap; gap:8px; }
+@container (max-width:360px) {
+  .page-links { width:100%; justify-content:space-between; gap:0; }
+  .page-links>span { gap:0; }
+  .seo-launch .page-links button { min-width:26px; padding:0 2px; }
+  .term-heading .term-query { width:100%; }
+}
 .research-chat p { padding:8px 12px; overflow-wrap:anywhere; }
 .research-chat .research-user { margin-left:12%; background:#fff; border-radius:8px; }
 .seo-launch form.research-reply { display:flex; align-items:flex-end; gap:8px; margin:0; padding:8px; border-radius:16px; background:white; box-shadow:0 2px 10px #0001; }

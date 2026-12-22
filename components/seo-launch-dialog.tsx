@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
-import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
+import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronLeft, ChevronRight, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {spring} from './sidebar-springs';
 import {UIFeedback} from './ui-feedback';
@@ -109,8 +109,13 @@ function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
   const groups:Record<string,Row[]>={'推荐':recommended,'核心业务词':rows.filter(row=>row.fit?.grade==='A'),'场景相关词':rows.filter(row=>row.fit?.grade==='B'),'间接相关':rows.filter(row=>row.fit?.grade==='C'),'全部':rows,'已过滤':excluded};
   const term=query.trim().toLocaleLowerCase();
   const matches=groups[filter].filter(row=>row.keyword.toLocaleLowerCase().includes(term));
-  const pages=Math.ceil(matches.length/5);
+  const [size,setSize]=useState(5);
+  const pages=Math.ceil(matches.length/size);
   const current=Math.min(page,Math.max(0,pages-1));
+  const start=current*size;
+  const visiblePages=Array.from({length:pages},(_,i)=>i).filter(i=>
+    pages<=7||i===0||i===pages-1||
+    (current<4?i<=4:current>=pages-4?i>=pages-5:Math.abs(i-current)<=1));
   const sources:Record<string,string>={longkeyword:'长尾词',baidutrafficwords:'流量词'};
   return <section className="term-panel candidate-panel" aria-label="候选关键词">
     <div className="term-heading"><strong>候选关键词<span>{rows.length}</span></strong>
@@ -126,26 +131,40 @@ function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
     </>}
     {note&&<p>{note}</p>}
     {matches.length?<div className="candidate-scroll"><table className="inna-records candidate-table"><thead><tr><th>关键词</th>{graded&&<th>业务相关性与依据</th>}<th>百度来源</th><th>PC预估</th><th>移动预估</th></tr></thead>
-      <tbody>{matches.slice(current*5,current*5+5).map(row=>{
+      <tbody>{matches.slice(start,start+size).map(row=>{
         const traffic=row.metrics?.baidutrafficwords,long=row.metrics?.longkeyword;
         return <tr key={row.keyword}><td title={row.keyword}>{row.keyword}</td>
           {graded&&<td>{row.fit?<details className="fit-reason"><summary>{fitLabels[row.fit.grade]||row.fit.grade}<ChevronDown size={13} aria-hidden="true"/></summary><small>{row.fit.reason}</small></details>:'—'}</td>}<td>{(row.sources||[]).map((id:string)=>sources[id]||id).join('、')}{row.expandedFrom&&<small>拓词自「{row.expandedFrom}」</small>}</td>
           <td>{traffic?.pcSearchVolume??long?.pcSearchVolume??'—'}</td><td>{traffic?.mobileSearchVolume??long?.mobileSearchVolume??'—'}</td></tr>;
       })}</tbody></table></div>:<p>{!rows.length?'暂无候选词':filter==='推荐'&&!recommended.length?'暂无核心或场景相关词，可查看间接相关词或尝试业务拓词。':'没有匹配的候选词'}</p>}
-    {matches.length>0&&<div className="inna-pages candidate-pages"><small>{current*5+1}–{Math.min(current*5+5,matches.length)} / {matches.length.toLocaleString('zh-CN')}</small>
-      {pages>1&&<><button type="button" disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><button type="button" disabled={current+1>=pages} onClick={()=>setPage(current+1)}>下一页</button></>}</div>}
+    {matches.length>0&&<nav className="candidate-pages" aria-label="候选关键词分页">
+      <div className="page-info">
+        <span aria-live="polite">{start+1}–{Math.min(start+size,matches.length)}条，共{matches.length}条</span>
+        <select aria-label="每页条数" value={size} onChange={e=>{setSize(Number(e.target.value));setPage(0);}}>
+          {[5,10,20,50].map(n=><option key={n} value={n}>{n}条/页</option>)}
+        </select>
+      </div>
+      {pages>1&&<div className="page-links">
+        <button type="button" aria-label="上一页" disabled={!current} onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></button>
+        {visiblePages.map((i,index)=><span key={i}>
+          {index>0&&i-visiblePages[index-1]>1&&<span aria-hidden="true">…</span>}
+          <button type="button" aria-label={'第'+(i+1)+'页'} aria-current={current===i?'page':undefined} onClick={()=>setPage(i)}>{i+1}</button>
+        </span>)}
+        <button type="button" aria-label="下一页" disabled={current+1>=pages} onClick={()=>setPage(current+1)}><ChevronRight size={16}/></button>
+      </div>}
+    </nav>}
   </section>;
 }
 
 function ExpansionIdeas({ideas,used,onQuery}:{ideas:string[],used:number,onQuery:(idea:string)=>void}){
   const [selected,setSelected]=useState('');
   return <section className="term-panel" aria-label="待验证的业务拓词">
-    <div className="term-heading"><strong>待验证的业务拓词<span>{ideas.length}</span></strong><small>还可查询{3-used}次</small></div>
-    <small>以下是AI建议，尚无百度数据。选择一个词，再点击查询。</small>
+    <div className="term-heading"><strong>待验证的业务拓词<span>可选</span></strong><small>还可查询{3-used}次</small></div>
+    <small>以下是AI建议，尚无百度数据。无需拓词时，直接点击「下一步」即可。</small>
     <div className="term-filters">{ideas.map(idea=>
       <button key={idea} type="button" aria-pressed={selected===idea} onClick={()=>setSelected(selected===idea?'':idea)}>{idea}</button>)}</div>
     <div className="term-heading"><small>每次查询会调用百度长尾词接口并重新分析，可能产生费用。</small>
-      <button className="launch-primary" type="button" disabled={!ideas.includes(selected)} onClick={()=>onQuery(selected)}>查询并更新分析</button>
+      <button className="term-query" type="button" disabled={!ideas.includes(selected)} onClick={()=>onQuery(selected)}><Search size={15} aria-hidden="true"/>查询并更新分析</button>
     </div>
   </section>;
 }
@@ -379,11 +398,13 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
       </>}
       {stageIndex>=0&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
-        {(!feedback.trim()||stageIndex!==0)&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
+        {stageIndex!==0&&<button className="launch-primary" disabled={!!feedback.trim()||(stageIndex>=2&&!selected.length)||(stageIndex===3&&!modelReady)} onClick={nextStep}>{['查看搜索意图','核对内容依据','选择写作方向','开始写作'][stageIndex]}</button>}
       </>}
     </fieldset>
     {busy&&step!=='brief'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<UIFeedback tone="error">{error}</UIFeedback>}
-    {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}><ArrowLeft size={16} aria-hidden="true"/>上一步</button></footer>}
+    {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>go(back[step]!)}><ArrowLeft size={16} aria-hidden="true"/>上一步</button>
+      {step==='analysis'&&<button type="button" className="launch-primary intent-next" disabled={!!busy} onClick={nextStep}>下一步：查看搜索意图<ArrowRight size={16} aria-hidden="true"/></button>}
+    </footer>}
     {stageIndex>=0&&<form className="research-reply" onSubmit={e=>{e.preventDefault();revise();}}>
           <textarea aria-label="补充写作要求" placeholder="给Innatia发消息…" rows={2} disabled={!!busy} maxLength={800} value={feedback} onChange={e=>setFeedback(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();revise();}}}/>
           <button className="launch-primary" disabled={!!busy||!feedback.trim()} aria-label="发送补充要求"><ArrowUp size={16}/></button>
