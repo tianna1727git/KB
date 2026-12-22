@@ -1,13 +1,14 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
+import {GeoResults} from './geo-results';
 type Row=Record<string,any>;
 export type GeoDraft={prompt:string;codes:string[]};
-type Props={draft?:GeoDraft;onSettings:(draft:GeoDraft)=>void;request:(key:string,body:Row)=>Promise<Row>;modelReady:boolean;onTask:(t:Row)=>void;
+type Props={busy:boolean;draft?:GeoDraft;onSettings:(draft:GeoDraft)=>void;request:(key:string,body:Row)=>Promise<Row>;modelReady:boolean;onTask:(t:Row)=>void;
  run:(message:string,fn:()=>Promise<void>)=>Promise<void>;
  Picker:React.ComponentType<{chunks:Row[],selected:string[],change:(ids:string[])=>void,recheck:()=>void}>};
 const toggle=(values:string[],key:string)=>values.includes(key)?values.filter(v=>v!==key):[...values,key];
 
-export function GeoFlow({draft,onSettings,request,modelReady,onTask,run,Picker}:Props){
+export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Picker}:Props){
  const [home,setHome]=useState<Row>(),[error,setError]=useState('');
  const [prompt,setPrompt]=useState(draft?.prompt||''),[codes,setCodes]=useState<string[]>(draft?.codes||['DB','DP']);
  const [study,setStudy]=useState<Row>(),[urls,setUrls]=useState<string[]>([]),[chunks,setChunks]=useState<Row[]>([]);
@@ -15,6 +16,28 @@ export function GeoFlow({draft,onSettings,request,modelReady,onTask,run,Picker}:
  const load=async()=>setHome(await request('geoHome',{}));
  useEffect(()=>{load().catch(e=>setError(e.message));},[]);
  const refs:Row[]=study?.refs||[],analysis=study?.analysis;
+ const [refreshing,setRefreshing]=useState(false),[refreshError,setRefreshError]=useState('');
+ const refreshingRef=useRef(false);
+ const pending=study?.rows.some((r:Row)=>r.status==='处理中');
+ async function refresh(){
+  if(!study||!pending||refreshingRef.current||busy)return;
+  refreshingRef.current=true;
+  setRefreshing(true);setRefreshError('');
+  try{
+   const next=await request('geoRefresh',{id:study.id});
+   setStudy(current=>current?.id===next.id?next:current);
+   if(!refs.length&&next.refs.length){
+    const items=(await request('writingSupport',{keyword:next.prompt})).items;
+    setChunks(items);setIds(items.map((k:Row)=>k.id));
+   }
+  }catch(e:any){setRefreshError(e.message);}
+  finally{refreshingRef.current=false;setRefreshing(false);}
+ }
+ useEffect(()=>{
+  if(!pending||busy||refreshing)return;
+  const timer=setInterval(()=>{if(!document.hidden)void refresh();},60000);
+  return ()=>clearInterval(timer);
+ },[study,busy,refreshing,pending]);
  const domains=Array.from(new Set<string>(refs.map(r=>r.domain))).map(domain=>{
   const links=refs.filter(r=>r.domain===domain);
   return {domain,links,names:[...new Set(links.flatMap(r=>r.platforms))]};
@@ -53,15 +76,13 @@ export function GeoFlow({draft,onSettings,request,modelReady,onTask,run,Picker}:
   <div className="brief-actions"><button className="launch-primary" disabled={!home.configured||!codes.length||!prompt.trim()} onClick={()=>run('正在提交爱搜查询…',()=>open('geoSubmit',{prompt,codes}))}>提交{codes.length}个查询</button></div>
  </section>
  {!!home.history.length&&<section className="term-panel brief-editor"><strong>最近的GEO任务</strong>{home.history.map((h:Row)=><button key={h.id} onClick={()=>run('正在读取研究…',()=>open('geoRead',{id:h.id}))}>{h.prompt} · {new Date(h.created).toLocaleString()}</button>)}</section>}</>:<>
- <section className="term-panel brief-editor"><strong>{study.prompt}</strong>
- {study.rows.map((r:Row)=><details key={r.code}><summary>{home.platforms[r.code]} · {r.status}{r.refs&&' · '+r.refs.length+'条引用'} {r.error}</summary>
- {!!r.queries?.length&&<small>检索词：{r.queries.join('、')}</small>}<p>{r.answer||'暂无回答'}</p></details>)}
- <div className="brief-actions"><button onClick={()=>setStudy(undefined)}>返回任务列表</button>
- {study.rows.some((r:Row)=>r.status==='处理中')&&<button className="launch-primary" onClick={()=>run('正在查询已有结果…',()=>open('geoRefresh',{id:study.id}))}>刷新结果</button>}</div>
- </section>
- {!refs.length?<p>暂无可分析的公开HTTPS引用。处理中时可稍后刷新。</p>:<>
+ <div className="research-prompt geo-question">{study.prompt}</div>
+ <GeoResults key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
+   onRefresh={refresh} selected={urls} toggle={url=>setUrls(prev=>toggle(prev,url))}
+   refreshError={refreshError} onBack={()=>{setRefreshError('');setStudy(undefined);}}/>
+ {!!refs.length&&<>
  <section className="term-panel brief-editor">
- <div className="term-heading"><strong>引用域名 · {domains.length}</strong><small>已选{urls.length}/5篇</small></div>
+ <div className="term-heading"><strong>全部平台的引用域名 · {domains.length}</strong><small>已选{urls.length}/5篇</small></div>
  <small>按引用平台数排序，同一链接合并。每个平台最多显示40条，样本不代表长期引用率。</small>
  {domains.map(d=><details key={d.domain}><summary>{d.domain} · {d.links.length}篇 · {d.names.join('、')}</summary>
  {d.links.map(r=><div key={r.url} className="evidence-row"><input type="checkbox" aria-label={'学习'+r.title} checked={urls.includes(r.url)} disabled={!urls.includes(r.url)&&urls.length>=5} onChange={()=>setUrls(toggle(urls,r.url))}/>
@@ -72,7 +93,7 @@ export function GeoFlow({draft,onSettings,request,modelReady,onTask,run,Picker}:
  const items=(await request('writingSupport',{keyword:study.prompt})).items;setChunks(items);setIds(items.map((k:Row)=>k.id));
  })}/>
  <small>{!modelReady?'请先在设置中配置模型。':'仅分析已返回的结果。勾选1至5篇引用和至少一条知识切片。分析将调用模型，无法读取原文时只参考标题或摘要。'}</small>
- <button className="launch-primary" disabled={!modelReady||!ids.length||!urls.length} onClick={()=>run('正在学习引用结构并推荐渠道…',async()=>{
+ <button className="launch-primary" disabled={refreshing||!modelReady||!ids.length||!urls.length} onClick={()=>run('正在学习引用结构并推荐渠道…',async()=>{
  show(await request('geoAnalyze',{id:study.id,urls,supportSnapshots:snapshots}));
  })}>学习引用并推荐渠道</button>
  {valid&&<section className="term-panel brief-editor"><strong>结构与关键词</strong><p>{analysis.learning}</p>
@@ -81,7 +102,7 @@ export function GeoFlow({draft,onSettings,request,modelReady,onTask,run,Picker}:
  <p>{c.reason}</p><small>{c.outline.join(' → ')}</small></div>)}
  {channel&&<><label>文章标题<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/></label>
  <label>补充要求<textarea rows={3} value={extra} maxLength={1200} onChange={e=>setExtra(e.target.value)}/></label>
- <button className="launch-primary" disabled={!title.trim()||!modelReady} onClick={write}>生成GEO草稿</button></>}
+ <button className="launch-primary" disabled={refreshing||!title.trim()||!modelReady} onClick={write}>生成GEO草稿</button></>}
  </section>}
  </>}
  </>}

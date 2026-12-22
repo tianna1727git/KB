@@ -391,13 +391,13 @@ export function SeoLaunchDialog({draft,onGeoSettings,request,modelReady,onTask,o
   const content=<>
     <header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={onClose}><X size={18} aria-hidden="true"/></button></header>
     <fieldset disabled={!!busy&&step!=='brief'}>
-      {workspace&&<div className="research-prompt"><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</div>}
+      {workspace&&step!=='geo'&&keyword&&<div className="research-prompt"><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</div>}
       {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}
       {step==='type'&&<LaunchChoices options={[
         {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
         {name:'GEO',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
       ]}/>}
-      {step==='geo'&&<GeoFlow draft={draft} onSettings={onGeoSettings} request={request} modelReady={modelReady} run={run} onTask={onTask} Picker={ChunkPicker}/>}
+      {step==='geo'&&<GeoFlow busy={!!busy} draft={draft} onSettings={onGeoSettings} request={request} modelReady={modelReady} run={run} onTask={onTask} Picker={ChunkPicker}/>}
       {step==='origin'&&<LaunchChoices options={[
         {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
