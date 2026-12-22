@@ -303,3 +303,8 @@
 @media(prefers-reduced-motion:reduce) {
   .inna-home,.inna-side * { transition-duration:0s !important; transition-delay:0s !important; }
 }
+
+/* Settings is a direct destination; its sections live in the page tabs. */
+.inna-home .inna-bottom>.inna-settings-entry{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;padding:clamp(5px,1dvh,12px) 14px;color:#88898a;overflow:hidden;white-space:nowrap}
+.inna-home .inna-bottom>.inna-settings-entry[aria-current=page],.inna-home .inna-bottom>.inna-settings-entry[aria-current=page]:hover{background:#111;color:#ebebeb;box-shadow:0 5px 12px #0003}
+.inna-home .inna-bottom>.inna-settings-entry:disabled{opacity:.45;cursor:not-allowed}

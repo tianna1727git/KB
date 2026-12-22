@@ -56,7 +56,7 @@ export function WritingHome({view='content',children,launch,tasks,user,onNavigat
     <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
-    <details key={view==='settings'?'settings':'workspace'} open={view==='settings'?true:undefined}><summary aria-current={view==='settings'?'page':undefined} title="Settings" onClick={()=>setCollapsed(false)}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span><ChevronDown/></summary><button disabled={!user} onClick={()=>onNavigate('settings')}>Workspace settings</button><button disabled={!user} onClick={()=>onNavigate('agents')}>Agents</button></details>
+    <button className="inna-settings-entry" type="button" title="Settings" aria-current={view==='settings'?'page':undefined} disabled={!user} onClick={()=>onNavigate('settings')}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span></button>
     <details><summary title="Help Center" onClick={()=>setCollapsed(false)}><MenuIcon name="help"/><span className="inna-nav-label">Help Center</span><ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
    </div>
   </aside>

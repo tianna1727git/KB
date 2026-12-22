@@ -30,3 +30,10 @@
 后续基线为f5e339e28bee0c894f9ad7aea5243b18a7f35244。Settings原来仍在旧pencil-shell下，服务卡片局部样式未能统一侧栏、字体和控件。本次将整个Settings视图接入WritingHome共享框架，覆盖Sources、Persona、Fields、Agents、Settings五个页签。保留原有设置状态、请求与保存逻辑，使用Innatiа中性灰表面、系统字体、黑色主按钮和一致的焦点样式，清除设置视图的旧手绘覆盖。Sidebar在Settings页保持设置入口高亮，不让主菜单滑块错误显示在Inna下。
 
 本次专项验证：严格TypeScript、生产构建、model-settings、MinerU、material-categories、single-origin均通过。浏览器在本地隔离预览检查五个页签、共享侧栏、模型表单和分类编辑器；未发起实际供应商调用，未改线上配置。全量回归的历史限制仍如上所述。
+
+
+## 设置入口与Sources排版精简
+
+基线f58a5e123a8efffcee3769336c43e4055d91d288。左侧Settings改为单击直达，移除Workspace settings与Agents二级菜单，Agents继续从页签进入。移除页签上方的Settings标题与说明。Sources采集连接区统一24px内边距（窄屏18px）、15px小标题、13px说明及12px状态文本；标题图标、连接状态图标与文字对齐；密钥字段有可见标签并铺满剩余宽度，窄屏按钮另起一行。密钥保存、已有来源、采集请求均沿用原逻辑。
+
+本地严格类型与生产构建通过，浏览器检查Settings直达、页面标题移除、采集表单排版及侧栏展开/收起；未触发供应商调用或修改线上数据。
