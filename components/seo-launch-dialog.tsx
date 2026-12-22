@@ -7,6 +7,10 @@ import {spring} from './sidebar-springs';
 import {GeoFlow} from './geo-flow';
 import {UIFeedback} from './ui-feedback';
 
+function SelectFrame({children}:{children:React.ReactNode}){
+  return <span className="launch-select">{children}<ChevronDown size={16} aria-hidden="true"/></span>;
+}
+
 type Row = Record<string,any>;
 type Props = {request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
 const promptMotion = {
@@ -171,9 +175,9 @@ function CandidateTerms({rows,note}:{rows:Row[],note?:string}){
     {matches.length>0&&<nav className="candidate-pages" aria-label="候选关键词分页">
       <div className="page-info">
         <span aria-live="polite">{start+1}–{Math.min(start+size,matches.length)}条，共{matches.length}条</span>
-        <select aria-label="每页条数" value={size} onChange={e=>{setSize(Number(e.target.value));setPage(0);}}>
+        <SelectFrame><select aria-label="每页条数" value={size} onChange={e=>{setSize(Number(e.target.value));setPage(0);}}>
           {[5,10,20,50].map(n=><option key={n} value={n}>{n}条/页</option>)}
-        </select>
+        </select></SelectFrame>
       </div>
       {pages>1&&<div className="page-links">
         <button type="button" aria-label="上一页" disabled={!current} onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></button>
@@ -418,8 +422,8 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
           </div>
           {fieldErrors.keyword&&<UIFeedback id="keyword-error" tone="error">{fieldErrors.keyword}</UIFeedback>}
           <div className="prompt-actions">
-            <div className="prompt-reader"><select ref={personaInput} className="prompt-reader-select" aria-label="目标读者" aria-invalid={!!fieldErrors.persona} aria-describedby={fieldErrors.persona?'persona-error':undefined} required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);if(e.target.value)setFieldErrors(current=>({...current,persona:undefined}));const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
-              <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select><ChevronDown size={16} aria-hidden="true"/></div>
+            <SelectFrame><select ref={personaInput} aria-label="目标读者" aria-invalid={!!fieldErrors.persona} aria-describedby={fieldErrors.persona?'persona-error':undefined} required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);if(e.target.value)setFieldErrors(current=>({...current,persona:undefined}));const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
+              <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select></SelectFrame>
             <button className="launch-primary prompt-send" type={busy?'button':'submit'}
               aria-label={busy?'停止等待分析':'发送关键词分析'} title={busy?'停止等待分析':'发送关键词分析'}
               onClick={e=>{if(busy){e.preventDefault();analysisRequest.current?.abort();}}}>
@@ -456,14 +460,14 @@ export function SeoLaunchDialog({request,modelReady,onTask,onClose}:Props){
         <section className="term-panel evidence-picker">
           <div className="term-heading"><strong>信源文章<span>可选</span></strong><small>按发布时间或更新时间筛选</small></div>
           <div className="launch-controls">
-            <label>1. 选择信源<select value={sourceId} onChange={e=>{setSourceId(e.target.value);setPeriod(0);setScope('related');setArticles(null);setGuides(false);setSiteNotice('');}}>
+            <label>1. 选择信源<SelectFrame><select value={sourceId} onChange={e=>{setSourceId(e.target.value);setPeriod(0);setScope('related');setArticles(null);setGuides(false);setSiteNotice('');}}>
               <option value="">请选择信源</option>
               {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}
-            </select></label>
-            <label>2. 选择时间<select disabled={!sourceId} value={period} onChange={e=>browse(1,Number(e.target.value))}>
+            </select></SelectFrame></label>
+            <label>2. 选择时间<SelectFrame><select disabled={!sourceId} value={period} onChange={e=>browse(1,Number(e.target.value))}>
               <option value={0} disabled>请选择时间范围</option>
               {INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}
-            </select></label>
+            </select></SelectFrame></label>
           </div>
           {sourceError&&<UIFeedback tone="error">{sourceError}</UIFeedback>}
           {!sourceError&&!sources.length&&<small>请在Settings的Sources中启用信源。</small>}

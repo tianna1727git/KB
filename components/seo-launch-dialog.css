@@ -124,9 +124,10 @@ dialog.seo-launch[data-step=brief] { width:min(470px,calc(100vw - 32px)); }
 .prompt-measure { position:absolute; visibility:hidden; pointer-events:none; }
 .prompt-field textarea { display:block; resize:none; transition:height var(--prompt-height); }
 .prompt-actions { margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.prompt-reader { position:relative; flex:1; min-width:0; }
-.prompt-reader > svg { position:absolute; right:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:#626262; }
-.prompt-actions .prompt-reader-select { width:100%; height:38px; padding:8px 38px 8px 12px; text-overflow:ellipsis; }
+.launch-select { display:block; position:relative; min-width:0; }
+.prompt-actions .launch-select { flex:1; }
+.launch-select > svg { position:absolute; right:12px; top:50%; transform:translateY(-50%); pointer-events:none; color:#626262; }
+.prompt-actions .launch-select select { height:38px; }
 dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:not(:disabled) {
   flex:none;position:relative;width:38px;height:38px;padding:0;border:0;border-radius:6px;
 }
@@ -135,7 +136,7 @@ dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:
 .keyword-prompt[data-busy=true] .prompt-send svg:first-child { transform:rotate(90deg) scale(0); }
 .keyword-prompt[data-busy=true] .prompt-send svg:last-child { transform:scale(1); }
 .keyword-prompt :is(textarea, select):disabled { opacity:.65; cursor:not-allowed; color:#555; }
-.prompt-reader select:disabled + svg { opacity:.45; }
+.launch-select select:disabled + svg { opacity:.45; }
 .prompt-thinking-dot { flex:none; width:8px; height:8px; border-radius:50%; background:#555; animation:prompt-pulse 1s ease-in-out infinite; }
 .prompt-thinking-label {
   background:linear-gradient(90deg,#666 20%,#171717 50%,#666 80%) 0 0/200% 100%;
@@ -359,3 +360,10 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
   .seo-launch .brief-editor { padding:14px; }
   .seo-launch .brief-actions button { width:100%; }
 }
+
+.seo-launch .launch-controls label { min-width:0; }
+.seo-launch .launch-select > select {
+  display:block; width:100%; padding-right:38px; text-overflow:ellipsis; cursor:pointer;
+}
+.seo-launch .launch-select > select:disabled { cursor:not-allowed; }
+.seo-launch .page-info .launch-select { flex:none; }
