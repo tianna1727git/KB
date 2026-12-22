@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {RefreshCw,ArrowRight,Check,Sparkles} from 'lucide-react';
 type R=Record<string,any>;
-async function request(path:string,body?:R){const r=await fetch('/api/studio/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const value=await r.json();if(!r.ok)throw Error(value.error||'操作失败');return value;}
+async function request(path:string,body?:R){const r=await fetch('/api/studio/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const value=await r.json() as Record<string,any>;if(!r.ok)throw Error(value.error||'操作失败');return value;}
 export function TitleSelection({task,onUpdate}:{task:R;onUpdate:(t:R)=>void}){
  const [selected,setSelected]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);
  async function submit(refresh=false){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const next=await request(refresh?'run':'selectTitles',{id:task.id,revision:task.revision,...(refresh?{keepIds:selected}:{ids:selected})});onUpdate(next);if(next.error)setError(next.error);}catch(e:any){setError(e.message);}finally{lock.current=false;setBusy(false);}}
@@ -16,7 +16,7 @@ export function ArticleBatch({task,modelReady,onOpen,background=false,autoRun=tr
  const [items,setItems]=useState<R[]>([]),[error,setError]=useState('');const active=useRef(false);const [retryEpoch,setRetryEpoch]=useState(0);
  useEffect(()=>{let stopped=false,finished=false,delay=6000;let timer:ReturnType<typeof setTimeout>;
  async function tick(){if(stopped||finished)return;if(document.hidden){timer=setTimeout(tick,10000);return;}if(active.current){timer=setTimeout(tick,1000);return;}active.current=true;
- try{const rows=(await request('batchStatus/'+task.id)).items;if(stopped)return;setItems(rows);setError('');delay=6000;finished=rows.length>0&&rows.every((t:R)=>['review','done'].includes(t.stage)||t.state==='failed');
+ try{const rows:R[]=(await request('batchStatus/'+task.id)).items;if(stopped)return;setItems(rows);setError('');delay=6000;finished=rows.length>0&&rows.every((t:R)=>['review','done'].includes(t.stage)||t.state==='failed');
  const next=rows.find(t=>t.id!==skipTaskId&&t.state==='waiting'&&['write','check'].includes(t.stage));
  if(next&&modelReady&&autoRun){const result=await request('run',{id:next.id,revision:next.revision});if(!stopped)setItems(rows.map(t=>t.id===result.id?result:t));}
  }catch(e:any){delay=Math.min(delay*2,30000);if(!stopped)setError(/overloaded/i.test(e.message)?'服务繁忙，稍后自动更新':e.message);}finally{active.current=false;if(!stopped&&!finished)timer=setTimeout(tick,delay);}}

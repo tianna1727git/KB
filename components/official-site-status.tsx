@@ -11,7 +11,7 @@ export function OfficialSiteStatus({sourceId}:{sourceId:string}){
   try{
    const params=new URLSearchParams({source:sourceId,url:address,state:filter,page:String(number)});
    const response=await fetch('/api/studio/insightsSiteStatus?'+params);
-   const result=await response.json();
+   const result=await response.json() as Inventory & {error?:string};
    if(id!==current.current)return;
    if(!response.ok)throw Error(result.error||'读取采集记录失败');
    setData(result);setPage(number);setState(filter);setError('');

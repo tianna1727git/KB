@@ -5,7 +5,7 @@ import {ArrowUp,X,Check,Sparkles,BookOpen,ExternalLink,RefreshCw} from 'lucide-r
 import {canvasHTML,selectionOffsets} from '../lib/studio/article-canvas.mjs';
 import {citationEntries,markdownHTML} from '../lib/studio/article-output.mjs';
 type R=Record<string,any>;
-async function api(path:string,body?:R){const r=await fetch('/api/studio/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined),data=await r.json();if(!r.ok)throw Error(data.error||'操作失败');return data;}
+async function api(path:string,body?:R){const r=await fetch('/api/studio/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined),data=await r.json() as Record<string,any>;if(!r.ok)throw Error(data.error||'操作失败');return data;}
 export function ArticleCanvas({task,disabled,onUpdate}:{task:R;disabled:boolean;onUpdate:(task:R)=>void}){
  const composer=useRef<HTMLTextAreaElement>(null),drawerElement=useRef<HTMLElement>(null),root=useRef<HTMLDivElement>(null),[range,setRange]=useState<R|null>(null),[instruction,setInstruction]=useState(''),[proposal,setProposal]=useState<R|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[drawer,setDrawer]=useState(''),[document,setDocument]=useState<R|null>(null),[raw,setRaw]=useState(''),[loading,setLoading]=useState(false),[messages,setMessages]=useState<R[]>((task.events||[]).filter((e:R)=>['局部修改','按对话修改全文'].includes(e.name)).slice(-2).flatMap((e:R)=>[{role:'user',text:e.detail,scope:e.name},{role:'assistant',text:'已采用修改。'}]));const refs=citationEntries(task),canEdit=!disabled&&['check','review'].includes(task.stage);
  useEffect(()=>{setRange(null);setProposal(null);setError('');},[task.revision]);

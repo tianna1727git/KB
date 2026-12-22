@@ -18,14 +18,14 @@ export function KnowledgeSearch({categories,onDetail,onSource,refreshKey=0}:{cat
   if(!query){setLoading(false);setResult(null);setError('');return()=>controller.abort();}
   setLoading(true);setError('');setResult(null);
   const params=new URLSearchParams({q:query,category,page:String(page),pageSize:'12',directOnly:String(!includeContext)});
-  fetch('/api/studio/knowledge?'+params,{signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'检索失败，请重试');return data;}).then(data=>{if(alive)setResult(data);}).catch(reason=>{if(alive&&reason.name!=='AbortError')setError(reason.message);}).finally(()=>{if(alive)setLoading(false);});
+  fetch('/api/studio/knowledge?'+params,{signal:controller.signal}).then(async response=>{const data=await response.json() as Record<string,any>;if(!response.ok)throw Error(data.error||'检索失败，请重试');return data;}).then(data=>{if(alive)setResult(data);}).catch(reason=>{if(alive&&reason.name!=='AbortError')setError(reason.message);}).finally(()=>{if(alive)setLoading(false);});
   return()=>{alive=false;controller.abort();};
  },[query,category,page,includeContext,retry,refreshKey,categoryConfig.revision]);
  function submit(){const value=input.trim();if(!value)return;setPage(1);setCollapsed([]);setExpanded([]);if(value===query)setRetry(n=>n+1);else setQuery(value);}
  function clear(){setInput('');setQuery('');setPage(1);setCategory('all');setCollapsed([]);inputRef.current?.focus();}
- const facets=result?.categories||categories,totalCategories=result?.categoryTotal??facets.filter((item:R)=>!categoryConfig.nodes.find(n=>n.value===item.name)?.parent).reduce((sum:number,item:R)=>sum+item.count,0);
+ const facets:R[]=result?.categories||categories,totalCategories=result?.categoryTotal??facets.filter((item:R)=>!categoryConfig.nodes.find(n=>n.value===item.name)?.parent).reduce((sum:number,item:R)=>sum+item.count,0);
  const terms=[query,...result?.retrieval?.terms||[]].filter(Boolean);
- const counts=new Map(facets.map((item:R)=>[item.name,item.count]));
+ const counts=new Map<string,number>(facets.map((item:R)=>[item.name,item.count]));
  function chooseCategory(name:string){setCategory(name);setPage(1);setCollapsed([]);setExpanded([]);setFiltersOpen(false);}
  const groups=new Map<string,R[]>();for(const item of result?.items||[]){const name=item.libraryCategory||'未分类';groups.set(name,[...(groups.get(name)||[]),item]);}
  return <section className="panel knowledge-discovery" aria-labelledby="knowledge-search-title">

@@ -23,7 +23,7 @@ export function WritingHome({view='content',children,launch,tasks,user,onNavigat
  useEffect(()=>{
   const controller=new AbortController();
   fetch('/api/studio/library',{signal:controller.signal}).then(async r=>{
-   if(r.ok){const data=await r.json();if(Array.isArray(data.files))setFileCount(data.files.length);}
+   if(r.ok){const data=await r.json() as Record<string,any>;if(Array.isArray(data.files))setFileCount(data.files.length);}
   }).catch(()=>{});
   return ()=>controller.abort();
  },[]);

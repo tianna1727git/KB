@@ -1,0 +1,69 @@
+/* Service settings keep the existing graphite palette and shared field surface. */
+.service-settings{max-width:1080px;margin:0 auto;font-size:16px;line-height:1.7}
+.service-settings>.panel,.service-settings .settings-panel{border:1px solid #dedbd5;border-radius:12px;background:var(--paper);margin-bottom:24px;box-shadow:none}
+.service-settings .settings-panel{padding:28px 32px}
+.service-settings h2{font-size:20px;color:var(--ink);line-height:1.4}
+.service-settings p{font-size:16px;line-height:1.75;color:#65615c}
+.service-settings small{font-size:13px;line-height:1.6;color:#716c65}
+.service-settings .model-config-title{gap:12px;align-items:center}
+.service-icon{width:40px;height:40px;display:grid;place-items:center;background:#f0eee8;border-radius:10px;flex-shrink:0}
+.service-settings .model-config-title .badge{margin-left:auto}
+.service-settings .badge{font-size:13px;padding:5px 10px;line-height:1.5;white-space:nowrap}
+.service-settings .service-description{margin-top:12px}
+.service-settings .model-config-form{max-width:900px;gap:24px;margin:28px 0 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.service-settings .model-config-form>label,.service-settings .field>span{font-size:14px;font-weight:600;color:#3c3934;gap:10px}
+.service-settings input:not([type=checkbox]),.service-settings select{width:100%;min-height:46px;padding:11px 14px;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.service-settings input::placeholder{color:#77726b}
+.service-settings input[readonly]{color:#6e6961}
+.service-settings input[type=checkbox]{width:18px;height:18px;flex-shrink:0;margin-top:3px}
+.service-settings a{text-underline-offset:3px;color:#5b5145}
+.service-settings .model-key-field small{font-weight:400}
+.service-settings .model-config-info{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #e4dfd7;border-radius:8px;background:#f7f5ef;margin:0}
+.service-settings .model-config-info>svg{flex-shrink:0;margin-top:3px}
+.service-settings .model-config-info p{font-size:14px}
+.service-settings .model-config-info strong{display:block;color:#454039;margin-bottom:4px}
+.service-settings .model-config-consent{gap:10px!important;align-items:flex-start!important;margin:0;font-weight:400!important}
+.service-settings .model-config-consent span{font-size:14px;color:#454039}
+.service-settings .model-config-consent small{display:block;margin-top:3px}
+.service-settings button,.service-settings .button{min-height:44px;padding:10px 16px;border-radius:6px;font-size:14px;box-shadow:none}
+.service-settings button:hover:not(:disabled){transform:none}
+.service-settings button:disabled{opacity:1;background:#eae7e1;color:#817b72;border-color:#dfdad1;box-shadow:none}
+.service-settings .model-config-form .actions{gap:12px;padding-top:24px;border-top:1px solid #e8e3db;margin:0}
+.service-test-status{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;color:#46614b;font-size:14px}
+.service-test-status>svg{margin-top:3px;flex-shrink:0}
+.service-test-status small{display:block;margin-top:4px}
+.service-settings .service-billing-note{font-size:13px;border-top:1px solid #e8e3db;margin-top:24px;padding-top:20px}
+.service-billing-note a{margin-left:8px}
+.service-settings .banner{font-size:14px;line-height:1.7;margin-top:20px}
+.service-details>summary{display:flex;align-items:center;gap:16px;cursor:pointer;padding:24px 32px;list-style:none}
+.service-details>summary::-webkit-details-marker{display:none}
+.service-details>summary:before{content:'+';font-size:22px;width:20px;color:#72685b}
+.service-details[open]>summary:before{content:'−'}
+.service-details>summary>span:first-of-type{flex:1}
+.service-details strong{font-size:18px;color:var(--ink)}
+.service-details small{display:block;margin-top:5px}
+.service-details>form{display:grid;gap:20px;padding:24px 32px;border-top:1px solid #e8e3db}
+.service-details .check-label{font-size:14px;line-height:1.7;color:#454039}
+.service-details form>button{justify-self:start}
+.service-settings .panel-heading{padding:24px 32px;gap:16px;align-items:flex-start}
+.service-settings .panel-heading p{margin-top:8px;font-size:14px}
+.service-settings .baidu-keyword-settings form{padding:24px 32px}
+.service-settings .baidu-api-key-fields{display:grid;grid-template-columns:1fr;gap:20px;max-width:900px}
+.service-settings .baidu-api-key-fields>.field{margin:0}
+.service-settings .baidu-api-key-fields>button{justify-self:start}
+.service-settings .baidu-api-endpoints{margin-top:24px}
+.service-settings .settings-grid{gap:20px}
+.service-settings .settings-grid h2{font-size:18px}
+.service-settings .settings-grid p,.service-settings .settings-panel dd,.service-settings .settings-panel dt{font-size:14px;line-height:1.7;color:#65615c}
+.service-settings .subtle{font-size:14px;color:#716c65}
+@layer form-fields{
+ .service-settings input:focus-visible,.service-settings select:focus-visible,.service-settings textarea:focus-visible{outline:2px solid #776b5c!important;outline-offset:3px!important}
+}
+@media(max-width:640px){
+ .service-settings .settings-panel,.service-details>summary,.service-details>form,.service-settings .panel-heading,.service-settings .baidu-keyword-settings form{padding:22px 18px}
+ .service-settings .model-config-form{grid-template-columns:1fr;gap:20px}
+ .service-settings .model-config-title .badge{margin-left:0}
+ .service-settings .model-config-form .actions{flex-direction:column;align-items:stretch}
+ .service-settings .model-config-form .actions button{width:100%;white-space:normal}
+ .service-settings .settings-grid{grid-template-columns:1fr}
+}

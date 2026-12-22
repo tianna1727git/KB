@@ -19,7 +19,7 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
  const phase=task.stage==='outline'?1:task.stage==='revise'?2:Math.max(0,phases.findIndex(([key])=>key===task.stage));
  const legacyReferenceBlock=/未找到能够核实所选素材的公开参考引用|没有核实通过的公开参考引用/.test(task.error||'');
  const blocked=task.state==='failed'||!!task.error||!!task.stale?.length||!modelReady||task.stage==='sources'&&!auto;
- async function goPublish(){setLocalError('');try{if(!done){const r=await fetch('/api/studio/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:task.id,revision:task.revision,confirmed})});const result=await r.json();if(!r.ok)throw Error(result.error||'审核失败');onUpdate(result);}setPublishing(true);}catch(e:any){setLocalError(e.message);}}
+ async function goPublish(){setLocalError('');try{if(!done){const r=await fetch('/api/studio/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:task.id,revision:task.revision,confirmed})});const result=await r.json() as Record<string,any>;if(!r.ok)throw Error(result.error||'审核失败');onUpdate(result);}setPublishing(true);}catch(e:any){setLocalError(e.message);}}
  async function action(fn:()=>Promise<any>){setLocalError('');try{await fn();}catch(e:any){setLocalError(e.message);}}
  return <>{publishing&&<PublishingDialog task={task} onClose={()=>setPublishing(false)}/>}<button className="text-btn back" onClick={onBack}><ArrowLeft size={15}/>返回内容生产工作台</button>
   <header className="page-heading"><div><h1>{task.title||task.keyword}</h1><p>{task.platform} · {task.audience}</p></div><span className="inna-status">{choosing?'请选择标题':batch?'批量生成':done?'已审核，可导出':review?'待人工审核':blocked?'需要处理':task.state==='running'?'正在生成':'准备生成'}</span></header>
