@@ -1,3 +1,4 @@
+import {coverage,gaps,sourcing} from './sourcing-editorial.mjs';
 type Row=Record<string,any>;
 export const kinds=['主题指南','专题文章','常见问题'] as const;
 export const priorities=['高','中','低'] as const;
@@ -41,6 +42,7 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
       }
     });
   }
+  items.push(...seriesOptions(keyword,items).slice(0,Math.max(0,50-items.length)));
   return {groups,items,current:items[0]?.id||''};
 }
 export function planError(plan:Plan,count:number){
@@ -61,4 +63,19 @@ export function planError(plan:Plan,count:number){
   if(!titles.size)return '请至少纳入一篇选题';
   if(!plan.items.some(a=>a.included&&a.id===plan.current))return '请选择本次生成Brief的文章';
   return '';
+}
+
+export function seriesOptions(keyword:string,items:Article[]):Article[]{
+  if(!items.length||!sourcing(keyword)||!/支付|付款|跨境直采|采购|跨境采购/.test(keyword))return [];
+  const axes=[
+    ...coverage.filter(x=>['账户选型','付款方式','结算币种','换汇成本','开通资格'].includes(x.name))
+      .map(x=>({pattern:x.pattern,title:'1688'+x.name+'：'+x.question,reason:'官网已有相关内容，先核对是否需要更新。'+x.format})),
+    ...gaps.filter(x=>!/先采后付/.test(x.title)||/先采后付|还款/.test(keyword))
+  ];
+  const narrow=axes.filter(x=>x.pattern.test(keyword));
+  return (narrow.length&&!/^(1688)(跨境)?(支付|付款|采购|跨境直采)$/.test(normalize(keyword))?narrow:axes)
+    .filter(x=>!items.some(a=>a.title===x.title||x.pattern.test(a.title)))
+    .map(x=>({id:'series:'+axes.indexOf(x),groups:[items[0].groups[0]],title:x.title,keywords:x.title.split(/[：，]/)[0],
+      reason:x.reason,kind:'专题文章' as const,priority:'中' as const,included:false}))
+    .filter(x=>!items.some(a=>a.id===x.id));
 }

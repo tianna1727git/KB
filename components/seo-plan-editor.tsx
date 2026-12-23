@@ -32,10 +32,10 @@ export function PlanEditor({keyword,plan,change,names,initial,error}:{keyword:st
     update(plan.items.filter(i=>i!==a).map(i=>i===current?joined:i),current.id,true);
   }
   return <div className="seo-plan">
-    <div className="plan-row"><span>建议{initial}篇 · 已纳入{selected.length}篇 · 覆盖{new Set(selected.flatMap(a=>terms(a.keywords))).size}个关键词</span>
+    <div className="plan-row"><span>候选{initial}篇 · 已纳入{selected.length}篇 · 覆盖{new Set(selected.flatMap(a=>terms(a.keywords))).size}个关键词</span>
       {undo&&<button type="button" onClick={()=>{change(undo);setUndo(null);}}>撤销上次操作</button>}
     </div>
-    <small>依据所选意图和研究选题去重。勾选要纳入规划的文章，下一步核对官网并排期。合并时保留当前篇的标题。</small>
+    <small>按读者问题拆分系列。编辑建议默认不勾选，请核对后加入。勾选要纳入规划的文章，下一步核对官网并排期。合并时保留当前篇的标题。</small>
     {sourcing(keyword)&&<section className="term-panel">
       <details><summary>官网已发布 · {coverage.length}篇<ChevronDown size={15}/></summary>
         <div className="plan-fields">

@@ -1,7 +1,9 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
-import {ChevronDown,ChevronLeft,ChevronRight,LoaderCircle,ArrowUpRight} from 'lucide-react';
-import {forecast,match,arrange,actionable,issue,official,today,plus,day,type Board,type Work,type Page,type Mode} from '../lib/studio/seo-board';
+import {ChevronDown,ChevronRight,LoaderCircle,ArrowUpRight} from 'lucide-react';
+import {ContentCalendar} from './content-calendar';
+import {seriesOptions} from '../lib/studio/content-plan';
+import {forecast,match,arrange,actionable,issue,official,today,plus,seed,day,type Board,type Work,type Page,type Mode} from '../lib/studio/seo-board';
 import {UIFeedback} from './ui-feedback';
 import './seo-board.css';
 type Row=Record<string,any>;
@@ -12,7 +14,7 @@ const views=['任务','日历','复盘'];
 export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Props){
  const [board,set]=useState(initial),[list,setList]=useState<Row[]>([]),[pages,setPages]=useState<Page[]>([]);
  const [tasks,setTasks]=useState<Row[]>([]),[sources,setSources]=useState<string[]>([]);
- const [tab,view]=useState(0),[month,move]=useState(today().slice(0,7)),[picked,pick]=useState<string[]>([]);
+ const [tab,view]=useState(0),[date,move]=useState(today),[overview,browse]=useState(today),[picked,pick]=useState<string[]>([]);
  const [focus,highlight]=useState('');
  const [err,error]=useState(''),[status,msg]=useState(''),[changed,mark]=useState(false);
  const [failed,failures]=useState<string[]>([]),[progress,notify]=useState('');
@@ -34,25 +36,38 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
   else await open(board.id);
  }
  useEffect(()=>{void run('正在读取内容规划…',load)},[]);
- async function open(id:string){
+ async function open(id:string,item?:string){
   const {board:b,tasks:t}=await request('seoBoardOpen',{id});
   set(b);highlight('');setTasks(t);view(0);pick([]);failures([]);flag(false);
-  move(b.config.start.slice(0,7));
+  move(b.items.find((w:Work)=>w.date)?.date||b.config.start);
+  if(item)locate(item);else if(b.confirmed)view(1);
+  document.querySelector('.inna-main')?.scrollTo(0,0);
   if(!b.confirmed)await inventory();
  }
+ function locate(id:string){
+  view(0);highlight(id);pick([]);
+  requestAnimationFrame(()=>document.getElementById('sb-'+id)?.scrollIntoView({block:'center'}));
+ }
+ const events=list.flatMap(b=>(b.events||[]).map((v:Row)=>({...v,board:b.id,keyword:b.keyword})));
+ const pending=list.filter(b=>!b.confirmed);
  const feedback=<>{progress&&<div role="status" className="sb-wait"><LoaderCircle size={16}/>{progress}</div>}
  {err&&<UIFeedback tone="error">{err}</UIFeedback>}{status&&<small role="status">{status}</small>}</>;
  if(!board)return <div className="sb">{feedback}
+   {!!pending.length&&<div className="sb-line"><span>{pending.length}个系列待确认 · 确认后才会排入日历</span>
+    <button onClick={()=>document.querySelector('.sb-plans')?.scrollIntoView({block:'center'})}>查看系列<ChevronRight size={14}/></button></div>}
+   <ContentCalendar entries={events} date={overview} move={browse} open={v=>run('正在打开…',()=>open(v.board,v.id))}/>
+   {!progress&&<div className="sb-line"><span>内容系列 · {list.length}个</span>
+    <small>{events.length?'点击日历中的文章可调整日期或生成Brief。':'暂无已排期文章'}</small></div>}
    <div className="inna-list-panel sb-plans"><div className="table-wrap">
     <table className="inna-records" aria-label="内容规划列表">
-     <thead><tr><th scope="col">主题</th><th scope="col">文章数</th><th scope="col">更新日期</th><th scope="col">操作</th></tr></thead>
+     <thead><tr><th scope="col">主题</th><th scope="col">文章数</th><th scope="col">状态</th><th scope="col">更新日期</th><th scope="col">操作</th></tr></thead>
      <tbody>{list.map(b=><tr key={b.id} onClick={()=>{if(!progress)void run('正在打开…',()=>open(b.id))}}>
        <td title={b.keyword}>{b.keyword}</td>
-       <td>{b.total}</td>
+       <td>{b.total}</td><td>{!b.confirmed?'待确认':b.events?.length?'已排期':'已保留'}</td>
        <td><time dateTime={b.updated}>{b.updated.slice(0,10)}</time></td>
-       <td><button type="button" aria-label={'查看：'+b.keyword} disabled={!!progress}>查看<ChevronRight aria-hidden="true" size={14}/></button></td>
+       <td><button type="button" aria-label={'查看：'+b.keyword} disabled={!!progress}>{b.confirmed?'查看':'核对'}<ChevronRight aria-hidden="true" size={14}/></button></td>
      </tr>)}
-     {!list.length&&!progress&&!err&&<tr><td colSpan={4}>暂无规划。完成SEO研究后，在内容规划中核对官网。</td></tr>}
+     {!list.length&&!progress&&!err&&<tr><td colSpan={5}>暂无规划。完成SEO研究后，在内容规划中核对官网。</td></tr>}
      </tbody>
     </table>
    </div></div>
@@ -98,18 +113,24 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
   onTask(task);
  }
  const targets=queue.filter(w=>picked.includes(w.article.id)&&!w.brief);
- const first=month+'-01',offset=(new Date(first).getUTCDay()+6)%7;
- const count=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
+ const options=seriesOptions(b.keyword,items.map(w=>w.article));
  const actual=items.filter(w=>w.pv!==''&&w.uv!=='');
  return <div className="sb">
-  <div className="sb-line"><span>{b.keyword} · {items.length}篇</span>
+  <div className="sb-line">
+   <button disabled={changed} onClick={()=>run('正在读取日历…',async()=>{const r=await request('seoBoards',{});setList(r.items);set(undefined);document.querySelector('.inna-main')?.scrollTo(0,0)})}>全部系列</button>
+   <span>{b.keyword} · {items.length}篇</span>
    <button disabled={!changed||!!validation} onClick={()=>run('正在保存…',async()=>{await save()})}>{changed?'保存修改':'已保存'}</button>
   </div>
-  <div className="sb-line"><button disabled={changed} onClick={()=>run('正在读取日历…',async()=>{const r=await request('seoBoards',{});setList(r.items);set(undefined);})}>全部规划</button>
-   {changed&&<small>切换规划前请保存修改</small>}</div>
+  {!confirmed&&<div className="sb-note">核对系列选题 → 选择新增、优化或保留 → 确认排期
+    <small>当前纳入{items.length}篇，仍有{items.filter(w=>w.mode==='待核对').length}篇待核对。仅新增和优化的文章进入日历。</small>
+    {!!options.length&&<details open><summary>补充系列选题 · {options.length}个建议<ChevronDown size={16}/></summary>
+     <small>以下为编辑建议，需核实搜索需求和已有页面。加入后再确认排期。</small>
+     {options.map(a=><div className="sb-line" key={a.id}><span>{a.title}</span>
+      <button disabled={items.length>=50} onClick={()=>edit({items:[...items,...seed({items:[{...a,included:true}],current:a.id,groups:a.groups},pages)]})}>加入系列</button></div>)}
+    </details>}
+   </div>}
   <div className="sb-feedback">{feedback}</div>
   {validation&&<UIFeedback tone="error">{validation}</UIFeedback>}
-  <div className="sb-line">{['新增','优化','保留','待核对'].map(m=><span key={m}>{m} {items.filter(w=>w.mode===m).length}</span>)}</div>
   <details className="term-panel">
    <summary>上线后30天预估 · PV {fmt(stats.pv)} · UV {fmt(stats.uv)}<ChevronDown size={16}/></summary>
    <div className="sb-stack">
@@ -121,7 +142,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
       <small>PC {r.count?fmt(r.pc):'—'} · 移动 {r.count?fmt(r.mobile):'—'} · 重叠{r.shared}词 · PV {fmt(r.pv)} · UV {fmt(r.uv)}</small></div>})}
    </div>
   </details>
-  {!confirmed?<><div className="sb-line"><span>核对官网 · 已收录{pages.length}页</span>
+  {!confirmed?<><div className="sb-line"><span>官网索引 · 已同步{pages.length}页</span>
     <button onClick={()=>run('正在读取官网索引…',inventory)}>重新读取</button>
     {!!sources.length&&<button onClick={()=>run('正在更新官网索引…',async()=>{
       const errors:string[]=[];
@@ -140,7 +161,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
      {!candidates.length&&<small>索引内未匹配到相关页面</small>}
      {candidates.map(p=><div key={p.url} className="sb-line">
       <a target="_blank" rel="noopener noreferrer" href={p.url}>{p.title}<ArrowUpRight size={14}/></a>
-      <button aria-pressed={p.url===w.url} onClick={()=>patch(w,{url:p.url,mode:'优化'})}>{p.url===w.url?'已选':'选用此页'}</button>
+      <button aria-pressed={p.url===w.url&&w.mode!=='待核对'} onClick={()=>patch(w,{url:p.url,mode:'优化'})}>{p.url===w.url&&w.mode==='待核对'?'选用并优化':p.url===w.url?'已选':'选用此页'}</button>
       <small className="sb-full">{p.reason}</small></div>)}
      <div className="sb-line">{(['新增','优化','保留'] as Mode[]).map(mode=><button key={mode} aria-pressed={mode===w.mode}
        onClick={()=>patch(w,{mode,url:mode==='新增'?'':w.url||candidates[0]?.url||''})}>{mode}</button>)}</div>
@@ -152,24 +173,15 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
       {field('间隔天数（1至30）',config.interval,interval=>edit({config:{...config,interval}}),'number')}</div>
     <small>按优先级安排新增和优化。确认后锁定页面分配，可在日历调整日期。保留页面不排期。</small>
     <button className="launch-primary" disabled={!!validation||items.some(w=>w.mode==='待核对')} onClick={()=>run('正在建立排期…',async()=>{
-      await save({...b,items:arrange(items,config),confirmed:true});move(config.start.slice(0,7));view(1);
+      await save({...b,items:arrange(items,config),confirmed:true});move(config.start);view(1);
     })}>确认并排期</button>
    </section></>:<>
    <div className="sb-line">{views.map((v,i)=><button key={v} aria-pressed={tab===i} onClick={()=>view(i)}>{v}</button>)}</div>
    {!queue.length&&tab!==2&&<small>全部保留，无需排期或生成Brief。</small>}
    {tab===1&&<>
-    <div className="sb-line"><button aria-label="上月" onClick={()=>move(plus(first,-1).slice(0,7))}><ChevronLeft size={16}/></button>
-     <span>{month}</span><button aria-label="下月" onClick={()=>move(plus(first,32).slice(0,7))}><ChevronRight size={16}/></button>
-     <button onClick={()=>move(today().slice(0,7))}>本月</button>
-     <button onClick={()=>view(0)}>进入任务生成Brief</button></div>
-    <div className="sb-calendar">{[...'一二三四五六日'].map(d=><small key={d}>{d}</small>)}
-     {Array.from({length:offset+count},(_,i)=>{
-      const date=plus(first,i-offset);
-      return i<offset?<div key={i}/>:<div key={i}>{i-offset+1}
-       {queue.filter(w=>w.date===date).map(w=><button key={w.article.id} title={w.article.title} onClick={()=>{view(0);highlight(w.article.id);pick(w.brief?[]:[w.article.id]);requestAnimationFrame(()=>document.getElementById('sb-'+w.article.id)?.scrollIntoView({block:'center'}))}}>{w.article.title}</button>)}</div>;
-     })}</div>
+    <ContentCalendar date={date} move={move} entries={queue.map(w=>({board:b.id,keyword:b.keyword,id:w.article.id,title:w.article.title,mode:w.mode,date:w.date}))} open={v=>locate(v.id)}/>
     {queue.map(w=><div key={w.article.id} className="sb-line"><span>{w.mode} · {w.article.title}</span>
-     {field('计划发布日期',w.date,date=>{patch(w,{date});if(day(date))move(date.slice(0,7))},'date')}</div>)}
+     {field('计划发布日期',w.date,date=>{patch(w,{date});if(day(date))move(date)},'date')}</div>)}
    </>}
    {tab===0&&!!queue.length&&<>
     <div className="sb-line">

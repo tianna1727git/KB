@@ -1,7 +1,7 @@
 import {editorial,related} from './sourcing-editorial.mjs';
 import {official,seed,issue,today,actionable,type Work,type Page} from './seo-board';
 import {scopeAllows} from './official-site.mjs';
-import {planError,type Article} from './content-plan';
+import {planError,seriesOptions,type Article} from './content-plan';
 import {geoAPI} from './geo.mjs';
 import {deleteLibraryRows} from './library-delete.mjs';
 import {importManifestEntry} from './sharepoint-manifest.mjs';
@@ -188,8 +188,8 @@ export async function api(req:Request,env:any){try{
   return json({pages,sources:sources.map((s:R)=>s.id)});
  }
  if(action==='seoBoards'){
-  const result=await env.DB.prepare("SELECT id,updated,json_extract(payload,'$.keyword') AS keyword,json_array_length(payload,'$.items') AS total FROM studio_records WHERE owner=? AND kind='seoBoard' ORDER BY updated DESC").bind(uid).all();
-  return json({items:result.results});
+  const result=await env.DB.prepare("SELECT id,updated,json_extract(payload,'$.keyword') AS keyword,json_array_length(payload,'$.items') AS total,json_extract(payload,'$.confirmed') AS confirmed,(SELECT json_group_array(json_object('id',json_extract(i.value,'$.article.id'),'title',json_extract(i.value,'$.article.title'),'date',json_extract(i.value,'$.date'),'mode',json_extract(i.value,'$.mode'))) FROM json_each(studio_records.payload,'$.items') i WHERE json_extract(i.value,'$.mode') IN ('新增','优化')) AS events FROM studio_records WHERE owner=? AND kind='seoBoard' ORDER BY updated DESC").bind(uid).all();
+  return json({items:result.results.map((r:R)=>({...r,events:r.confirmed?JSON.parse(r.events||'[]'):[]}))});
  }
  if(action==='seoBoardOpen'){
   const board=await get(b.id,'seoBoard');
@@ -219,10 +219,20 @@ export async function api(req:Request,env:any){try{
    if(typeof value!=='string'||value.length>max)fail('请检查排期字段');
    return value.trim();
   };
-  if(!Array.isArray(b.items)||b.items.length!==board.items.length)fail('选题已变化',409);
+  if(!Array.isArray(b.items)||b.items.length<board.items.length||b.items.length>50)fail('选题已变化',409);
+  const base:Work[]=[...board.items];
+  if(b.items.length>base.length){
+   if(board.confirmed)fail('已排期的系列不能追加选题',409);
+   const options=seriesOptions(board.keyword,base.map(w=>w.article));
+   for(const extra of b.items.slice(base.length)){
+    const article=options.find(a=>a.id===extra?.article?.id);
+    if(!article||base.some(w=>w.article.id===article.id))fail('请重新选择系列选题',409);
+    base.push({article:{...article!,included:true},mode:'待核对',url:'',date:'',live:'',published:'',pv:'',uv:''});
+   }
+  }
   const config={start:field(b.config?.start,10),interval:field(b.config?.interval,2),factor:field(b.config?.factor,16),depth:field(b.config?.depth,16)};
   const confirmed=board.confirmed||b.confirmed===true;
-  const items=board.items.map((old:Work,i:number)=>{
+  const items=base.map((old:Work,i:number)=>{
    const w=b.items[i];
    if(w?.article?.id!==old.article.id)fail('选题已变化',409);
    const mode=field(w.mode,4),url=field(w.url);
