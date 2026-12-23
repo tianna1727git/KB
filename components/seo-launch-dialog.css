@@ -438,3 +438,15 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 
 .intent-info .intent-official{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .intent-info .intent-official:hover{color:#000;text-decoration-thickness:2px}
+
+.seo-launch .reference-item{display:grid;min-width:0;gap:4px;padding:10px 0;border-top:1px solid #eee;font:400 14px/22px Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+.seo-launch .reference-item a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.seo-launch .reference-item a:hover{color:#111;text-decoration-thickness:2px}
+.seo-launch .match-history>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;font-size:14px;line-height:22px}
+.seo-launch .match-history>summary::-webkit-details-marker{display:none}
+.seo-launch .match-history[open]>summary svg{transform:rotate(180deg)}
+.seo-launch .match-history>p{margin:12px 0;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.seo-launch .learning-copy{white-space:pre-wrap}
+
+.seo-launch .evidence-picker{container-type:normal;grid-template-columns:minmax(0,1fr)}
+.seo-launch .evidence-picker textarea{box-sizing:border-box}
