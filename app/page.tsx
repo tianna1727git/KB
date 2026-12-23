@@ -40,6 +40,7 @@ function Badge({state}:{state:string}){return <span className={'badge '+state}><
 function Empty({title,description,action,icon:Icon=BookOpen}:{title:string,description:string,action?:React.ReactNode,icon?:any}){return <div className="empty"><div className="empty-icon"><Icon size={28}/></div><h3>{title}</h3><p>{description}</p>{action}</div>;}
 export default function Studio(){
  const [knowledgeSource,setKnowledgeSource]=useState('all');
+ const [calendarTarget,targetCalendar]=useState<{board:string;item?:string}>();
  const [geoDraft,setGeoDraft]=useState<GeoDraft>();
  const [connection,setConnection]=useState('');
  function connect(name:string){setConnection(name);setSettingsTab('settings');}
@@ -50,9 +51,21 @@ export default function Studio(){
  const [file,setFile]=useState<File|null>(null),[uploading,setUploading]=useState(false),[uploadPct,setUploadPct]=useState(0),[drag,setDrag]=useState(false),[meta,setMeta]=useState<R>({category:'市场研究',purpose:'fact',region:'',source:'',usageScope:'',external:true,effective:new Date().toISOString().slice(0,10),expires:''});
  const [brief,setBrief]=useState<R>({keyword:'',platform:'官网',audience:'',description:''}),[outline,setOutline]=useState(''),[body,setBody]=useState(''),[title,setTitle]=useState(''),[auto,setAuto]=useState(false);
  const [usageEditingDoc,setUsageEditingDoc]=useState(false);const [confirmed,setConfirmed]=useState(false);const executing=useRef(false);const dirty=!!task&&(outline!==(task.outline||'')||body!==(task.markdown||'')||title!==(task.title||''));
- const refresh=async()=>{const r=await api('state');setData(r);setError('');};
+ const boardRequest=useRef(0);
+ const refresh=async()=>{
+  const version=++boardRequest.current;
+  const r=await api('state');
+  setData(prev=>version===boardRequest.current||!prev?r:{...r,boards:prev.boards});
+  setError('');
+ };
  useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
  const toast=(s:string)=>{setNotice(s);setTimeout(()=>setNotice(''),6000);};
+ const refreshSchedule=()=>{
+  const version=++boardRequest.current;
+  api('seoBoards',{}).then(({items})=>{
+   if(version===boardRequest.current)setData(prev=>prev?{...prev,boards:items}:prev);
+  }).catch(e=>toast(e.message));
+ };
  const run=async(fn:()=>Promise<void>)=>{setBusy(true);try{await fn();}catch(e:any){toast(e.message);}finally{setBusy(false);}};
  const applyTask=(t:R)=>{setTask(t);setOutline(t.outline||'');setBody(t.markdown||'');setTitle(t.title||'');setConfirmed(false);};
  const openTask=async(id:string)=>{if(view==='task'&&dirty&&!window.confirm('修改尚未保存，是否离开？'))return;const t=await api('task/'+id);applyTask(t);setAuto(!t.demoFlow&&!t.offlineOrigin&&t.state!=='failed');setView('task');};
@@ -92,8 +105,21 @@ export default function Studio(){
  <ServiceRow icon={NotebookText} title="写作与引用" description="引用范围、官网写作规则与输出模板"><ReferenceSettings/><ContentRules/></ServiceRow>
  <ServiceRow icon={WorkspaceInfo} title="工作空间说明" description="账号权限、资料限制与任务流程"><div className="settings-grid"><section className="panel settings-panel"><h2>工作空间</h2><dl><dt>名称</dt><dd>Payo Agent内容工作台</dd><dt>访问范围</dt><dd>独立私有站点</dd><dt>当前成员</dt><dd>{data.user.email}</dd><dt>资料格式</dt><dd>PDF / Word / PPT / Excel / HTML / 图片单文件最大200MB、200页；单次最多50个；TXT / Markdown本地导入最大20MB</dd><dt>数据权限</dt><dd>资料、知识与文章任务按登录账号隔离</dd></dl></section><section className="panel settings-panel"><h2>检索与入库</h2><p><Check size={15}/>原文位置、章节路径与完整性检查</p><p><Check size={15}/>全文、关键词和同义表达检索</p><p><Check size={15}/>有效期、对外引用与停用控制</p><p>首期未启用语义向量检索。后续可按召回测试结果接入。</p></section><section className="panel settings-panel"><h2>运行与人工确认</h2><p>任务结果逐步保存。当前步骤失败可重试，离开页面后可重新打开继续后续步骤。</p><p>关闭页面后，自动衔接会暂停。重新进入任务后可继续。自动修改最多两轮，仍有问题时由人工处理。</p><p>文章最终审核和官网发布由内容负责人完成。</p></section></div></ServiceRow></div></div>}/></>:null;
  const boardGuard=useRef<(()=>boolean)|null>(null);
+ const openWritingTask=(id:string)=>run(async()=>{
+  if(boardGuard.current?.()===false)return;
+  await openTask(id);setModal('');
+ });
+ const goToSchedule=(board:string,item:string)=>{
+  if(boardGuard.current?.()===false)return;
+  if(view==='task'&&dirty&&!window.confirm('修改尚未保存，是否离开？'))return;
+  targetCalendar({board,item});setModal('');setView('calendar');
+ };
  const dashboard=(['content','library','knowledge','calendar','task','settings'] as string[]).includes(view);
- return <>{backgroundTasks}{dashboard?<WritingHome launch={(modal==='launch'||view==='calendar')&&<SeoLaunchDialog key={view==='calendar'?'calendar':'launch'} calendarOnly={view==='calendar'} leaveGuard={boardGuard} draft={view==='calendar'?undefined:geoDraft} onGeoSettings={draft=>{setGeoDraft(draft);setModal('');connect('aidso');setView('settings');}} request={api} modelReady={!!data?.config.model} onClose={()=>{if(view==='calendar')setView('content');else setGeoDraft(undefined);setModal('');}} onTask={t=>{setGeoDraft(undefined);setModal('');applyTask(t);setAuto(true);setView('task');refresh().catch(e=>toast(e.message));}}/>} view={view as 'content'|'library'|'knowledge'|'calendar'|'task'|'settings'} tasks={ts} user={data?.user} onNavigate={v=>{if((view==='calendar'&&v===view)||boardGuard.current?.()===false)return;if(v==='compose')setModal('launch');else {setModal('');nav(v);}}} onOpen={id=>run(async()=>{if(boardGuard.current?.()===false)return;await openTask(id);setModal('');})}>
+ return <>{backgroundTasks}{dashboard?<WritingHome launch={(modal==='launch'||view==='calendar')&&<SeoLaunchDialog key={view==='calendar'?'calendar:'+JSON.stringify(calendarTarget):'launch'} calendarOnly={view==='calendar'} calendarTarget={view==='calendar'?calendarTarget:undefined} onOpenTask={openWritingTask} onScheduleChange={refreshSchedule} leaveGuard={boardGuard} draft={view==='calendar'?undefined:geoDraft} onGeoSettings={draft=>{setGeoDraft(draft);setModal('');connect('aidso');setView('settings');}} request={api} modelReady={!!data?.config.model} onClose={()=>{if(view==='calendar')setView('content');else setGeoDraft(undefined);setModal('');}} onTask={t=>{setGeoDraft(undefined);setModal('');applyTask(t);setAuto(true);setView('task');refresh().catch(e=>toast(e.message));}}/>} view={view as 'content'|'library'|'knowledge'|'calendar'|'task'|'settings'} tasks={ts} boards={data?.boards} user={data?.user} onSchedule={goToSchedule} onNavigate={v=>{
+   if((view==='calendar'&&v===view&&!calendarTarget)||boardGuard.current?.()===false)return;
+   if(v==='compose')setModal('launch');
+   else {targetCalendar(undefined);setModal('');nav(v);}
+  }} onOpen={openWritingTask}>
   {error?accessPanel:view==='settings'?settingsPage:view==='task'?taskPage:view==='library'?<LibraryView onSettings={()=>nav('settings')} onOpenDocument={id=>run(()=>openDoc(id))} onProcessMarkdown={f=>{setFile(f);setMeta({...meta,source:f.name,previousId:''});setModal('upload');}} onChanged={()=>refresh().catch(e=>toast(e.message))} onOrganize={organizeWithAgent}/>:view==='knowledge'?<KnowledgeStudio key={knowledgeSource} initialSource={knowledgeSource} onOpenDocument={id=>run(()=>openDoc(id))} onBrief={ids=>{setBrief({...brief,sourceIds:ids});setModal('task');}} onChanged={()=>refresh().catch(e=>toast(e.message))}/>:null}
  </WritingHome>:<div className="shell pencil-shell" data-view={view}><nav className="pencil-nav" aria-label="Workspace">
     {Object.entries({content:'Writing desk',library:'Library',knowledge:'Knowledge base'}).map(([id,label])=>{

@@ -1,20 +1,47 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {ChevronDown,ChevronLeft,Plus} from 'lucide-react';
+import {ChevronDown,ChevronLeft,Plus,CalendarDays} from 'lucide-react';
 import './writing-home.css';
 import {sidebarMotion} from './sidebar-springs';
 
-type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string};
-type Props={view?:'content'|'library'|'knowledge'|'calendar'|'task'|'settings';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
+type Event={id:string;title:string;date:string;taskId?:string;status:string;overdue:boolean;locked:boolean;updated:string};
+type Series={id:string;keyword:string;audience?:string;confirmed:boolean;events:Event[]};
+type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string;
+ writingBrief?:{boardId?:string;boardItem?:string};schedule?:Event&{board:string};};
+type Props={view?:'content'|'library'|'knowledge'|'calendar'|'task'|'settings';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];boards?:Series[];onSchedule?:(board:string,item:string)=>void;user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
 const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
 const pageSize=10;
-const filters=['All','Completed','In Progress','Attention'];
+const filters=['All','Scheduled','Completed','In Progress','Attention'];
+const scheduleLabels:Record<string,string>={'待生成 Brief':'Brief pending','Brief 待确认':'Review Brief','写作中':'Writing','待审核':'In Review','待发布':'To Publish','已发布':'Published','需处理':'Attention'};
+
+function combineTasks(tasks:Task[],boards:Series[]){
+ const byId=new Map(tasks.map(t=>[t.id,t]));
+ const scheduled=new Map<string,Task>();
+ for(const b of boards){
+  if(!b.confirmed)continue;
+  for(const e of b.events){
+   const key=b.id+':'+e.id;
+   const writing=e.taskId&&byId.get(e.taskId);
+   const state=e.locked?'done':e.overdue||e.status==='需处理'?'failed':'waiting';
+   scheduled.set(key,{...(writing||{}),id:e.taskId||'scheduled:'+key,state,
+    title:writing?writing.title:e.title,keyword:b.keyword,platform:'官网',audience:b.audience,
+    updated:e.updated,schedule:{...e,board:b.id}});
+  }
+ }
+ // After a Brief becomes a writing task, the exact same row now opens it.
+ // Manuscripts from title selection remain accessible inside the parent batch.
+ const other=tasks.filter(t=>{
+  const ref=t.writingBrief;
+  return !ref?.boardId||!scheduled.has(ref.boardId+':'+ref.boardItem);
+ });
+ return [...other,...scheduled.values()].sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated)||(a.schedule?.date||'').localeCompare(b.schedule?.date||''));
+}
 
 function MenuIcon({name}:{name:'writing'|'files'|'knowledge'|'calendar'|'settings'|'help'}){
  return <svg aria-hidden="true" focusable="false" fill="currentColor"><use href={'/workspace-menu.svg#'+name}/></svg>;
 }
 
-export function WritingHome({view='content',children,launch,tasks,user,onNavigate,onOpen}:Props){
+export function WritingHome({view='content',children,launch,tasks,boards=[],user,onNavigate,onOpen,onSchedule}:Props){
  const [collapsed,setCollapsed]=useState(false);
  const [filter,setFilter]=useState('All'),[selected,setSelected]=useState<string[]>([]);
  const [fileCount,setFileCount]=useState<number|null>(null);
@@ -27,8 +54,9 @@ export function WritingHome({view='content',children,launch,tasks,user,onNavigat
   }).catch(()=>{});
   return ()=>controller.abort();
  },[]);
- const recent=[...tasks].sort((a,b)=>Date.parse(b.updated)-Date.parse(a.updated));
- const matches=recent.filter(t=>filter==='All'||statuses[t.state]===filter);
+ const recent=combineTasks(tasks,boards);
+ const open=(t:Task)=>t.schedule&&!t.schedule.taskId?onSchedule?.(t.schedule.board,t.schedule.id):onOpen(t.id);
+ const matches=recent.filter(t=>filter==='All'||(filter==='Scheduled'?t.schedule&&!t.schedule.locked:statuses[t.state]===filter));
  const pages=Math.max(1,Math.ceil(matches.length/pageSize));
  const currentPage=Math.min(page,pages);
  const visible=matches.slice((currentPage-1)*pageSize,currentPage*pageSize);
@@ -54,7 +82,7 @@ export function WritingHome({view='content',children,launch,tasks,user,onNavigat
     </div>
    </div>
    <details className="inna-recents" open><summary>Recents<ChevronDown/></summary>
-    <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>onOpen(t.id)}>{t.title}</button>)}</div>
+    <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>open(t)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
     <button className="inna-settings-entry" type="button" title="Settings" aria-current={view==='settings'?'page':undefined} disabled={!user} onClick={()=>onNavigate('settings')}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span></button>
@@ -67,7 +95,12 @@ export function WritingHome({view='content',children,launch,tasks,user,onNavigat
    <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button disabled={!user} onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
    <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setPage(1);}}>{f}</button>)}</div>
    <div className="inna-table"><div className="inna-scroll"><table className="inna-records"><thead><tr><th><input ref={selectAll} type="checkbox" aria-label="Select visible tasks" checked={allSelected} disabled={!visible.length} onChange={()=>setSelected(allSelected?selected.filter(id=>!visible.some(t=>t.id===id)):[...new Set([...selected,...visible.map(t=>t.id)])])}/></th>{['Task Title','Task Type','Channel','TA','Status','Updated','Action'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
-    <tbody>{visible.map(t=><tr key={t.id} data-selected={selected.includes(t.id)}><td><input type="checkbox" aria-label={'Select '+t.title} checked={selected.includes(t.id)} onChange={e=>setSelected(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/></td><td title={t.title}>{t.title}</td><td title={t.taskType||'SEO'}>{t.taskType||'SEO'}</td><td title={t.platform}>{t.platform}</td><td title={t.audience}>{t.audience||'—'}</td><td><span className="inna-status">{statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>onOpen(t.id)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{!user?'Loading tasks…':tasks.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
+    <tbody>{visible.map(t=><tr key={t.id} data-selected={selected.includes(t.id)}><td><input type="checkbox" aria-label={'Select '+t.title} checked={selected.includes(t.id)} onChange={e=>setSelected(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/></td><td title={t.title}><span className="inna-task-title">{t.title}</span>
+     {t.schedule&&<button className="inna-planned-date" title={t.keyword+' · '+t.schedule.date}
+       aria-label={'Open calendar: '+t.title+' '+t.schedule.date} onClick={()=>onSchedule?.(t.schedule!.board,t.schedule!.id)}>
+       <CalendarDays aria-hidden="true" size={12}/><time dateTime={t.schedule.date}>{t.schedule.date}</time>
+       {t.schedule.overdue&&' · Overdue'}</button>}
+     </td><td title={t.taskType||'SEO'}>{t.taskType||'SEO'}</td><td title={t.platform}>{t.platform}</td><td title={t.audience}>{t.audience||'—'}</td><td><span className="inna-status">{t.schedule?scheduleLabels[t.schedule.status]||t.schedule.status:statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>open(t)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{!user?'Loading tasks…':recent.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
     {pages>1&&<nav className="inna-pages" aria-label="Task pages">
      <button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Previous</button>
      <span aria-live="polite">{currentPage} / {pages}</span>

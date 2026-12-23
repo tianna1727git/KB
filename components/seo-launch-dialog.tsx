@@ -8,7 +8,7 @@ import type {Board} from '../lib/studio/seo-board';
 import {PlanEditor} from './seo-plan-editor';
 import {invalidCore,screenCoreRows} from '../lib/studio/campaign.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
-import {propose,planError,type Plan} from '../lib/studio/content-plan';
+import {preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
 import {spring} from './sidebar-springs';
 import {GeoFlow,type GeoDraft} from './geo-flow';
 import {UIFeedback} from './ui-feedback';
@@ -31,14 +31,14 @@ function SelectFrame({children}:{children:React.ReactNode}){
 }
 
 type Row = Record<string,any>;
-type Props = {calendarOnly?:boolean;leaveGuard?:{current:(()=>boolean)|null};draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+type Props = {calendarTarget?:{board:string;item?:string};onOpenTask?:(id:string)=>void;onScheduleChange?:()=>void;calendarOnly?:boolean;leaveGuard?:{current:(()=>boolean)|null};draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
 const promptMotion = {
   '--prompt-height': spring(420,34),
   '--prompt-status': spring(380,30),
   '--prompt-icon': spring(520,30),
 } as React.CSSProperties;
 const researchSteps = [
-  ['seeds','核心词'], ['analysis','关键词研究'], ['intent','搜索意图'], ['sources','内容依据'], ['plan','内容规划'], ['board','排期与Brief']
+  ['seeds','核心词'], ['analysis','关键词研究'], ['intent','搜索意图'], ['sources','内容依据'], ['plan','内容规划'], ['board','发布排期']
 ] as const;
 const progressMotion = {
   '--progress-line':spring(160,22), '--progress-fill':spring(260,24),
@@ -48,7 +48,7 @@ const progressMotion = {
 
 const headings = {
   type:'选择任务类型', geo:'GEO内容研究', origin:'从哪里开始？', saved:'选择Saved Insights',
-  seeds:'选择核心关键词', brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', plan:'规划主题内容', board:'内容日历与任务'
+  seeds:'选择核心关键词', brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', plan:'规划主题内容', board:'发布排期'
 };
 type Step = keyof typeof headings;
 
@@ -219,7 +219,7 @@ function ExpansionIdeas({ideas,used,onQuery}:{ideas:string[],used:number,onQuery
   </section>;
 }
 
-export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
+export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,calendarOnly,leaveGuard,draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
   const [step,setStep]=useState<Step>(calendarOnly?'board':draft?'geo':'type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
@@ -458,16 +458,31 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   const clean=!!version&&savedPlan===JSON.stringify(plan);
   async function persist(){
     if(clean)return version;
-    const result=await request('saveContentPlan',{id:report.savedId,savedAt:report.savedAt,version,plan});
+    if(!plan)throw Error('请先确认内容规划');
+    const result=await request('saveContentPlan',{id:report.savedId,savedAt:report.savedAt,version,plan:preparePlan(plan,keyword,report)});
     setVersion(result.version);setSavedPlan(JSON.stringify(plan));
     setSaved(prev=>prev?.map(s=>s.id===report.savedId?{...s,contentPlan:plan,planVersion:result.version,report:{...s.report,learningNotes:notes.trim()}}:s)??null);
     return result.version as string;
   }
   const selectedChunks=chunks.filter(c=>selected.includes(c.id));
   const supportSnapshots=selectedChunks.map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}));
+  function refreshPlanning(update:boolean){
+    void run(update?'正在更新官网索引…':'正在核对官网页面…',async()=>{
+      const errors:string[]=[];
+      if(update)for(const sourceId of report.planning.sources||[]){
+        const data=await request('insightsRefresh',{sourceId,officialKeyword:keyword});
+        for(const row of data.details||[])if(row.state==='failed')errors.push(row.name+'：'+row.error);
+      }
+      const planning=await request('seoInventory',{});
+      if(!Array.isArray(planning?.pages)||!Array.isArray(planning?.products))throw Error('官网索引读取失败，请重试。');
+      setPlans(prev=>plan?{...prev,[key]:plan}:prev);
+      setReport(prev=>({...prev,planning}));
+      if(errors.length)setError(errors.join('；'));
+    });
+  }
   function schedule(){
     if(!plan||problem)return;
-    void run('正在保存规划并准备官网比对…',async()=>{
+    void run('正在保存选题和页面分配…',async()=>{
       await saveNotes();
       const savedVersion=await persist();
       setPlans(prev=>({...prev,[key]:plan}));
@@ -475,7 +490,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
       setBoard(result.board);go('board');
     });
   }
-  const back:Partial<Record<Step,Step>>={pending:'seeds',seeds:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'seeds',intent:'analysis',sources:'intent',plan:'sources',board:board?'plan':undefined};
+  const back:Partial<Record<Step,Step>>={pending:'seeds',seeds:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'seeds',intent:'analysis',sources:'intent',plan:'sources',board:board&&!board.confirmed?'plan':undefined};
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=screenCoreRows(report.demand?.keywords||[],keyword);
 
@@ -488,7 +503,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
     go('plan');
   });else if(step==='plan')schedule();};
   const content=<>
-    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">{headings.board}</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
+    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     <fieldset disabled={!!busy&&step!=='brief'}>
       {workspace&&step!=='geo'&&step!=='board'&&keyword&&<div className="research-prompt"><strong>{keyword}</strong>{stageIndex>0&&report.campaign&&<small>核心词 · {report.campaign.seeds.join("、")}</small>}{audience&&<small>目标读者 · {audience}</small>}</div>}
       {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}
@@ -667,16 +682,16 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
           </div>)}
           {notes&&<p className="learning-copy">{notes}</p>}
         </details>}
-      {step==='plan'&&plan&&<PlanEditor report={report} keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
+      {step==='plan'&&plan&&<PlanEditor refresh={refreshPlanning} report={report} keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
         names={Object.fromEntries(indices.map(i=>[i,groups[i]?.name||groups[i]?.coreKeyword||keyword]))}
         error={problem}/>}
-      {step==='board'&&<SeoBoard initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}
+      {step==='board'&&<SeoBoard key={calendarTarget?JSON.stringify(calendarTarget):board?.id} calendarTarget={calendarTarget} onScheduleChange={onScheduleChange} onOpenTask={onOpenTask} onConfirmed={setBoard} initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}
       {stageIndex>0&&step!=='board'&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}
         {stageIndex>1&&<div className="brief-actions">
           {step==='plan'&&<button type="button" disabled={clean||!!problem} onClick={()=>void run('正在保存规划…',async()=>{await saveNotes();await persist();})}>{clean?'规划已保存':'保存规划'}</button>}
           <button className="launch-primary" disabled={!!suggestion||!!feedback.trim()||!indices.length||(stageIndex>=3&&(!selected.length||!!suggestion))||(step==='plan'&&!!problem)} onClick={nextStep}>
-            {stageIndex===2?'核对内容依据':stageIndex===3?'规划内容':'核对官网与排期'}<ArrowRight size={16}/>
+            {stageIndex===2?'核对内容依据':stageIndex===3?'规划内容':'下一步：发布排期'}<ArrowRight size={16}/>
           </button>
         </div>}
       </>}

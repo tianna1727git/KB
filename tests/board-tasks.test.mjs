@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {boardList,writingLinks,insertWritingTask} from '../lib/studio/board-tasks.mjs';
+
+function fixture(){
+ const sql=new DatabaseSync(':memory:');
+ sql.exec('CREATE TABLE studio_records(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,state TEXT,payload TEXT,revision INTEGER,created TEXT,updated TEXT)');
+ const db={prepare:q=>({bind:(...args)=>({
+  all:()=>({results:sql.prepare(q).all(...args)}),
+  run:()=>({meta:sql.prepare(q).run(...args)})
+ })})};
+ const add=(id,kind,data,date,owner='a')=>sql.prepare('INSERT INTO studio_records VALUES(?,?,?,?,?,1,?,?)')
+  .run(id,owner,kind,'waiting',JSON.stringify(data),date,date);
+ const items=Array.from({length:6},(_,i)=>({article:{id:'0:'+i,title:'文章 '+(i+1)},mode:i?'新增':'优化',date:['2026-12-24','2026-12-31','2027-01-07','2027-01-14','2027-01-21','2027-01-28'][i]}));
+ const campaign={keyword:'跨境直采',researchId:'r1',confirmed:true,items:[...items,{article:{id:'retain'},mode:'保留',date:''}]};
+ return {sql,db,add,campaign};
+}
+
+test('only confirmed articles create events, stale previews stay out of the calendar, and dates reflect edits',async()=>{
+ const {db,add,campaign,sql}=fixture();
+ add('draft','seoBoard',{...campaign,confirmed:false},'2026-12-20');
+ add('board','seoBoard',campaign,'2026-12-23');
+ add('other','seoBoard',{...campaign,researchId:'r2',confirmed:false},'2026-12-22');
+ add('private','seoBoard',campaign,'2026-12-23','b');
+ const boards=await boardList(db,'a','2026-12-25');
+ assert.deepEqual(boards.map(b=>[b.id,b.events.length]),[['board',6],['other',0]]);
+ assert.equal(boards[0].events.filter(e=>e.overdue).length,1);
+ assert.ok(boards[0].events.every(e=>e.status==='待生成 Brief'&&!e.taskId));
+ sql.exec(`UPDATE studio_records SET payload=json_set(payload,'$.items[0].date','2027-01-01','$.items[1].brief',json('{}'),'$.items[2].published','2027-01-07') WHERE id='board'`);
+ const [a,b,c]=(await boardList(db,'a','2027-01-07'))[0].events;
+ assert.equal(a.date,'2027-01-01');
+ assert.equal(b.status,'Brief 待确认');
+ assert.ok(c.locked&&!c.overdue&&c.status==='已发布');
+});
+
+test('an owner-scoped revision check claims exactly one root task; generated child manuscripts update its status',async()=>{
+ const {db,sql,add,campaign}=fixture();
+ add('board','seoBoard',campaign,'2026-12-23');
+ const payload={writingBrief:{boardId:'board',boardItem:'0:0'},stage:'batch'};
+ const start=(id,owner='a',revision=1)=>insertWritingTask(db,owner,id,payload,revision,'2026-12-24').meta.changes;
+ assert.equal(start('foreign','b'),0);
+ assert.equal(start('stale','a',2),0);
+ assert.equal(start('task'),1);
+ assert.equal(start('duplicate'),0);
+ add('child','task',{...payload,stage:'review',parentTaskId:'task'},'2026-12-25');
+ const [link]=await writingLinks(db,'a','board');
+ assert.equal(link.id,'task');
+ assert.equal(link.status,'待审核');
+ const [board]=await boardList(db,'a','2026-12-24');
+ assert.equal(board.events[0].taskId,'task');
+ assert.equal(board.events[0].status,link.status);
+ const tasks=sql.prepare("SELECT * FROM studio_records WHERE kind='task' ORDER BY created DESC").all().map(row=>({...row,...JSON.parse(row.payload)}));
+ assert.deepEqual((await boardList(db,'a','2026-12-24',tasks))[0].events,board.events);
+ sql.exec("UPDATE studio_records SET kind='deleted-task' WHERE kind='task'");
+ assert.equal(start('replacement'),1);
+});

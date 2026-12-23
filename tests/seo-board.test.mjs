@@ -75,3 +75,28 @@ test('legacy planned quotes do not affect business traffic estimates',()=>{
  assert.equal(forecast([{article:{keywords:quote}}],report,config).pv,null);
  assert.equal(forecast([{article:{keywords:'美元离岸人民币、1688官网'}}],report,config).total,0);
 });
+
+import {preparePlan,planError} from '../lib/studio/content-plan.ts';
+import {brandIndex,defaults} from '../lib/studio/brands.mjs';
+import {schedule} from '../lib/studio/schedule.ts';
+import {holidays} from '../lib/studio/publication-days.mjs';
+
+test('planning choices survive saving, reopening and scheduling over New Year',()=>{
+ const campaign='1688跨境直采';
+ const report={planning:{brand:defaults,products:brandIndex(defaults,[],[]),pages:[]}};
+ const template={groups:[-1],kind:'主题指南',priority:'高',included:true,reason:''};
+ const input={groups:[-1],current:'a',items:[
+   {...template,id:'a',title:'1688直采：离岸人民币换汇与批量付款全流程实操指南',keywords:'1688批量付款'},
+   {...template,id:'b',title:'离岸人民币（CNH）是什么？1688采购结算时如何区分CNH和CNY？',keywords:'1688采购结算币种'}
+ ]};
+ const saved=JSON.parse(JSON.stringify(preparePlan(input,campaign,report)));
+ assert.equal(planError(saved,0,campaign,report),'');
+ assert.match(saved.items[1].placement.url,/offshore-rmb-cnh/);
+ const rule={start:'2026-12-25',frequency:'weekly',weekdays:[5],order:'original',interval:7,holidays};
+ const slots=()=>schedule(seed(saved,[],campaign),rule);
+ assert.deepEqual(slots().map(w=>[w.mode,w.date]),[['新增','2026-12-25'],['优化','2027-01-08']]);
+ saved.items[1].placement.mode='保留';
+ assert.deepEqual(slots().map(w=>w.date),['2026-12-25','']);
+ saved.items[1].placement={mode:'新增',url:''};
+ assert.match(planError(saved,0,campaign,report),/官网已有/);
+});

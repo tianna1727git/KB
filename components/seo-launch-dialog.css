@@ -554,3 +554,13 @@ dialog.seo-launch.plan-merge { width:min(580px,calc(100vw - 32px)); background:#
   .inna-home .campaign-panel .candidate-table tbody td[data-label] { grid-column:auto; width:auto; text-align:left; padding-bottom:12px; }
   .campaign-panel .candidate-table td[data-label]::before { content:attr(data-label); margin-right:6px; color:#646464; }
 }
+
+.seo-plan .plan-placement {display:grid;gap:10px;min-width:0;margin-block:4px}
+.seo-plan .plan-placement .term-filters {flex-wrap:wrap}
+.seo-launch .seo-plan .plan-placement button[aria-pressed=true] {background:#181818;color:#fff;border-color:#181818}
+.seo-plan .plan-placement input {font-weight:400;width:100%;box-sizing:border-box}
+.seo-plan .plan-placement .plan-row {padding-top:8px}
+.seo-plan .plan-placement a {flex:1 1 220px;min-width:0;color:inherit}
+.seo-plan .plan-estimate small {display:block}
+.seo-plan .plan-estimate summary {font-size:14px;line-height:22px;width:100%;justify-content:space-between}
+.seo-plan .plan-inventory small {font-size:13px;line-height:20px;flex:1 1 260px}

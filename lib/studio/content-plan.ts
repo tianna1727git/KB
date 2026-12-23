@@ -1,16 +1,18 @@
 import {key,invalidCore} from './campaign.mjs';
 import {planFit,suggestedTerms} from './plan-fit.mjs';
-import {canonical} from './site-review.mjs';
+import {canonical,official} from './site-review.mjs';
 import {isQuoteOnly} from './campaign-intent.mjs';
 import {coverage,gaps,sourcing} from './sourcing-editorial.mjs';
 type Row=Record<string,any>;
 export const kinds=['主题指南','专题文章','常见问题'] as const;
 export const priorities=['高','中','低'] as const;
+export type Placement={mode:'新增'|'优化'|'保留';url:string};
 export type Article={
+  placement?:Placement;
   id:string; groups:number[]; title:string; keywords:string; reason:string; intent?:string;
   kind:typeof kinds[number]; priority:typeof priorities[number]; included:boolean;
 };
-export type Plan={groups:number[]; items:Article[]; current:string};
+export type Plan={estimates?:{factor:string;depth:string};groups:number[]; items:Article[]; current:string};
 export const normalize=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！？、,.!?]+/g,'');
 export const terms=(s:string)=>Array.from(new Set(s.split(/[、,，\n]/).map(t=>t.trim()).filter(Boolean)));
 
@@ -95,7 +97,7 @@ export function combine(items:Article[]):Article{
     const key=normalize(word);
     if(key&&!unique.has(key))unique.set(key,word);
   }
-  return {...items[0],groups:[...new Set(items.flatMap(i=>i.groups))],
+  return {...items[0],placement:undefined,groups:[...new Set(items.flatMap(i=>i.groups))],
     keywords:[...unique.values()].join('、'),
     reason:'合并相近选题：'+items.map(i=>i.title).join('、').slice(0,280)};
 }
@@ -149,10 +151,24 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
   if(!report.planning)items.push(...seriesOptions(keyword,items).slice(0,Math.max(0,50-items.length)));
   return {groups,items,current:items.find(a=>a.included)?.id||''};
 }
+// Keep the selection with the editable topic, never infer it again on the calendar.
+export function placementFor(a:Article,site:{status:string;page?:{url:string}}):Placement{
+  if(a.placement)return a.placement;
+  return site.status==='covered'&&site.page?{mode:'优化',url:site.page.url}:{mode:'新增',url:''};
+}
+export function preparePlan(plan:Plan,topic:string,report:Row):Plan{
+  return {...plan,items:plan.items.map(a=>a.included&&!a.placement?
+    {...a,placement:placementFor(a,planFit(a,topic,report).site)}:a)};
+}
 export function planError(plan:Plan,count:number,topic="",report:Row={}){
   const valid=(n:number)=>Number.isInteger(n)&&(count?n>=0&&n<count:n===-1);
   if(!Array.isArray(plan?.groups)||!plan.groups.length||!plan.groups.every(valid)||new Set(plan.groups).size!==plan.groups.length)return '请重新选择搜索意图';
   if(!Array.isArray(plan.items)||!plan.items.length||plan.items.length>50)return '请保留1至50篇选题';
+  if(plan.estimates!==undefined){
+    const {factor,depth}=plan.estimates||{};
+    const numeric=(s:string)=>typeof s==='string'&&/^\d{1,9}(\.\d{1,6})?$/.test(s);
+    if(factor!==''&&(!numeric(factor)||+factor<=0)||depth!==''&&(!numeric(depth)||+depth<1))return 'PV 换算系数需大于 0，人均浏览量不能低于 1';
+  }
   const titles=new Set<string>(),ids=new Set<string>();
   for(const a of plan.items){
     if(!a||typeof a.id!=='string'||!a.id||a.id.length>60||ids.has(a.id)||typeof a.included!=='boolean'||
@@ -160,6 +176,10 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
       !kinds.includes(a.kind)||!priorities.includes(a.priority)||typeof a.reason!=='string'||a.reason.length>300)return '选题格式异常，请重新检查';
     if(a.intent!==undefined&&(typeof a.intent!=='string'||!a.intent.trim()||a.intent.length>300))return '请填写搜索意图，最多300字';
     ids.add(a.id);
+    if(a.placement!==undefined){
+      const {mode,url}=a.placement||{};
+      if(!['新增','优化','保留'].includes(mode)||typeof url!=='string'||url.length>2048||(mode==='新增'?!!url:!official(url)))return '「'+a.title+'」：优化或保留时，请提供 payoneer.cn 官网原文链接。';
+    }
     if(typeof a.title!=='string'||(a.included&&!normalize(a.title))||a.title.length>200)return '请填写文章标题，最多200字';
     if(typeof a.keywords!=='string'||a.keywords.length>800||((!report.planning||a.included)&&!terms(a.keywords).length))return '请填写覆盖关键词，最多800字';
     if(a.included&&a.intent&&isQuoteOnly(a.intent,topic))return '请将搜索意图改为具体业务问题。';
@@ -172,8 +192,10 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
       const fit=planFit(a,topic,report);
       if(!fit.verified)return '「'+a.title+'」：'+fit.reason;
       if(terms(a.keywords).some(t=>invalidCore(t,topic)))return '「'+a.title+'」：请移除与业务无关的关键词。';
-      if(fit.site.status==='covered'&&fit.site.page){
-        const target=canonical(fit.site.page.url);
+      const choice=placementFor(a,fit.site);
+      if(choice.mode==='新增'&&fit.site.status==='covered')return '「'+a.title+'」官网已有同题内容，请选择优化或保留。';
+      if(choice.mode!=='新增'){
+        const target=canonical(official(choice.url));
         if(targets.has(target))return '多个选题对应同一篇官网原文，请合并选题或仅纳入一篇。';
         targets.add(target);
       }

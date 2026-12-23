@@ -309,3 +309,13 @@
 .inna-home .inna-bottom>.inna-settings-entry{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;padding:clamp(5px,1dvh,12px) 14px;color:#88898a;overflow:hidden;white-space:nowrap}
 .inna-home .inna-bottom>.inna-settings-entry[aria-current=page],.inna-home .inna-bottom>.inna-settings-entry[aria-current=page]:hover{background:#111;color:#ebebeb;box-shadow:0 5px 12px #0003}
 .inna-home .inna-bottom>.inna-settings-entry:disabled{opacity:.45;cursor:not-allowed}
+
+.inna-table .inna-records th:nth-child(2) { width:24%; }
+.inna-table .inna-records th:nth-child(3) { width:9%; }
+.inna-table .inna-records th:nth-child(4) { width:10%; }
+.inna-table .inna-records th:nth-child(6) { width:11%; }
+.inna-table .inna-records th:nth-child(7) { width:16%; }
+.inna-table .inna-records th:last-child { width:8%; }
+.inna-table .inna-task-title { display:block; overflow:hidden; text-overflow:ellipsis; }
+.inna-home .inna-table button.inna-planned-date { display:flex; align-items:center; gap:5px; padding:0; margin-top:3px; min-height:18px; color:#626262; font-size:11px; }
+.inna-home .inna-table button.inna-planned-date:is(:hover,:focus-visible) { color:#171717; text-decoration:underline; text-underline-offset:3px; }

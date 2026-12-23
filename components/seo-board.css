@@ -13,15 +13,12 @@
 .seo-launch .sb button:enabled:hover {box-shadow:inset 0 0 0 1px #777}
 .seo-launch .sb label {font:inherit;gap:8px;min-width:0}
 .seo-launch .sb :is(input:not([type=checkbox]),textarea) {box-sizing:border-box;width:100%;min-width:0;font:inherit;font-weight:400;border:1px solid transparent;background:#f5f5f5;border-radius:6px;padding:8px 12px}
-.sb .sb-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.sb-calendar>div {padding:6px;background:#f7f7f7;min-height:64px;border-radius:6px;font-size:13px}
-.seo-launch .sb-calendar button {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px;min-height:28px;font-size:13px;width:100%;text-align:left}
 .sb a {color:inherit;text-decoration:underline;text-underline-offset:3px}
 .seo-launch .sb :focus-visible {outline:2px solid #444;outline-offset:2px}
 .sb .sb-wait svg {animation:sb-spin 1s linear infinite}
 @keyframes sb-spin {to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.sb .sb-wait svg{animation:none}}
-@media(max-width:540px){.sb-calendar>div {padding:3px;min-height:44px}.seo-launch .sb-calendar button {padding:2px}}
+
 .sb .sb-feedback:empty{display:none}
 .sb .sb-feedback:has(.sb-wait){position:sticky;top:8px;z-index:2;background:rgba(248,248,248,.97);padding:12px;border-radius:8px}
 .sb section[data-focus=true]{border-color:#444;background:#fafafa}
@@ -42,19 +39,51 @@
 .sb-note {padding:16px;background:#f8f8f8;border-radius:8px;line-height:1.6}
 .sb-note small,.sb-note details{display:block;margin-top:10px}
 .sb-note .sb-line{margin-top:8px;font-size:14px}
-.schedule{min-width:0}
-.schedule-bar,.schedule-bar>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.schedule-bar{margin-bottom:16px}
-.schedule-bar>div{margin-left:auto}
-.schedule-scroll{overflow:auto;border:1px solid var(--list-divider);border-radius:10px}
-.schedule-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-width:630px;font-size:13px}
-.schedule-grid[data-mode=日]{grid-template-columns:1fr;min-width:0}
-.schedule-grid>span{padding:8px 12px;background:var(--list-surface);color:#666}
-.schedule-grid>div{min-height:clamp(78px,10vh,116px);padding:5px;box-shadow:inset -1px 1px var(--list-divider);min-width:0}
-.seo-launch .sb .schedule-grid button{display:block;font-size:12px;padding:3px 6px;min-height:24px;border:0}
-.seo-launch .sb button.schedule-date{border-radius:50%;width:26px;height:26px;padding:0;margin:0 0 4px}
-.schedule-grid [data-muted=true] button.schedule-date{color:#999}
-.seo-launch .sb .schedule-grid button[aria-current=date]{color:white;background:#171717}
-.seo-launch .sb .schedule-grid .schedule-item{width:100%;text-align:left;background:#efefef;color:#252525;border-radius:4px;border-left:2px solid #444;margin-bottom:3px}
-.schedule-grid[data-mode=月] .schedule-item{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media(max-width:700px){.schedule-bar>div{margin-left:0}.schedule-bar>span{font-size:14px}}
+
+.seo-launch .sb {line-height:1.6;--rule-border:var(--list-divider,#e9e9e9)}
+.seo-launch .sb small {display:block;font-size:13px;color:#646464;line-height:20px}
+.seo-launch .sb .sb-line > span > small,.sb .sb-drawer h3 + small {margin-top:4px}
+.seo-launch .sb .sb-line {gap:10px 12px}
+.seo-launch .sb button {font-weight:400;line-height:20px;justify-content:center}
+.seo-launch .sb button.sb-text {background:transparent;border:0;padding-inline:4px;color:#555}
+.seo-launch .sb button.sb-text:hover:enabled {color:#181818;background:#f5f5f5;box-shadow:none}
+.sb-heading b {font-size:18px;font-weight:550;line-height:26px}
+.sb .sb-heading .term-filters {gap:6px}
+.sb .sb-heading .term-filters button {min-height:32px;padding:6px 12px}
+.seo-launch .sb .sb-setup {gap:20px;padding:20px}
+.sb-setup .sb-grid,.sb-setup .sb-days {gap:12px}
+.sb-setup .sb-days {display:grid;gap:8px}
+.sb-days > div:last-child {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.seo-launch .sb .sb-days button {padding:8px 2px;width:100%;border-radius:6px;line-height:22px}
+.seo-launch .sb .sb-setup label,.seo-launch .sb .sb-setup .sb-days {font-size:14px;line-height:22px;font-weight:400}
+.seo-launch .sb .sb-setup :is(select,input:not([type=checkbox])) {height:40px;box-sizing:border-box;font-weight:400;line-height:22px}
+.seo-launch .sb .intent-choice input {width:16px;height:16px;flex:none;margin:0;accent-color:#181818}
+.seo-launch .sb .sb-setup .intent-choice {flex-basis:170px}
+.sb-line.sb-summary,.sb-line.sb-confirm {padding-top:16px;border-top:1px solid var(--rule-border)}
+.sb-rules {display:grid;gap:10px;background:var(--list-surface,#f7f7f7);padding:12px;border-radius:8px}
+.sb-rules .sb-line {align-items:end}
+.sb-welcome svg {vertical-align:-3px;margin-right:6px}
+.sb .sb-calendar-header {font-size:14px}
+.sb .sb-calendar-header b {font-weight:500}
+.seo-launch .sb .sb-drawer {
+ position:fixed;inset:0 0 0 auto;box-sizing:border-box;width:min(100%,440px);
+ height:100dvh;max-height:none;max-width:100vw;margin:0;border:0;padding:0;
+ background:#fff;color:inherit;font:inherit;overflow:auto;box-shadow:-8px 0 32px #0001;
+}
+.sb-drawer::backdrop {background:rgba(25,25,25,.24)}
+.sb-drawer header {position:sticky;top:0;z-index:1;gap:16px;background:white;border-bottom:1px solid var(--list-divider,#eee);padding:16px 24px;font-size:14px}
+.sb .sb-drawer header button {flex:none}
+.sb-drawer .sb-drawer-body {display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:24px;font-size:14px;line-height:1.65}
+.sb-drawer h3 {margin:0;font-size:18px;line-height:1.55;font-weight:500}
+.sb .sb-drawer .intent-info {margin:0}
+.sb .sb-drawer .launch-select select {text-overflow:ellipsis}
+.seo-launch .sb .sb-drawer[open] {animation:sb-in .2s ease-out}
+@keyframes sb-in {from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.seo-launch .sb .sb-drawer[open]{animation:none}}
+@media(max-width:600px) {
+ .seo-launch .sb .sb-setup {padding:14px;gap:16px}
+ .seo-launch .sb .sb-days button {font-size:13px}
+ .sb-days > div:last-child {gap:4px}
+ .seo-launch .sb .sb-confirm>span,.seo-launch .sb .sb-summary>span {flex-basis:100%}
+ .sb .sb-drawer-body {padding:18px}
+}

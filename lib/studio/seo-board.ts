@@ -1,4 +1,6 @@
 import {invalidCore} from './campaign.mjs';
+import {day,plus,actionable} from './schedule-dates.mjs';
+export {day,plus,actionable};
 import {canonical,official,matchPages,siteReview} from './site-review.mjs';
 export {official,siteReview};
 import type {Article,Plan} from './content-plan';
@@ -6,7 +8,7 @@ type Row=Record<string,any>;
 export type Page={title:string;url:string;excerpt:string};
 export type Mode='待核对'|'新增'|'优化'|'保留';
 export type Work={article:Article;mode:Mode;url:string;date:string;published:string;live:string;pv:string;uv:string;brief?:Record<string,string>};
-export type Settings={factor:string;depth:string;start:string;interval:string};
+export type Settings={factor:string;depth:string;start:string;interval:string;rule?:import('./schedule').ScheduleRule};
 export type Board={id:string;researchId:string;revision:number;keyword:string;items:Work[];config:Settings;confirmed:boolean;report:Row;support:Row[];audience:string;updated:string};
 const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！？、,.!?]/g,'');
 const words=(a:Article)=>[...new Set(a.keywords.split(/[、,，\n]/).map(clean).filter(Boolean))];
@@ -16,19 +18,15 @@ export function match(a:Article,pages:Page[],keyword=''){
 export function seed(plan:Plan,pages:Page[],keyword=''):Work[]{
   return plan.items.filter(a=>a.included).map(article=>{
     const review=siteReview(article,pages,keyword);
-    return {article,mode:'待核对',url:review.status==='covered'?review.page?.url||'':'',date:'',published:'',live:'',pv:'',uv:''};
+    const mode=article.placement?.mode??'待核对';
+    return {article,mode,url:article.placement?.url??(review.status==='covered'?review.page?.url||'':''),date:'',published:'',live:'',pv:'',uv:''};
   });
 }
 export function pageIssue(items:Work[],pages:Page[],keyword:string){
   const duplicate=items.find(w=>w.mode==='新增'&&siteReview(w.article,pages,keyword).status==='covered');
   return duplicate?'「'+duplicate.article.title+'」官网已有相同内容，请选择优化或保留':'';
 }
-export function day(s:string){
-  return /^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
-}
 export const today=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10);
-export const plus=(s:string,n:number)=>new Date(Date.parse(s)+86400000*n).toISOString().slice(0,10);
-export const actionable=(w:Work)=>w.mode==='优化'||w.mode==='新增';
 export function arrange(items:Work[],config:Settings){
   const rank=['高','中','低'];
   const queue=items.filter(actionable).sort((a,b)=>rank.indexOf(a.article.priority)-rank.indexOf(b.article.priority));
