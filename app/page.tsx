@@ -2,6 +2,7 @@
 import {UIFeedback} from '../components/ui-feedback';
 import {USAGE_SCOPES} from '../lib/studio/usage-scope.mjs';
 import {PencilSave} from '../components/pencil-save';
+import {BrandSettings} from '../components/brand-settings';
 import {SettingsTabs} from '../components/settings-tabs';
 import {PersonaSettings} from '../components/persona-settings';
 import {AgentsFlowSettings} from '../components/agents-flow-settings';
@@ -81,7 +82,7 @@ export default function Studio(){
  {task?.offlineOrigin&&<div className="banner">{task.offlineOrigin}。请人工核对后交付。</div>}
  {task&&data&&<WritingWorkspace key={task.id+':'+task.draftVersion} task={task} busy={busy} modelReady={!!data.config.model} auto={auto} title={title} body={body} onTitle={setTitle} onBody={setBody} onOpenTask={(id:string)=>run(()=>openTask(id))} onUpdate={(t:R)=>{applyTask(t);setAuto(true);refresh().catch(e=>toast(e.message));}} onBack={()=>nav('content')} onSettings={()=>nav('settings')} onLibrary={()=>nav('library')} onDocument={(id:string)=>run(()=>openDoc(id))} onContinue={async()=>{setAuto(true);if(['research','write','check','revise'].includes(task.stage))await execute(task);}} onSave={()=>saveText('body')} onComplete={(confirmed:boolean)=>run(async()=>applyTask(await act('complete',{id:task.id,revision:task.revision,confirmed})))} onRevision={()=>run(async()=>{const t=await act('requestRevision',{id:task.id,revision:task.revision});applyTask(t);setAuto(true);await execute(t);})} onRestart={()=>run(async()=>{applyTask(await act('restartResearch',{id:task.id,revision:task.revision}));setAuto(true);})}/>}
  </>;
- const settingsPage=data?<><SettingsTabs value={settingsTab} onValueChange={tab=>{setSettingsTab(tab);setConnection('');}} sources={<InsightsSettings onConnect={()=>connect('mangyun')}/>} persona={<PersonaSettings/>} fields={<MaterialCategoriesSettings/>} agents={<AgentsFlowSettings agents={data.agents} config={data.config} onNavigate={nav} onSettings={()=>setSettingsTab('settings')}/>} settings={<div className="service-settings">
+ const settingsPage=data?<><SettingsTabs value={settingsTab} onValueChange={tab=>{setSettingsTab(tab);setConnection('');}} brands={<BrandSettings request={api}/>} sources={<InsightsSettings onConnect={()=>connect('mangyun')}/>} persona={<PersonaSettings/>} fields={<MaterialCategoriesSettings/>} agents={<AgentsFlowSettings agents={data.agents} config={data.config} onNavigate={nav} onSettings={()=>setSettingsTab('settings')}/>} settings={<div className="service-settings">
  <div className="integration-list">
  <ModelSettings onSaved={()=>refresh().catch(e=>toast(e.message))}/><MinerUSettings/><BaiduKeywordSettings/>
  <ResearchService service="aidso" request={api} initialOpen={connection==='aidso'} onReturn={geoDraft?()=>{setView('content');setConnection('');setModal('launch');}:undefined}/>

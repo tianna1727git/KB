@@ -1,0 +1,21 @@
+.brand-form{display:grid;gap:20px;min-width:0;color:#262626;font:400 14px/1.6 Inter,system-ui,sans-serif}
+.brand-form fieldset{min-width:0;margin:0;padding:20px;border:1px solid #ebebeb;border-radius:12px;background:white}
+.brand-form legend{float:left;width:100%;margin-bottom:14px;font-size:16px;font-weight:500}
+.brand-fields{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.brand-fields label{display:grid;gap:6px;min-width:0}
+.brand-form input{box-sizing:border-box;width:100%;min-width:0;background:#f5f5f5;border:1px solid transparent;border-radius:6px;padding:8px 12px;font:inherit;color:inherit}
+.brand-form p{clear:both;color:#666;margin:0 0 16px}
+.brand-site{display:grid;grid-template-columns:76px minmax(0,1fr) 102px 36px;align-items:center;gap:8px;margin:12px 0}
+.brand-form footer,.brand-form button{display:flex;gap:8px;align-items:center}
+.brand-form button{justify-content:center;width:auto;min-height:36px;padding:6px 10px;color:inherit;background:transparent;border:none;border-radius:6px;font:inherit}
+.brand-form button:hover:enabled{background:#f3f3f3}
+.brand-form button[type=submit]{background:#171717;color:white;padding-inline:16px}
+.brand-form button[type=submit]:enabled:hover{background:#333}
+.brand-form :disabled{opacity:.45;cursor:not-allowed}
+.brand-form :focus-visible{outline:2px solid #333;outline-offset:2px}
+@media(max-width:720px){
+ .brand-fields{grid-template-columns:1fr}
+ .brand-site{grid-template-columns:1fr auto auto}
+ .brand-site input{grid-column:1/-1;grid-row:2}
+ .brand-form fieldset{padding:14px}
+}

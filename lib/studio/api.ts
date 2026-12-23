@@ -14,6 +14,7 @@ import {publicationPackage} from './publishing.mjs';
 import {titleOptions,TITLE_FORMAT} from './title-options.mjs';
 import {normalizeOutline,OUTLINE_FORMAT} from './outline.mjs';
 import {revisionRange,replaceRange} from './text-revision.mjs';
+import {brandSettings} from './brands.mjs';
 import {insightsAPI} from './insights-api.mjs';
 import {SEO_RULES,writingContext,CONTENT_PLATFORMS} from './content-rules.mjs';
 import {ctaCandidates,appendCTAs,validateArticleLinks} from './content-cta.mjs';
@@ -58,6 +59,7 @@ export async function api(req:Request,env:any){try{
  async function save(r:R,p:R,state=r.state){const res=await env.DB.prepare('UPDATE studio_records SET payload=?,state=?,revision=revision+1,updated=? WHERE id=? AND owner=? AND revision=?').bind(JSON.stringify({...r,...p}),state,now(),r.id,uid,r.revision).run();if(res.meta.changes!==1)fail('内容已更新，请刷新后重试',409);return get(r.id);}
  async function categoryMetadata(source:R){const linked=source.kind==='document'?((await list('library')).find((f:R)=>f.id===source.libraryId)||(await list('library')).find((f:R)=>f.sha256===source.hash)):source;const sourceId=linked?.id||source.id;try{const metadata=await get('library-metadata:'+uid+':'+sourceId,'libraryMetadata');return {libraryCategory:metadata.libraryCategory,categoryRevision:metadata.revision,...sourceUsage(linked||source,(await list('libraryUsage')).find((m:R)=>m.sourceId===sourceId))};}catch(e:any){if(e.code!==404)throw e;return {categoryRevision:0,...sourceUsage(linked||source,(await list('libraryUsage')).find((m:R)=>m.sourceId===sourceId))};}}
  const path=new URL(req.url).pathname.replace('/api/studio/','').split('/'),action=path[0];
+ if(action==='brandSettings')return await brandSettings(req,env.DB,{uid,fail,json});
  if(action==='materialCategories')return await materialCategoriesAPI(req,env,{uid,fail,json});
  if(action.startsWith('seoResearch'))return await seoKeywordsAPI(req,env,{uid,get,list,save,create,fail,json});
  if(['insightsLearn','insightsLearnSave','insightsSourceList','insights','insightsSettings','insightsRefresh','insightsRefreshDue','insightsResolveSource','insightsResolveWechatSource','insightsMangyunSettings','insightsArticleContent','insightsSiteStatus','insightsSavedResearch','insightsResearchProgress','insightsResearch','insightsBaiduSettings','insightsKeywordDemand'].includes(action)){if(action==='insightsResearch'||action==='insightsLearn')env=await resolveModelEnv(env,uid);return await insightsAPI(req,env,{get,list,uid,fail,json,researchKnowledge});}
@@ -83,9 +85,10 @@ export async function api(req:Request,env:any){try{
  async function referencePolicy(){const saved=(await list('referenceSettings'))[0];return {...saved,...REFERENCE_POLICY,allowAlternativePublicSources:saved?.allowAlternativePublicSources??true};}
  async function knowledgeDocuments(){const [documents,libraries,metadata]=await Promise.all([docs(),list('library'),list('libraryMetadata')]);return withCurrentSourceCategories(documents,libraries,metadata);}
  async function prepareFAQ(t:R){const entries=faqCandidates(t.keyword,await usable(),await knowledgeDocuments());const materials=[...(t.materials||[])];const faqEntries=entries.map((entry:R)=>{let material=materials.find((m:R)=>m.id===entry.id);if(!material){material={...entry,materialRef:'M'+(Math.max(0,...materials.map((m:R)=>Number(String(m.materialRef||'').slice(1))||0))+1)};materials.push(material);}return {...entry,materialRef:material.materialRef};});return {materials,faqEntries,faqPolicyVersion:1};}
- async function researchKnowledge(keyword:string,audience:string){
+ async function researchKnowledge(keyword:string,audience:string,productsOnly=false){
   const documents=await docs();
   const chunks=inheritUsage(await list('chunk'),documents).filter((chunk:R)=>chunk.purpose!=='rule'&&canUse(chunk,documents));
+  if(productsOnly)return chunks;
   const result=writingMatches(keyword,chunks,documents);
   const direct=result.items.slice(0,result.platformScoped?14:10);
   const context=result.platformScoped?[]:retrieveKnowledge([keyword,audience,'派安盈'].join(' '),chunks,documents).items;

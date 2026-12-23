@@ -116,7 +116,8 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
     </div>
     <div className="intent-metrics"><span>PC预估 <b>{fmt(result.pc)}</b></span><span>移动预估 <b>{fmt(result.mobile)}</b></span><span>计入关键词 <b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
     <dl className="intent-info">
-      <dt>产品或服务</dt><dd>{product?(/派安盈|payoneer/i.test(product)?product:'派安盈 · '+product):(result.excluded?'无匹配':'暂无已验证匹配')}</dd>
+      <dt>产品或服务</dt><dd>{result.match?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={result.match.url}>{product} · {result.match.priority===0?'品牌主站':'补充站'} ↗</a>:product||(result.excluded?'无匹配':'暂无已验证匹配')}{result.match&&!result.qualified&&'（候选）'}</dd>
+      {result.match&&<><dt>匹配依据</dt><dd>{result.match.terms.length?'关键词「'+result.match.terms.join('、')+'」':'意图标题「'+group.name+'」'}{result.match.source&&' · 知识切片：'+result.match.source}</dd></>}
       <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{reason}</dd>
       {result.qualified&&gap&&<><dt>内容机会</dt><dd>{gap}</dd></>}
     </dl>

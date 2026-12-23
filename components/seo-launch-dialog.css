@@ -435,3 +435,6 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .intent-group .intent-detail,.intent-detail span {display:block;margin-top:8px}
 .intent-group summary:hover {color:#111;text-decoration:underline;text-underline-offset:3px}
 .intent-group .intent-head label:has(input:disabled) {cursor:default;color:#777}
+
+.intent-info .intent-official{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.intent-info .intent-official:hover{color:#000;text-decoration-thickness:2px}
