@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,ArrowLeftRight,X} from 'lucide-react';
-import {day,official,type Work} from '../lib/studio/seo-board';
+import {day,official,publishedURL,dependencyIssue,type Work} from '../lib/studio/seo-board';
 import {moveDate,swapDates} from '../lib/studio/schedule';
 import {shortDay,sortedWork} from './schedule-setup';
 import {UIFeedback} from './ui-feedback';
@@ -14,7 +14,10 @@ export function ScheduleEntry({item,items,status,keyword,target,busy,error,onClo
  const [date,setDate]=useState(target||item.date),[following,shift]=useState(false),[swap,exchange]=useState('');
  const [problem,warn]=useState('');
  const {article,mode,published,url}=item;
+ const geo=article.geo;
+ const link=geo?publishedURL(item.live||url):official(item.live||url);
  const queue=sortedWork(items),options=queue.filter(w=>!w.published&&w!==item&&w.date!==item.date);
+ const required=queue.filter(w=>w.article.geo&&geo?.dependsOn.includes(w.article.geo.id));
  const pending=!published&&(!!swap||date!==item.date);
  const collision=options.find(w=>w.date===date);
  useEffect(()=>{
@@ -25,23 +28,31 @@ export function ScheduleEntry({item,items,status,keyword,target,busy,error,onClo
  function submit(){
    try{
     warn('');
-    onChange(swap?swapDates(items,article.id,swap):moveDate(items,article.id,date,following));
+    const next=swap?swapDates(items,article.id,swap):moveDate(items,article.id,date,following);
+    const problem=dependencyIssue(next);
+    if(problem)throw Error(problem);
+    onChange(next);
    }catch(e){warn(e instanceof Error?e.message:'请核对日期')}
  }
  return <dialog ref={dialog} className="sb-drawer" aria-labelledby="release-title"
    onCancel={e=>{e.preventDefault();e.stopPropagation();if(!busy)onClose()}}>
-  <header><span>{keyword} · 第 {queue.indexOf(item)+1} 篇</span>
+  <header><span><span className="inna-task-kind" data-kind={geo?'GEO':'SEO'}>{geo?'GEO':'SEO'}</span>{geo?'系列内容':keyword} · 第 {queue.indexOf(item)+1} 篇</span>
    <button type="button" aria-label="关闭详情" className="sb-text" onClick={onClose}><X size={18}/></button>
   </header>
   <div className="sb-drawer-body">
-   <div><h3 id="release-title">{article.title}</h3><small>{mode} · {article.kind} · {status}</small></div>
+   <div><h3 id="release-title">{article.title}</h3><small>{mode} · {geo?geo.type:article.kind} · {status}</small></div>
    <dl className="intent-info">
-    <dt>核心词</dt><dd>{article.keywords.split(/[、,，\n]/)[0]}</dd>
+    {geo?<><dt>主提示词</dt><dd>{keyword}</dd>
+      <dt>子问题</dt><dd>{geo.question}</dd>
+      <dt>发布渠道</dt><dd>{geo.channel}</dd>
+      <dt>产品或服务</dt><dd>{[geo.product,geo.bridge].filter(Boolean).join(' · ')||'不强行承接'}</dd>
+      {!!required.length&&<><dt>先发布</dt><dd>{required.map(w=>w.date+' · '+w.article.title).join('；')}</dd></>}
+     </>:<><dt>核心词</dt><dd>{article.keywords.split(/[、,，\n]/)[0]}</dd></>}
     <dt>计划发布</dt><dd>{item.date}</dd>
     {!!published&&<><dt>实际发布</dt><dd>{published}</dd></>}
-    {article.intent&&<><dt>搜索意图</dt><dd>{article.intent}</dd></>}
+    {!geo&&article.intent&&<><dt>搜索意图</dt><dd>{article.intent}</dd></>}
    </dl>
-   {(item.live||url)&&<a href={official(item.live||url)} target="_blank" rel="noopener noreferrer">查看官网原文 <ArrowUpRight size={14}/></a>}
+   {link&&<a href={link} target="_blank" rel="noopener noreferrer">{geo?(item.live?'查看发布文章':'查看原文'):'查看官网原文'} <ArrowUpRight size={14}/></a>}
    {!published&&<>
     <label>调整发布日期<input type="date" min="2000-01-01" max="2099-12-31" value={date} onChange={e=>{setDate(e.target.value);exchange('')}}/></label>
     {!swap&&options.some(w=>w.date>item.date)&&<label className="intent-choice"><input type="checkbox" checked={following} onChange={e=>shift(e.target.checked)}/>后续未发布的文章同步调整相同天数</label>}

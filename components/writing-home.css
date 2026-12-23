@@ -319,3 +319,12 @@
 .inna-table .inna-task-title { display:block; overflow:hidden; text-overflow:ellipsis; }
 .inna-home .inna-table button.inna-planned-date { display:flex; align-items:center; gap:5px; padding:0; margin-top:3px; min-height:18px; color:#626262; font-size:11px; }
 .inna-home .inna-table button.inna-planned-date:is(:hover,:focus-visible) { color:#171717; text-decoration:underline; text-underline-offset:3px; }
+.inna-task-filters { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; min-width:0; flex:none; }
+.inna-task-filters .inna-filters { min-width:0; box-sizing:border-box; }
+.inna-task-filters .inna-filters:last-child button { min-width:50px; }
+.inna-task-kind {
+ display:inline-block; vertical-align:middle; white-space:nowrap; font-size:11px;
+ line-height:16px; font-weight:500; color:#444; background:#fff; border:1px solid #d6d6d6;
+ border-radius:4px; padding:0 5px; box-sizing:border-box;
+}
+.inna-task-kind[data-kind=GEO] { color:#fff; background:#383838; border-color:#383838; }

@@ -4,8 +4,8 @@ import {ChevronDown,ChevronLeft,Plus,CalendarDays} from 'lucide-react';
 import './writing-home.css';
 import {sidebarMotion} from './sidebar-springs';
 
-type Event={id:string;title:string;date:string;taskId?:string;status:string;overdue:boolean;locked:boolean;updated:string};
-type Series={id:string;keyword:string;audience?:string;confirmed:boolean;events:Event[]};
+type Event={id:string;title:string;date:string;taskId?:string;status:string;overdue:boolean;locked:boolean;updated:string;channel?:string};
+type Series={id:string;keyword:string;audience?:string;confirmed:boolean;events:Event[];taskType?:'GEO'|'SEO'};
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string;
  writingBrief?:{boardId?:string;boardItem?:string};schedule?:Event&{board:string};};
 type Props={view?:'content'|'library'|'knowledge'|'calendar'|'task'|'settings';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];boards?:Series[];onSchedule?:(board:string,item:string)=>void;user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
@@ -24,7 +24,7 @@ function combineTasks(tasks:Task[],boards:Series[]){
    const writing=e.taskId&&byId.get(e.taskId);
    const state=e.locked?'done':e.overdue||e.status==='需处理'?'failed':'waiting';
    scheduled.set(key,{...(writing||{}),id:e.taskId||'scheduled:'+key,state,
-    title:writing?writing.title:e.title,keyword:b.keyword,platform:'官网',audience:b.audience,
+    title:writing?writing.title:e.title,keyword:b.keyword,platform:e.channel||'官网',audience:b.audience,taskType:b.taskType||'SEO',
     updated:e.updated,schedule:{...e,board:b.id}});
   }
  }
@@ -44,6 +44,7 @@ function MenuIcon({name}:{name:'writing'|'files'|'knowledge'|'calendar'|'setting
 export function WritingHome({view='content',children,launch,tasks,boards=[],user,onNavigate,onOpen,onSchedule}:Props){
  const [collapsed,setCollapsed]=useState(false);
  const [filter,setFilter]=useState('All'),[selected,setSelected]=useState<string[]>([]);
+ const [kind,setKind]=useState('All');
  const [fileCount,setFileCount]=useState<number|null>(null);
  const [page,setPage]=useState(1);
  const selectAll=useRef<HTMLInputElement>(null);
@@ -56,7 +57,8 @@ export function WritingHome({view='content',children,launch,tasks,boards=[],user
  },[]);
  const recent=combineTasks(tasks,boards);
  const open=(t:Task)=>t.schedule&&!t.schedule.taskId?onSchedule?.(t.schedule.board,t.schedule.id):onOpen(t.id);
- const matches=recent.filter(t=>filter==='All'||(filter==='Scheduled'?t.schedule&&!t.schedule.locked:statuses[t.state]===filter));
+ const matches=recent.filter(t=>(kind==='All'||kind===(t.taskType||'SEO'))&&
+   (filter==='All'||(filter==='Scheduled'?t.schedule&&!t.schedule.locked:statuses[t.state]===filter)));
  const pages=Math.max(1,Math.ceil(matches.length/pageSize));
  const currentPage=Math.min(page,pages);
  const visible=matches.slice((currentPage-1)*pageSize,currentPage*pageSize);
@@ -75,7 +77,7 @@ export function WritingHome({view='content',children,launch,tasks,boards=[],user
      <button className="inna-toggle" type="button" aria-controls="inna-sidebar" aria-expanded={!collapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}><ChevronLeft/></button>
     </div>
     <div className="inna-menu"><span aria-hidden="true" className="inna-menu-highlight"/>
-    <button title="Inna" aria-current={view==='content'||view==='task'?'page':undefined} onClick={()=>{if(view!=='content'||launch)onNavigate('content');setFilter('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
+    <button title="Inna" aria-current={view==='content'||view==='task'?'page':undefined} onClick={()=>{if(view!=='content'||launch)onNavigate('content');setFilter('All');setKind('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
     <button aria-label="Files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<span className="inna-count">{fileCount}</span>}</button>
     <button title="Chunks" aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/><span className="inna-nav-label">Chunks</span></button>
     <button title="Calendar" aria-current={view==='calendar'?'page':undefined} disabled={!user} onClick={()=>onNavigate('calendar')}><MenuIcon name="calendar"/><span className="inna-nav-label">Calendar</span></button>
@@ -93,14 +95,17 @@ export function WritingHome({view='content',children,launch,tasks,boards=[],user
    {launch}
    {children ? <div className={'inna-section inna-'+view}>{children}</div> : <>
    <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button disabled={!user} onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
-   <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setPage(1);}}>{f}</button>)}</div>
+   <div className="inna-task-filters">
+    <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setPage(1);}}>{f}</button>)}</div>
+    <div className="inna-filters" role="group" aria-label="Task type">{['All','SEO','GEO'].map(f=><button key={f} aria-pressed={f===kind} onClick={()=>{setKind(f);setPage(1);}}>{f==='All'?'All types':f}</button>)}</div>
+   </div>
    <div className="inna-table"><div className="inna-scroll"><table className="inna-records"><thead><tr><th><input ref={selectAll} type="checkbox" aria-label="Select visible tasks" checked={allSelected} disabled={!visible.length} onChange={()=>setSelected(allSelected?selected.filter(id=>!visible.some(t=>t.id===id)):[...new Set([...selected,...visible.map(t=>t.id)])])}/></th>{['Task Title','Task Type','Channel','TA','Status','Updated','Action'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
     <tbody>{visible.map(t=><tr key={t.id} data-selected={selected.includes(t.id)}><td><input type="checkbox" aria-label={'Select '+t.title} checked={selected.includes(t.id)} onChange={e=>setSelected(e.target.checked?[...selected,t.id]:selected.filter(id=>id!==t.id))}/></td><td title={t.title}><span className="inna-task-title">{t.title}</span>
      {t.schedule&&<button className="inna-planned-date" title={t.keyword+' · '+t.schedule.date}
        aria-label={'Open calendar: '+t.title+' '+t.schedule.date} onClick={()=>onSchedule?.(t.schedule!.board,t.schedule!.id)}>
        <CalendarDays aria-hidden="true" size={12}/><time dateTime={t.schedule.date}>{t.schedule.date}</time>
        {t.schedule.overdue&&' · Overdue'}</button>}
-     </td><td title={t.taskType||'SEO'}>{t.taskType||'SEO'}</td><td title={t.platform}>{t.platform}</td><td title={t.audience}>{t.audience||'—'}</td><td><span className="inna-status">{t.schedule?scheduleLabels[t.schedule.status]||t.schedule.status:statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>open(t)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{!user?'Loading tasks…':recent.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
+     </td><td title={t.taskType||'SEO'}><span className="inna-task-kind" data-kind={t.taskType||'SEO'}>{t.taskType||'SEO'}</span></td><td title={t.platform}>{t.platform}</td><td title={t.audience}>{t.audience||'—'}</td><td><span className="inna-status">{t.schedule?scheduleLabels[t.schedule.status]||t.schedule.status:statuses[t.state]||t.state}</span></td><td><time dateTime={t.updated}>{new Date(t.updated).toLocaleString('sv-SE')}</time></td><td><button onClick={()=>open(t)} aria-label={'View '+t.title}>View</button></td></tr>)}</tbody></table>{!visible.length&&<p className="inna-empty">{!user?'Loading tasks…':recent.length?'No matching tasks.':'No tasks yet.'}</p>}</div>
     {pages>1&&<nav className="inna-pages" aria-label="Task pages">
      <button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Previous</button>
      <span aria-live="polite">{currentPage} / {pages}</span>

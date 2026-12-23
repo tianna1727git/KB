@@ -1,3 +1,4 @@
+import {publicReferenceURL} from './usage-scope.mjs';
 import {invalidCore} from './campaign.mjs';
 import {day,plus,actionable} from './schedule-dates.mjs';
 export {day,plus,actionable};
@@ -9,7 +10,7 @@ export type Page={title:string;url:string;excerpt:string};
 export type Mode='待核对'|'新增'|'优化'|'保留';
 export type Work={article:Article;mode:Mode;url:string;date:string;published:string;live:string;pv:string;uv:string;brief?:Record<string,string>};
 export type Settings={factor:string;depth:string;start:string;interval:string;rule?:import('./schedule').ScheduleRule};
-export type Board={id:string;researchId:string;revision:number;keyword:string;items:Work[];config:Settings;confirmed:boolean;report:Row;support:Row[];audience:string;updated:string};
+export type Board={taskType?:'SEO'|'GEO';id:string;researchId:string;revision:number;keyword:string;items:Work[];config:Settings;confirmed:boolean;report:Row;support:Row[];audience:string;updated:string};
 const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！？、,.!?]/g,'');
 const words=(a:Article)=>[...new Set(a.keywords.split(/[、,，\n]/).map(clean).filter(Boolean))];
 export function match(a:Article,pages:Page[],keyword=''){
@@ -33,19 +34,37 @@ export function arrange(items:Work[],config:Settings){
   return items.map(w=>({...w,date:actionable(w)?plus(config.start,queue.indexOf(w)*Number(config.interval)):''}));
 }
 const numeric=(v:unknown)=>typeof v==='string'&&/^\d{1,9}(\.\d{1,6})?$/.test(v);
+export function publishedURL(value:string){
+  try{return publicReferenceURL(value)}catch{return ''}
+}
+// Date-only publishing: a prerequisite needs a strictly earlier release day.
+export function dependencyIssue(items:Work[]){
+  const dates=new Map(items.map(w=>[w.article.id,w]));
+  for(const w of items){
+    if(!w.article.geo)continue;
+    for(const id of w.article.geo.dependsOn){
+      const before=dates.get(id);
+      if(!before)continue; // An already covered question has no new task.
+      if((before.published||before.date)>=(w.published||w.date))
+        return '请先发布「'+before.article.title+'」，再安排「'+w.article.title+'」。';
+    }
+  }
+  return '';
+}
 export function issue(items:Work[],config:Settings,confirmed:boolean){
   if(!day(config.start)||!/^([1-9]|[12]\d|30)$/.test(config.interval))return '请选择开始日期和1至30天的发文间隔';
   if(config.factor!==''&&(!numeric(config.factor)||+config.factor<=0)||config.depth!==''&&(!numeric(config.depth)||+config.depth<1))return '换算系数需大于0，人均浏览量不能低于1';
   const urls=new Set<string>();
   for(const w of items){
     if(!['待核对','新增','优化','保留'].includes(w.mode)||confirmed&&w.mode==='待核对')return '请逐篇确认新增、优化或保留';
-    if(w.url&&!official(w.url)||w.live&&!official(w.live))return '请填写payoneer.cn官网的HTTPS地址';
+    const link=w.article.geo?publishedURL:official;
+    if(w.url&&!link(w.url)||w.live&&!link(w.live))return w.article.geo?'请填写公开文章的 HTTPS 地址':'请填写payoneer.cn官网的HTTPS地址';
     if(['优化','保留'].includes(w.mode)&&!w.url)return '优化或保留需要填写原页面链接';
     if(confirmed&&actionable(w)&&!day(w.date))return '请为每篇新增或优化文章选择排期';
     if(w.published&&(!day(w.published)||w.published>today()||!w.live))return '请核对实际发布日期和上线链接';
     if(w.live||w.mode==='优化'||w.mode==='保留'){
-      const url=canonical(official(w.live||w.url));
-      if(urls.has(url))return '同一官网页面请只安排一次，避免重复计算';
+      const url=canonical(link(w.live||w.url));
+      if(urls.has(url))return '同一页面请只安排一次，避免重复计算';
       urls.add(url);
     }
     if(w.pv!==''||w.uv!==''){
@@ -53,7 +72,7 @@ export function issue(items:Work[],config:Settings,confirmed:boolean){
       if(!/^\d{1,9}$/.test(w.pv)||!/^\d{1,9}$/.test(w.uv)||+w.uv>+w.pv)return '请填写非负整数，UV不能大于PV';
     }
   }
-  return '';
+  return confirmed?dependencyIssue(items):'';
 }
 
 // Calibrate against a comparable cohort. Estimates have no assumed daily/monthly unit.

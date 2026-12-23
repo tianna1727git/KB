@@ -34,6 +34,31 @@ test('only confirmed articles create events, stale previews stay out of the cale
  assert.ok(c.locked&&!c.overdue&&c.status==='已发布');
 });
 
+test('calendar and tasks distinguish legacy SEO, GEO and their per-article channels even with shared item ids',async()=>{
+ const {db,add,campaign}=fixture();
+ add('seo','seoBoard',campaign,'2026-12-22');
+ const items=campaign.items.slice(0,2).map((w,i)=>({...w,article:{...w.article,geo:{channel:i?'官网':'www.amz123.com'}}}));
+ add('geo','seoBoard',{...campaign,taskType:'GEO',researchId:'study',items},'2026-12-23');
+ add('geo-task','task',{writingBrief:{boardId:'geo',boardItem:'0:0'},stage:'review'},'2026-12-24');
+ const [geo,seo]=await boardList(db,'a','2026-12-24');
+ assert.deepEqual([geo.taskType,seo.taskType],['GEO','SEO']);
+ assert.deepEqual(geo.events.map(e=>[e.taskType,e.channel,e.taskId]),[['GEO','www.amz123.com','geo-task'],['GEO','官网',undefined]]);
+ assert.equal(seo.events[0].channel,'官网');
+ assert.equal(seo.events[0].taskId,undefined);
+});
+
+test('reanalysis retires a GEO preview without hiding a confirmed series',async()=>{
+ const {db,sql,add,campaign}=fixture();
+ const content={...campaign,taskType:'GEO',researchId:'study',planVersion:'f1'};
+ add('study','geoStudy',{fanout:{id:'f1'}},'2026-12-20');
+ add('confirmed','seoBoard',content,'2026-12-21');
+ add('draft','seoBoard',{...content,confirmed:false},'2026-12-22');
+ const visible=async()=>(await boardList(db,'a','2026-12-24')).map(b=>b.id);
+ assert.deepEqual(await visible(),['draft','confirmed']);
+ sql.exec("UPDATE studio_records SET payload=json_set(payload,'$.fanout.id','f2') WHERE id='study'");
+ assert.deepEqual(await visible(),['confirmed']);
+});
+
 test('an owner-scoped revision check claims exactly one root task; generated child manuscripts update its status',async()=>{
  const {db,sql,add,campaign}=fixture();
  add('board','seoBoard',campaign,'2026-12-23');

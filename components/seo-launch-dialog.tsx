@@ -490,7 +490,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       setBoard(result.board);go('board');
     });
   }
-  const back:Partial<Record<Step,Step>>={pending:'seeds',seeds:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'seeds',intent:'analysis',sources:'intent',plan:'sources',board:board&&!board.confirmed?'plan':undefined};
+  const geoBoard=!calendarOnly&&step==='board'&&board?.taskType==='GEO';
+  const back:Partial<Record<Step,Step>>={pending:'seeds',seeds:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'seeds',intent:'analysis',sources:'intent',plan:'sources',board:board&&!board.confirmed?(geoBoard?'geo':'plan'):undefined};
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=screenCoreRows(report.demand?.keywords||[],keyword);
 
@@ -503,7 +504,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     go('plan');
   });else if(step==='plan')schedule();};
   const content=<>
-    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
+    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{geoBoard?'GEO 发布排期':headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     <fieldset disabled={!!busy&&step!=='brief'}>
       {workspace&&step!=='geo'&&step!=='board'&&keyword&&<div className="research-prompt"><strong>{keyword}</strong>{stageIndex>0&&report.campaign&&<small>核心词 · {report.campaign.seeds.join("、")}</small>}{audience&&<small>目标读者 · {audience}</small>}</div>}
       {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}
@@ -511,7 +512,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
         {name:'GEO',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
       ]}/>}
-      {step==='geo'&&<GeoFlow busy={!!busy} draft={draft} onSettings={onGeoSettings} request={request} modelReady={modelReady} run={run} onTask={onTask} Picker={ChunkPicker}/>}
+      {(step==='geo'||geoBoard)&&<div style={{display:step==='geo'?'contents':'none'}}><GeoFlow busy={!!busy} inactive={step!=='geo'} dirty={setUnsaved} draft={draft} onSettings={onGeoSettings} request={request} modelReady={modelReady} run={run} onBoard={v=>{setBoard(v);setUnsaved(false);go('board')}} Picker={ChunkPicker}/></div>}
       {step==='origin'&&<LaunchChoices options={[
         {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
@@ -551,7 +552,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         </form>
         {!personas.length&&<p>请先在设置中启用目标读者Persona。</p>}
       </>}
-      {stageIndex>=0&&(step!=='board'||board)&&<ol className="research-progress" style={progressMotion} aria-label="SEO研究进度">
+      {stageIndex>=0&&!geoBoard&&(step!=='board'||board)&&<ol className="research-progress" style={progressMotion} aria-label="SEO研究进度">
         {researchSteps.map(([id,label],i)=><li key={id} data-state={i<stageIndex?'done':i===stageIndex?'current':'pending'} aria-current={i===stageIndex?'step':undefined}>
           <span className="progress-node" aria-hidden="true"><b>{i+1}</b><svg viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
           <span>{label}</span>
@@ -697,7 +698,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       </>}
     </fieldset>
     {step==='board'&&busy==='准备生成…'&&<button style={{position:'sticky',bottom:12,zIndex:3}} type="button" onClick={()=>{stopping.current=true;setBusy('停止中')}}>完成当前篇后停止</button>}
-    {busy&&step!=='brief'&&step!=='board'&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<UIFeedback tone="error">{error}</UIFeedback>}
+    {busy&&step!=='brief'&&step!=='board'&&!(step==='geo'&&/^(正在拆解|正在保存系列|正在学习引用)/.test(busy))&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<UIFeedback tone="error">{error}</UIFeedback>}
     {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>step==='sources'||step==='intent'?void run('正在保存参考资料…',async()=>{await saveNotes();go(back[step]!) }):leave(()=>go(back[step]!))}><ArrowLeft size={16} aria-hidden="true"/>上一步</button>
       {step==='seeds'&&<button className="launch-primary intent-next" disabled={!!busy||!seeds.length||!!custom.trim()} onClick={analyze}>{reuse?'查看研究结果':'研究所选关键词'}<ArrowRight size={16}/></button>}
       {step==='analysis'&&<button type="button" className="launch-primary intent-next" disabled={!!busy} onClick={nextStep}>下一步：查看搜索意图<ArrowRight size={16} aria-hidden="true"/></button>}

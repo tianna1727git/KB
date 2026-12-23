@@ -7,7 +7,15 @@ type Row=Record<string,any>;
 export const kinds=['主题指南','专题文章','常见问题'] as const;
 export const priorities=['高','中','低'] as const;
 export type Placement={mode:'新增'|'优化'|'保留';url:string};
+export type GeoTopic={
+  id:string; cluster:string; question:string; relation:string; dependsOn:string[]; type:string;
+  title:string; priority:typeof priorities[number]; channel:string; reason:string; product:string;
+  bridge:string; evidenceIds:string[]; urls:string[]; verify:string; fact:string; basis:string;
+  originalURL:string; action:string; coverage:string; reviewed?:boolean;
+  relevance:number|null; gap:number|null; score:number|null;
+};
 export type Article={
+  geo?:GeoTopic;
   placement?:Placement;
   id:string; groups:number[]; title:string; keywords:string; reason:string; intent?:string;
   kind:typeof kinds[number]; priority:typeof priorities[number]; included:boolean;

@@ -7,6 +7,7 @@ import {planFit} from './plan-fit.mjs';
 import {scopeAllows} from './official-site.mjs';
 import {planError,preparePlan,seriesOptions,terms,type Article} from './content-plan';
 import {geoAPI} from './geo.mjs';
+import {geoBriefMessages,geoMaterials,saveGeoSchedule} from './geo-series.mjs';
 import {deleteLibraryRows} from './library-delete.mjs';
 import {importManifestEntry} from './sharepoint-manifest.mjs';
 import {rulesAPI as agentRulesAPI} from './agent-rule-store.mjs';
@@ -260,7 +261,8 @@ export async function api(req:Request,env:any){try{
  if(action==='seoBoardSave'){
   const board=await get(b.id,'seoBoard');
   if(board.revision!==b.revision)fail('排期已在其他页面更新，请重新打开',409);
-  if(!board.confirmed&&board.researchId){
+  const geo=board.taskType==='GEO';
+  if(!board.confirmed&&board.researchId&&!geo){
    const latest=await env.DB.prepare(`SELECT id FROM studio_records WHERE owner=? AND kind='seoBoard' AND json_extract(payload,'$.researchId')=?
     ORDER BY created DESC,id DESC LIMIT 1`).bind(uid,board.researchId).first();
    if(latest?.id!==board.id)fail('本系列已有新版规划，请打开最新排期。',409);
@@ -272,7 +274,7 @@ export async function api(req:Request,env:any){try{
   if(!Array.isArray(b.items)||b.items.length<board.items.length||b.items.length>50)fail('选题已变化',409);
   const base:Work[]=[...board.items];
   if(b.items.length>base.length){
-   if(board.confirmed)fail('已排期的系列不能追加选题',409);
+   if(geo||board.confirmed)fail('请在系列规划中核对选题',409);
    const options=seriesOptions(board.keyword,base.map(w=>w.article));
    for(const extra of b.items.slice(base.length)){
     const article=options.find(a=>a.id===extra?.article?.id);
@@ -294,7 +296,7 @@ export async function api(req:Request,env:any){try{
    const w=b.items[i];
    if(w?.article?.id!==old.article.id)fail('选题已变化',409);
    const mode=field(w.mode,4),url=field(w.url);
-   if(board.confirmed&&(mode!==old.mode||url!==old.url))fail('已确认的页面分配不能直接覆盖');
+   if((geo||board.confirmed)&&(mode!==old.mode||url!==old.url))fail('已确认的页面分配不能直接覆盖');
    if(mode!=='待核对'&&mode!=='新增'&&mode!=='优化'&&mode!=='保留')fail('请逐篇确认新增、优化或保留');
    const item:Work={article:old.article,mode,url,date:field(w.date,10),live:field(w.live),published:field(w.published,10),pv:field(w.pv,9),uv:field(w.uv,9)};
    if(old.published&&item.date!==old.date)fail('已发布的文章不能调整计划日期。',409);
@@ -307,6 +309,10 @@ export async function api(req:Request,env:any){try{
   });
   const error=issue(items,config,confirmed);
   if(error)fail(error);
+  if(geo&&!board.confirmed){
+   if(!await saveGeoSchedule(env.DB,uid,board,{items,config,confirmed,preview:false}))fail('GEO 规划或排期已更新，请重新打开。',409);
+   return json({board:await get(board.id,'seoBoard')});
+  }
   if(!board.confirmed){
    const planning=await planningInventory();
    const duplicate=pageIssue(items,planning.pages,board.keyword);
@@ -414,6 +420,13 @@ export async function api(req:Request,env:any){try{
   const keyword=String(b.keyword||'').trim();
   const {saved,notes,group,article,work}=await briefContext(keyword);
   const evidence=await selectedSupport(keyword);
+  if(article?.geo&&work){
+   const input=geoBriefMessages(saved,article,evidence,b.previous?readBrief(b.previous):undefined);
+   const output=await modelJSON(await resolveModelEnv(env,uid),input,2400);
+   const brief=readBrief({...output,title:article.title,intent:article.geo.question},true);
+   const updated=await save(saved,{items:saved.items.map((w:Work)=>w===work?{...w,brief}:w)});
+   return json({brief,revision:updated.revision});
+  }
   const relevant=(word:string)=>!invalidCore(word,keyword);
   const focusTerms=article?terms(article.keywords).filter(relevant):[group?.coreKeyword,...(group?.relatedKeywords||[])].filter(Boolean).filter(relevant);
   if(article&&(!focusTerms.length||invalidCore(article.title,keyword)))fail('请先在内容规划中调整核心词和选题，再生成Brief。',409);
@@ -436,7 +449,11 @@ export async function api(req:Request,env:any){try{
   }
   return json({brief});
  }
- if(action.startsWith('geo'))return await geoAPI(action,b,env,{get,save,create,uid,fail,json,selectedSupport});
+ if(action.startsWith('geo'))return await geoAPI(action,b,env,{get,save,create,uid,fail,json,selectedSupport,today,
+  insightCatalog:async()=>{
+   const sources=await insightSources();
+   return (await list('insightArticle')).filter((a:R)=>sources.some((s:R)=>s.id===a.sourceId&&s.enabled&&scopeAllows(s,a.url)));
+  }});
  if(action==='writingSupport'){
   const keyword=String(b.keyword||'').trim();if(!keyword||keyword.length>200)fail('请输入有效关键词');
   return json({items:await writingSupport(keyword)});
@@ -536,6 +553,7 @@ export async function api(req:Request,env:any){try{
   });
   confirmedSupport={stage:'research',sourcesConfirmed:true,selectedSourceIds:snapshots.map((k:R)=>k.id),selectedSourceSnapshots:snapshots};
  }
+ let geoFields:R={};
  if(b.confirmedBrief!==undefined){
   if(!confirmedSupport.sourcesConfirmed||writingBrief||!b.titleSelection||platform!=='官网')fail('请重新确认写作依据');
   const {saved,group,notes,article}=await briefContext(keyword);
@@ -544,11 +562,20 @@ export async function api(req:Request,env:any){try{
   writingBrief={...edited,outline:edited.outline.split(/\n+/).map(line=>line.trim()).filter(Boolean),
    campaign:saved.report.campaign,seedKeyword:keyword,audience,knowledgeIds:confirmedSupport.selectedSourceIds,researchDate:saved.savedAt,
    researchId:saved.researchId||saved.id,boardId:b.briefResearch.boardId,boardItem:article?.id,plannedArticle:article,cluster:group?.name,learningNotes:notes,learningArticles:saved.report.learningArticles||[],sourceUsage:'学习笔记仅参考结构和表达，不作为事实依据。'};
+  const geo=article?.geo;
+  if(geo){
+   const {evidence,learningArticles,channelReason}=geoMaterials(saved,geo,confirmedSupport.selectedSourceSnapshots);
+   confirmedSupport.selectedSourceSnapshots=evidence;
+   confirmedSupport.selectedSourceIds=evidence.map((k:R)=>k.id);
+   writingBrief={...writingBrief,channel:geo.channel,channelReason,cluster:geo.cluster,learningArticles,
+    knowledgeIds:confirmedSupport.selectedSourceIds,stage:saved.report.geo.stage,question:geo.question};
+   geoFields={taskType:'GEO',platformRulesVersion:'geo-v1',geoResearchId:saved.researchId,platform:geo.channel};
+  }
  }
- let geoFields:R={};
  if(b.geo){
   const study=await get(b.geo.id,'geoStudy');
   const analysis=study.analysis,choice=analysis?.channels.find((c:R)=>c.channel===b.geo.channel);
+  if(study.fanout||!choice?.outline?.length)fail('请从 GEO 系列排期中确认 Brief 后开始写作。',409);
   if(writingBrief||!choice||!b.titleSelection||analysis.id!==b.geo.analysisId||study.prompt!==keyword)fail('渠道建议已变化，请重新选择',409);
   const items=await selectedSupport(keyword);
   if(items.length!==analysis.snapshots.length||items.some((k:R,i:number)=>k.id!==analysis.snapshots[i].id))fail('知识切片已变化，请重新分析',409);

@@ -6,11 +6,11 @@ import './geo-results.css';
 
 type Row=Record<string,any>;
 type Props={
-  samples?:Row[]; allRefs:Row[]; rows:Row[]; platforms:Record<string,string>; refreshing:boolean; onRefresh:()=>void;
+  readOnly?:boolean;canRefresh?:boolean;hideBack?:boolean;samples?:Row[]; allRefs:Row[]; rows:Row[]; platforms:Record<string,string>; refreshing:boolean; onRefresh:()=>void;
   selected:string[]; toggle:(url:string)=>void; onBack:()=>void; refreshError:string;
 };
 
-export function GeoResults({samples=[],allRefs,rows,platforms,refreshing,onRefresh,selected,toggle,onBack,refreshError}:Props){
+export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs,rows,platforms,refreshing,onRefresh,selected,toggle,onBack,refreshError}:Props){
  const [code,choose]=useState('');
  const [showSources,setShowSources]=useState(true);
  const [scope,setScope]=useState<'current'|'domains'|'picked'>('current');
@@ -34,7 +34,7 @@ export function GeoResults({samples=[],allRefs,rows,platforms,refreshing,onRefre
       const chosen=selected.includes(r.url);
       const matches=allRefs.find(item=>item.url===r.url)?.platforms||[];
       return <div className="geo-reference" key={r.url} data-selected={chosen}>
-       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={!chosen&&selected.length>=5} onChange={()=>toggle(r.url)}/>
+       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={readOnly||!chosen&&selected.length>=5} onChange={()=>toggle(r.url)}/>
        <div>
         {!grouped&&<small>{r.site&&r.site!==r.domain?r.site+' · ':''}{r.domain}</small>}
         <a href={r.url} target="_blank" rel="noopener noreferrer"><span>{r.title||r.url}</span><ArrowUpRight size={14} aria-hidden/></a>
@@ -48,11 +48,11 @@ export function GeoResults({samples=[],allRefs,rows,platforms,refreshing,onRefre
   <div className="geo-heading">
    <div><small>Innatia</small><strong aria-live="polite">{done.length}/{rows.length}个平台已完成</strong></div>
    <div className="geo-actions">
-    <button type="button" className="launch-back" disabled={refreshing} onClick={onBack}><ArrowLeft size={16} aria-hidden/>返回任务列表</button>
-    {pending&&<button disabled={refreshing} onClick={onRefresh}><RefreshCw size={14} className={refreshing?'geo-spin':''}/>{refreshing?'刷新中':'刷新结果'}</button>}
+    {!hideBack&&<button type="button" className="launch-back" disabled={refreshing} onClick={onBack}><ArrowLeft size={16} aria-hidden/>返回任务列表</button>}
+    {pending&&canRefresh&&<button disabled={refreshing} onClick={onRefresh}><RefreshCw size={14} className={refreshing?'geo-spin':''}/>{refreshing?'刷新中':'刷新结果'}</button>}
    </div>
   </div>
-  {pending&&<small>页面每分钟自动刷新。查询通常需要5–30分钟，可稍后在历史任务中查看。</small>}
+  {pending&&canRefresh&&<small>页面每分钟自动刷新。查询通常需要5–30分钟，可稍后在历史任务中查看。</small>}
   {refreshError&&<p className="geo-error" role="alert">{refreshError}</p>}
   <div className="geo-platforms" role="group" aria-label="切换AI平台">
    {rows.map(r=>{
@@ -87,7 +87,7 @@ export function GeoResults({samples=[],allRefs,rows,platforms,refreshing,onRefre
       <button type="button" aria-pressed={scope==='domains'} onClick={()=>setScope('domains')}>按域名 · {domains.length}</button>
       <button type="button" aria-pressed={pickedOnly} onClick={()=>setScope('picked')}>已选 · {selected.length}/5</button>
      </div>
-     <small aria-live="polite">{selected.length>=5?'已选满5篇，取消勾选后可更换。':pickedOnly?'汇总各平台已选文章，同一链接只计一次。':'勾选文章用于学习，可跨平台选择。'}</small>
+     <small aria-live="polite">{readOnly?'已确认系列的参考文章。':selected.length>=5?'已选满5篇，取消勾选后可更换。':pickedOnly?'汇总各平台已选文章，同一链接只计一次。':'勾选文章用于学习，可跨平台选择。'}</small>
      {scope==='domains'?<>
       <small>全部平台按引用平台数排序，同一链接合并。每个平台最多40条，样本不代表长期引用率。</small>
       {domains.map(d=><details className="geo-domain" key={d.domain} open={domains.length<=5}>

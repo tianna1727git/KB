@@ -23,7 +23,11 @@ function defaultRule(board:Board):ScheduleRule{
 export function ScheduleSetup({board,initial,onGenerate,onCancel}:{
  board:Board;initial?:ScheduleRule;onGenerate:(v:Board)=>void;onCancel?:()=>void
 }){
- const [rule,set]=useState<ScheduleRule>(()=>initial||defaultRule(board));
+ const geo=board.taskType==='GEO';
+ const [rule,set]=useState<ScheduleRule>(()=>{
+   const rule=initial||defaultRule(board);
+   return geo?{...rule,order:'original'}:rule;
+ });
  const [custom,setCustom]=useState('');
  const [showMore,expand]=useState(false);
  const weekly=rule.frequency==='weekly';
@@ -55,11 +59,12 @@ export function ScheduleSetup({board,initial,onGenerate,onCancel}:{
     <select value={rule.frequency} onChange={e=>update({frequency:e.target.value==='weekly'?'weekly':'interval',interval:rule.interval||7})}>
      <option value="weekly">每周</option><option value="interval">自定义间隔</option>
     </select><ChevronDown size={15}/></span></label>
-   <label>发布顺序<span className="launch-select">
+   {!geo&&<label>发布顺序<span className="launch-select">
     <select value={rule.order} onChange={e=>update({order:e.target.value==='original'?'original':'recommended'})}>
      <option value="recommended">推荐顺序</option><option value="original">按内容规划顺序</option>
-    </select><ChevronDown size={15}/></span></label>
+    </select><ChevronDown size={15}/></span></label>}
   </div>
+  {geo&&<small>按已选子问题的顺序排期，先发布前置文章。可在预览中拖动改期。</small>}
   {weekly?<div className="sb-days" role="group" aria-label="每周发布日">
    <div className="sb-line"><span>发布日</span><small>每周 {rule.weekdays.length} 篇 · 可多选</small></div>
    <div>{[1,2,3,4,5,6,0].map(d=><button key={d} type="button" aria-pressed={rule.weekdays.includes(d)}

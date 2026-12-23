@@ -42,7 +42,7 @@
   gap:4px; padding:4px 6px; line-height:18px; color:#222; background:#f1f1f1; border-radius:4px; border-left:2px solid #444;
 }
 .seo-launch .sb .schedule .schedule-card:hover:enabled { background:#e7e7e7; }
-.schedule[data-mode=月] .schedule-card .schedule-copy > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.schedule[data-mode=月] .schedule-card .schedule-copy > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
 .seo-launch .sb .schedule .schedule-more { font-size:12px; min-height:22px; padding:0 3px; }
 .seo-launch .sb .schedule .schedule-count,.schedule-weekday { display:none; }
 .seo-launch .sb .schedule .schedule-row { padding:12px 16px; border-radius:0; }
@@ -53,7 +53,7 @@
 .schedule[data-mode=系列] .schedule-head > span:last-child { text-align:left; padding-inline:16px; }
 .schedule-agenda { display:grid; align-content:stretch; grid-template-columns:minmax(0,1fr); border-left:1px solid var(--calendar-line); }
 .seo-launch .sb .schedule .schedule-marker { padding:0; width:auto; min-height:0; border-radius:6px; }
-.schedule-seq,.seo-launch .sb .schedule .schedule-count {
+.schedule-seq {
   min-width:24px; padding:2px 4px; min-height:24px; border-radius:6px; text-align:center; font-size:12px; line-height:20px;
   color:white; background:#272727;
 }
@@ -81,8 +81,8 @@
   .schedule-handle { display:none; }
   .schedule-cell { min-height:64px; padding:2px; }
   .schedule[data-mode=月] .schedule-slots { display:none; }
-  .seo-launch .sb .schedule .schedule-count { display:flex; margin:auto; gap:2px; justify-content:center; }
-  .seo-launch .sb .schedule .schedule-count:hover:enabled { background:#555; color:white; }
+  .seo-launch .sb .schedule .schedule-count { display:flex; margin:auto; gap:2px; padding:0; min-height:24px; flex-direction:column; width:100%; }
+  .schedule-count .inna-task-kind { display:grid; padding-inline:1px; margin:0; min-width:0; width:100%; font-size:10px; line-height:14px; }
   .schedule[data-mode=周] :is(.schedule-head,.schedule-week) { display:block; }
   .schedule[data-mode=周] .schedule-head > span { display:none; }
   .schedule[data-mode=周] .schedule-cell { display:flex; align-items:center; padding:8px; gap:8px; }
@@ -91,3 +91,4 @@
   .schedule[data-mode=周] .schedule-cell .schedule-date { flex:none; margin:0; width:72px; }
   .schedule-weekday { display:inline; }
 }
+.schedule-copy .inna-task-kind { margin-right:6px; }

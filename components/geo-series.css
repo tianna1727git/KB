@@ -1,0 +1,60 @@
+#geo-research-review:not([hidden]),.geo-series,.geo-note,.geo-fields,.geo-topic,.geo-final,.geo-setup-fields{
+ display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:16px
+}
+.geo-series,.geo-series-nav,#geo-research-review{min-width:0;overflow-wrap:anywhere}
+.geo-series{scroll-margin:16px;font-size:14px;line-height:22px}
+.geo-series .term-panel{gap:14px}
+.geo-series .geo-fields,.geo-series .geo-note,.geo-series .geo-topic{gap:10px}
+.geo-series-nav,.geo-working,.geo-topic-top,.geo-series summary,.geo-series-nav button,.geo-series .brief-actions{
+ display:flex;align-items:center;gap:8px
+}
+.geo-series-nav,.geo-topic-top{flex-wrap:wrap;justify-content:space-between}
+.geo-working,.geo-series small,#geo-research-review>small{font-size:13px;line-height:21px;color:#666}
+.geo-series :is(b,strong){font-weight:550}
+.geo-series .geo-note p,.geo-series .intent-info p{margin:0}
+.geo-series .intent-info p+p{margin-top:6px}
+.geo-series .geo-note,.geo-series .geo-publish,.geo-series details>.intent-info,.geo-series details>.geo-setup-fields{margin-top:12px}
+.geo-series .geo-note ul{list-style:disc;margin:0;padding-left:18px}
+.geo-series .geo-topic{border-top:1px solid var(--list-divider,#e6e6e6);padding-top:16px}
+.geo-series .geo-fields{padding-left:28px}
+.geo-series [data-locked=true] .geo-fields{padding-left:0}
+.geo-series .geo-topic-top{align-items:flex-start}
+.geo-series .geo-topic-top>label{flex:1 1 300px;font-size:15px;line-height:24px;font-weight:400}
+.seo-launch .geo-series .intent-choice{align-items:flex-start;min-width:0}
+.seo-launch .geo-series .intent-choice input[type=checkbox]{margin-top:4px}
+.geo-series .geo-topic-top small{line-height:24px}
+.geo-series :is(a,summary){color:#444;text-decoration:none}
+.geo-series a{text-decoration:underline;text-underline-offset:3px}
+.geo-series a svg{display:inline-block;vertical-align:middle;margin-left:2px}
+.geo-series summary{font-size:13px;line-height:20px;list-style:none;width:fit-content;max-width:100%}
+.geo-series summary::-webkit-details-marker{display:none}
+.geo-series details[open]>summary svg,.geo-series-nav [aria-expanded=true] svg{transform:rotate(180deg)}
+.geo-series a:hover,.geo-series summary:hover{color:#111;text-decoration:underline;text-underline-offset:3px}
+.geo-series .geo-skipped>summary{font-size:14px}
+.geo-series .geo-skipped>.geo-topic{margin-top:12px}
+.inna-home .seo-launch .geo-series label:not(.intent-choice){font-weight:400;min-width:0;gap:8px}
+.geo-series .plan-options,.geo-series .geo-publish{display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:12px}
+.inna-home .seo-launch .geo-series :is(input:not([type=checkbox]),textarea,select){
+ box-sizing:border-box;font:inherit;font-weight:400;width:100%;min-width:0;max-width:100%;border:1px solid transparent;
+ background:#f5f5f5;color:#222;line-height:22px;padding:8px 12px;border-radius:6px;min-height:40px;
+}
+.inna-home .seo-launch .geo-series .launch-select select{appearance:none;padding-right:36px}
+.inna-home .seo-launch .geo-series textarea{resize:vertical;field-sizing:content}
+.inna-home .seo-launch .geo-series-nav button,.inna-home .seo-launch .geo-series button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;font:400 14px/22px Inter,system-ui,sans-serif;
+ padding:8px 12px;border-radius:6px;min-height:38px;max-width:100%;width:fit-content;border:0;
+ color:#262626;background:#f5f5f5;box-shadow:none;transform:none
+}
+.inna-home .seo-launch .geo-series-nav .launch-back{background:transparent;padding-left:0}
+.inna-home .seo-launch .geo-series button.launch-primary{background:#151515;color:white}
+.inna-home .seo-launch :is(.geo-series,.geo-series-nav) button:enabled:hover{background:#ebebeb;color:#111}
+.inna-home .seo-launch .geo-series button.launch-primary:enabled:hover{background:#292929;color:white}
+.inna-home .seo-launch :is(.geo-series,.geo-series-nav) :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid #444;outline-offset:2px}
+.geo-series .ui-feedback{margin:0}
+@container (max-width:560px){
+ .geo-series .plan-options,.geo-series .geo-publish{grid-template-columns:minmax(0,1fr)}
+ .geo-series .geo-fields{padding:0}
+ .geo-series .geo-topic-top{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+ .geo-series .intent-info{gap:8px 12px}
+ .geo-series .intent-info dt{white-space:nowrap}
+}

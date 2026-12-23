@@ -50,6 +50,8 @@
 .sb-heading b {font-size:18px;font-weight:550;line-height:26px}
 .sb .sb-heading .term-filters {gap:6px}
 .sb .sb-heading .term-filters button {min-height:32px;padding:6px 12px}
+.sb .sb-heading:has(> [aria-label="内容类型"]) {justify-content:space-between}
+.sb :is(.sb-heading,.sb-plans,.sb-drawer) .inna-task-kind {margin-right:8px;vertical-align:1px}
 .seo-launch .sb .sb-setup {gap:20px;padding:20px}
 .sb-setup .sb-grid,.sb-setup .sb-days {gap:12px}
 .sb-setup .sb-days {display:grid;gap:8px}

@@ -4,7 +4,7 @@ import {ChevronLeft,ChevronRight,GripVertical,TriangleAlert} from 'lucide-react'
 import {today,plus,day} from '../lib/studio/seo-board';
 import './content-calendar.css';
 
-export type Entry={id:string;date:string;mode:string;title:string;board:string;keyword:string;status?:string;locked?:boolean};
+export type Entry={id:string;date:string;mode:string;title:string;board:string;keyword:string;status?:string;locked?:boolean;taskType?:'SEO'|'GEO';channel?:string};
 type Mode='系列'|'月'|'周'|'日'|'列表';
 type Props={
  entries:Entry[];date:string;move:(d:string)=>void;open:(e:Entry)=>void;
@@ -64,7 +64,8 @@ export function ContentCalendar({entries,date,move,open,reschedule,preview,anima
  function eventButton(e:Entry,kind:'marker'|'card'|'row'){
   const i=order.get(e)!,canMove=!!reschedule&&!e.locked&&mode!=='列表'&&mode!=='日';
   const marker=kind==='marker',warning=conflict.has(e.date);
-  const title=[e.date,e.keyword,e.mode,e.title,e.status,warning?'当天另有发布任务':''].filter(Boolean).join(' · ');
+  const type=e.taskType||'SEO';
+  const title=[type,e.date,e.keyword,e.mode,e.channel,e.title,e.status,warning?'当天另有发布任务':''].filter(Boolean).join(' · ');
   return <button key={entryKey(e)} type="button" aria-label={marker?'第'+(i+1)+'篇 · '+title:title} title={title}
     className={'schedule-item schedule-'+kind} data-entry={entryKey(e)}
     data-dragging={dragging===e} data-animate={!!animate} tabIndex={marker?-1:undefined}
@@ -77,8 +78,8 @@ export function ContentCalendar({entries,date,move,open,reschedule,preview,anima
     {!marker&&<>
       {kind==='row'&&<time dateTime={e.date}>{mode==='列表'?e.date:short(e.date)}<span>周{weekdays[dayIndex(e.date)]}</span></time>}
       <span className="schedule-copy">
-       <span>{kind==='card'&&e.mode+' · '}{e.title}</span>
-       {kind==='row'&&<span className="schedule-meta">{[!series&&e.keyword,e.mode,e.status].filter(Boolean).join(' · ')}</span>}
+       <span><span className="inna-task-kind" data-kind={type}>{type}</span>{kind==='card'&&e.mode==='优化'&&'优化 · '}{e.title}</span>
+       {kind==='row'&&<span className="schedule-meta">{[!series&&e.keyword,e.mode,type==='GEO'&&e.channel,e.status].filter(Boolean).join(' · ')}</span>}
       </span>
       {warning&&<span className="schedule-warning"><TriangleAlert size={14} aria-hidden="true"/>{kind==='row'&&'同日有其他任务'}</span>}
       {kind==='row'&&canMove&&<GripVertical size={15} aria-hidden="true" className="schedule-handle"/>}
@@ -88,6 +89,8 @@ export function ContentCalendar({entries,date,move,open,reschedule,preview,anima
  function cell(d:string){
   const events=byDate.get(d)||[],markers=mode==='系列';
   const shown=mode==='周'?events:events.slice(0,2);
+  const geo=events.filter(e=>e.taskType==='GEO').length;
+  const types=[{kind:'SEO',count:events.length-geo},{kind:'GEO',count:geo}].filter(t=>t.count);
   return <div key={d} className="schedule-cell" data-date={d} data-target={target===d}
     data-muted={mode==='月'&&!d.startsWith(month)}
     onDragEnter={ev=>over(ev,d)} onDragOver={ev=>over(ev,d)} onDragLeave={ev=>{if(!ev.currentTarget.contains(ev.relatedTarget as Node|null))aim('')}}
@@ -100,8 +103,9 @@ export function ContentCalendar({entries,date,move,open,reschedule,preview,anima
     <div className="schedule-slots">{shown.map(e=>eventButton(e,markers?'marker':'card'))}
      {events.length>shown.length&&<button type="button" className="schedule-more" onClick={()=>inspect(d)}>+{events.length-shown.length}</button>}
     </div>
-    {mode==='月'&&events.length>0&&<button type="button" className="schedule-count" aria-label={'查看'+d+'的'+events.length+'篇文章'+(conflict.has(d)?'，同日有其他任务':'')} onClick={()=>inspect(d)}>
-     {events.length}{conflict.has(d)&&<TriangleAlert size={11} aria-hidden="true"/>}
+    {mode==='月'&&events.length>0&&<button type="button" className="schedule-count" aria-label={'查看'+d+'的'+types.map(t=>t.kind+' '+t.count+'篇').join('、')+(conflict.has(d)?'，同日有其他任务':'')} onClick={()=>inspect(d)}>
+     {types.map(t=><span key={t.kind} className="inna-task-kind" data-kind={t.kind}>{t.kind}{t.count>1&&<span>{t.count}</span>}</span>)}
+     {conflict.has(d)&&<TriangleAlert size={11} aria-hidden="true"/>}
     </button>}
    </div>;
  }

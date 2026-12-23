@@ -1,27 +1,54 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
-import {ChevronRight} from 'lucide-react';
+import {ArrowLeft,ChevronRight,ChevronDown,LoaderCircle} from 'lucide-react';
 import {GeoResults} from './geo-results';
+import {GeoSeries} from './geo-series';
+import type {Board} from '../lib/studio/seo-board';
 type Row=Record<string,any>;
 export type GeoDraft={prompt:string;codes:string[]};
-type Props={busy:boolean;draft?:GeoDraft;onSettings:(draft:GeoDraft)=>void;request:(key:string,body:Row)=>Promise<Row>;modelReady:boolean;onTask:(t:Row)=>void;
+type Props={busy:boolean;draft?:GeoDraft;onSettings:(draft:GeoDraft)=>void;request:(key:string,body:Row)=>Promise<Row>;modelReady:boolean;onBoard:(b:Board)=>void;dirty?:(value:boolean)=>void;inactive?:boolean;
  run:(message:string,fn:()=>Promise<void>)=>Promise<void>;
  Picker:React.ComponentType<{chunks:Row[],selected:string[],change:(ids:string[])=>void,recheck:()=>void}>};
 const toggle=(values:string[],key:string)=>values.includes(key)?values.filter(v=>v!==key):[...values,key];
 
-export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Picker}:Props){
+export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,inactive,run,Picker}:Props){
  const [home,setHome]=useState<Row>(),[error,setError]=useState('');
  const [prompt,setPrompt]=useState(draft?.prompt||''),[codes,setCodes]=useState<string[]>(draft?.codes||['DB','DP']);
  const [study,setStudy]=useState<Row>(),[urls,setUrls]=useState<string[]>([]),[chunks,setChunks]=useState<Row[]>([]);
- const [ids,setIds]=useState<string[]>([]),[channel,setChannel]=useState(''),[title,setTitle]=useState(''),[extra,setExtra]=useState('');
+ const [ids,setIds]=useState<string[]>([]);
+ const [expanded,expand]=useState(true),[action,progress]=useState('');
+ const modified=useRef(false);
+ function mark(changed:boolean){modified.current=changed;dirty?.(changed)}
+ function back(){
+   if(modified.current&&!window.confirm('本次选题调整尚未保存，确定返回任务列表吗？'))return;
+   mark(false);setRefreshError('');setStudy(undefined);
+ }
+ function operate(message:string,fn:()=>Promise<void>){
+   return run(message,async()=>{
+     progress(message);
+     try{await fn()}finally{progress('')}
+   });
+ }
  const load=async()=>setHome(await request('geoHome',{}));
  useEffect(()=>{load().catch(e=>setError(e.message));},[]);
  const refs:Row[]=study?.refs||[],analysis=study?.analysis;
  const [refreshing,setRefreshing]=useState(false),[refreshError,setRefreshError]=useState('');
  const refreshingRef=useRef(false);
+ const wasInactive=useRef(inactive);
+ useEffect(()=>{
+  const returning=wasInactive.current&&!inactive;
+  wasInactive.current=inactive;
+  if(!returning||!study?.fanout?.boardId)return;
+  // The schedule may have been confirmed, or its revision changed, in Calendar.
+  void run('正在同步系列排期…',async()=>{
+   const result=await request('geoRead',{id:study.id});
+   if(result.fanout?.id===study.fanout.id)setStudy(result);
+   else show(result);
+  });
+ },[inactive]);
  const pending=study?.rows.some((r:Row)=>r.status==='处理中');
  async function refresh(){
-  if(!study||!pending||refreshingRef.current||busy)return;
+  if(inactive||!study||!pending||refreshingRef.current||busy)return;
   refreshingRef.current=true;
   setRefreshing(true);setRefreshError('');
   try{
@@ -35,15 +62,18 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
   finally{refreshingRef.current=false;setRefreshing(false);}
  }
  useEffect(()=>{
-  if(!pending||busy||refreshing)return;
+  if(inactive||!home?.configured||!pending||busy||refreshing)return;
   const timer=setInterval(()=>{if(!document.hidden)void refresh();},60000);
   return ()=>clearInterval(timer);
- },[study,busy,refreshing,pending]);
+ },[study,busy,refreshing,pending,inactive,home]);
  const snapshots=chunks.filter(k=>ids.includes(k.id)).map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}));
- const valid=analysis&&JSON.stringify(analysis.snapshots)===JSON.stringify(snapshots)&&JSON.stringify(analysis.samples.map((s:Row)=>s.url))===JSON.stringify(urls);
+ const matching=analysis&&analysis.snapshots.length===snapshots.length&&analysis.snapshots.every((s:Row)=>
+   snapshots.some(v=>v.id===s.id&&v.revision===s.revision&&v.docRevision===s.docRevision&&v.usageRevision===s.usageRevision));
+ const valid=matching&&analysis.samples.length===urls.length&&analysis.samples.every((s:Row)=>urls.includes(s.url));
+ const locked=!!study?.fanout?.confirmed;
  function show(result:Row){
   setStudy(result);setUrls(result.analysis?.samples.map((s:Row)=>s.url)||[]);
-  setChannel('');setTitle('');setExtra('');
+  expand(!result.analysis);mark(false);
  }
  async function open(action:string,body:Row){
   const result=await request(action,body);
@@ -54,17 +84,9 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
   }
   await load();
  }
- function write(){
-  void run('正在创建GEO文章…',async()=>{
-   const task=await request('createTask',{geo:{id:study!.id,analysisId:analysis.id,channel},keyword:study!.prompt,topic:title.trim(),
-    platform:'官网',titleSelection:true,autoProduce:true,supportSnapshots:snapshots,
-    writingRules:'按'+channel+'的文章体例写作，开篇直接回答提示词，按确认的大纲展开。学习笔记只参考组织方式，不作为事实依据，不复制原文。'+extra});
-   onTask(task);
-  });
- }
  if(!home)return <p>{error||'正在读取GEO任务…'}</p>;
  return <>
- {!home.configured&&<div className="geo-setup" role="status">查询前请先配置爱搜API。<button type="button" onClick={()=>onSettings({prompt,codes})}>前往服务设置 →</button></div>}
+ {!study&&!home.configured&&<div className="geo-setup" role="status">查询前请先配置爱搜API。<button type="button" onClick={()=>onSettings({prompt,codes})}>前往服务设置 →</button></div>}
  {!study?<><section className="term-panel brief-editor evidence-picker">
   <label>你希望AI回答什么问题？<textarea className="geo-prompt-input" rows={3} maxLength={200} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="请输入"/></label>
   <div className="term-heading"><strong>选择AI平台</strong><small>已选{codes.length}个平台</small></div>
@@ -83,26 +105,45 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
   )}</div>
  </section>}</>:<>
  <div className="research-prompt geo-question">{study.prompt}</div>
- <GeoResults samples={analysis?.samples} allRefs={refs} key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
+ {analysis&&<div className="geo-series-nav">
+  <button type="button" className="launch-back" disabled={refreshing} onClick={back}><ArrowLeft size={16}/>返回任务列表</button>
+  <button type="button" aria-expanded={expanded} aria-controls="geo-research-review" onClick={()=>expand(!expanded)}>
+   {expanded?'收起':'查看'}平台回答与内容依据 · {urls.length} 篇引用<ChevronDown size={15}/>
+  </button>
+ </div>}
+ <div id="geo-research-review" hidden={!!analysis&&!expanded}>
+  <GeoResults readOnly={locked} canRefresh={!!home.configured} hideBack={!!analysis} samples={analysis?.samples} allRefs={refs} key={study.id} rows={study.rows} platforms={home.platforms} refreshing={refreshing}
    onRefresh={refresh} selected={urls} toggle={url=>setUrls(prev=>toggle(prev,url))}
-   refreshError={refreshError} onBack={()=>{setRefreshError('');setStudy(undefined);}}/>
- {!!refs.length&&<>
- <Picker chunks={chunks} selected={ids} change={setIds} recheck={()=>run('正在检查知识库…',async()=>{
- const items=(await request('writingSupport',{keyword:study.prompt})).items;setChunks(items);setIds(items.map((k:Row)=>k.id));
- })}/>
- <small>{!modelReady?'请先在设置中配置模型。':'勾选1至5篇引用和至少1条知识切片，模型将分析文章结构并推荐发文渠道。无法读取原文时仅参考标题或摘要。'}</small>
- <button className="launch-primary" disabled={refreshing||!modelReady||!ids.length||!urls.length} onClick={()=>run('正在学习引用结构并推荐渠道…',async()=>{
- show(await request('geoAnalyze',{id:study.id,urls,supportSnapshots:snapshots}));
- })}>分析引用</button>
- {valid&&<section className="term-panel brief-editor geo-plan"><div className="geo-plan-group"><div>结构与关键词</div><p>{analysis.learning}</p></div>
- <div className="geo-plan-group"><div>选择发文渠道</div><small>渠道仅为建议，投稿资格需核实。只生成草稿，不自动发布。</small></div>
- {analysis.channels.map((c:Row)=><div className="geo-plan-group" key={c.channel}><label className="intent-choice"><input type="radio" name="channel" checked={channel===c.channel} onChange={()=>{setChannel(c.channel);setTitle(c.title);}}/>{c.channel}</label>
- <p>{c.reason}</p><details><summary>查看文章大纲<ChevronRight size={14} aria-hidden/></summary><ul>{c.outline.map((part:string,i:number)=><li key={i}>{part}</li>)}</ul></details></div>)}
- {channel&&<><label>文章标题<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/></label>
- <label>补充要求<textarea rows={3} value={extra} maxLength={1200} onChange={e=>setExtra(e.target.value)}/></label>
- <button className="launch-primary" disabled={refreshing||!title.trim()||!modelReady} onClick={write}>生成草稿</button></>}
- </section>}
- </>}
+   refreshError={refreshError} onBack={back}/>
+  {!locked&&!!refs.length&&<>
+   <Picker chunks={chunks} selected={ids} change={setIds} recheck={()=>run('正在检查知识库…',async()=>{
+    const items=(await request('writingSupport',{keyword:study.prompt})).items;
+    setChunks(items);setIds(ids.filter(id=>items.some((k:Row)=>k.id===id)));
+   })}/>
+   {!valid&&<>
+    <small>{!modelReady?'请先在设置中配置模型。':analysis?'引用或知识依据已变化，请重新分析后再规划。':'勾选 1 至 5 篇引用和至少 1 条知识切片。模型会学习写法和渠道，无法读取原文时仅参考标题或摘要。'}</small>
+    <div className="brief-actions">
+     <button type="button" className="launch-primary" disabled={refreshing||!modelReady||!ids.length||!urls.length}
+      onClick={()=>{
+       if(study.fanout&&!window.confirm('重新分析会替换当前系列建议和未确认的选题调整，确定继续吗？'))return;
+       void operate('正在学习引用结构并提取渠道建议…',async()=>{
+        show(await request('geoAnalyze',{id:study.id,analysisId:analysis?.id,fanoutId:study.fanout?.id,urls,supportSnapshots:snapshots}));
+        document.querySelector('.inna-main')?.scrollTo(0,0);
+       });
+      }}>{analysis?'重新分析引用':'分析引用'}</button>
+     {analysis&&<button type="button" onClick={()=>{
+       setIds(analysis.snapshots.map((v:Row)=>v.id));setUrls(analysis.samples.map((v:Row)=>v.url));
+     }}>恢复原选择</button>}
+     {!!action&&<span role="status" className="geo-working"><LoaderCircle size={16} className="geo-spin"/>{action}</span>}
+    </div>
+   </>}
+  </>}
+ </div>
+ {analysis&&!valid&&!locked&&!expanded&&<div className="geo-setup" role="status">引用或知识依据已变化。<button type="button" onClick={()=>expand(true)}>重新核对</button></div>}
+ {analysis&&<div hidden={!locked&&!valid}>
+  <GeoSeries key={analysis.id} study={study} chunks={chunks} modelReady={modelReady} request={request}
+   blocked={refreshing} operate={operate} action={action} mark={mark} update={setStudy} onBoard={onBoard}/>
+ </div>}
  </>}
  </>;
 }
