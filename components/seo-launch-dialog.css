@@ -315,12 +315,16 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .evidence-picker .evidence-tools,.picked-source { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .evidence-tools input[type=search] { flex:1 1 200px; }
 .seo-launch .evidence-picker :is(button,select,input[type=search],textarea) {
-  min-height:36px; padding:7px 12px; font:inherit; border:1px solid #dedede; border-radius:6px; width:auto;
+  min-height:36px; padding:7px 12px; font:inherit; border:1px solid #dedede; border-radius:6px;
 }
 .seo-launch .evidence-picker button { display:inline-flex; align-items:center; gap:6px; font-size:13px; line-height:20px; }
 .seo-launch .evidence-picker button:hover:enabled { background:#efefee; color:#171717; }
 .seo-launch .evidence-picker button:is(.launch-primary,[aria-pressed=true]) { background:#171717; border-color:#171717; color:white; }
+.seo-launch .evidence-picker :is(button,input[type=search]) { width:auto; }
 .seo-launch .evidence-picker :is(select,textarea) { width:100%; min-width:0; }
+.seo-launch .evidence-picker .launch-controls .launch-select > select {
+  box-sizing:border-box; width:100%; max-width:100%; padding-right:38px; appearance:none;
+}
 .seo-launch .evidence-picker textarea { line-height:1.7; resize:vertical; background:#fafafa; }
 .evidence-picker .evidence-list { max-height:min(440px,55dvh); overflow:auto; scrollbar-gutter:stable; }
 .evidence-row { display:grid; grid-template-columns:18px minmax(0,1fr); align-items:start; gap:12px; padding:12px; border-bottom:1px solid #eaeaea; }
