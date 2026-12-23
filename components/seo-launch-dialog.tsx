@@ -490,11 +490,6 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
         {report.demand?.expansions?.map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回 {item.count} 个长尾词，已合并去重。</small>)}
         {!!report.expansionIdeas?.length&&(report.demand?.expansions?.length||0)<3&&<ExpansionIdeas key={report.savedAt} ideas={report.expansionIdeas} used={report.demand?.expansions?.length||0} onQuery={expandTerm}/>}
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
-        <details className="research-evidence match-history"><summary>研究记录 · 自动匹配 {report.articleCount??0} 篇外部文章（不自动加入写作参考）<ChevronDown size={15}/></summary>
-          <p>按「{keyword}」匹配已启用外部信源的标题、正文或摘要，研究窗口为近{report.days||15}天{report.researchBasis?.officialDocumentsIncluded?'，官网产品文档可跨时段匹配':''}，最多采用16篇。</p>
-          {(report.researchBasis?.sources||[]).filter((r:Row)=>!r.isOwned).map((r:Row)=><p key={r.id}>{r.name} · {r.inventoryCount!=null?'库内'+r.inventoryCount+'篇 · 匹配'+r.matchedArticleCount+'篇 · ':''}本轮采集{r.collectedArticleCount??'—'}篇 · 本次采用{r.analyzedArticleCount??0}篇{r.lastError?' · '+r.lastError:''}</p>)}
-          {report.researchBasis?.matches?.map((a:Row)=><details key={a.url}><summary>{a.title} · {a.used?'已采用':'超出本次采用上限'}</summary><p>{a.excerpt}</p><a href={a.url} target="_blank" rel="noreferrer">{a.source} · 查看原文</a></details>)}
-        </details>
       </>}
       {step==='intent'&&<>
         {!!report.keywordClusters?.length&&<small>已选{indices.length}/{groups.length}个意图，可多选。按业务匹配和综合得分排序，待验证项需人工核对。</small>}
