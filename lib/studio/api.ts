@@ -237,7 +237,8 @@ export async function api(req:Request,env:any){try{
    if(w?.article?.id!==old.article.id)fail('选题已变化',409);
    const mode=field(w.mode,4),url=field(w.url);
    if(board.confirmed&&(mode!==old.mode||url!==old.url))fail('已确认的页面分配不能直接覆盖');
-   const item={article:old.article,mode,url,date:field(w.date,10),live:field(w.live),published:field(w.published,10),pv:field(w.pv,9),uv:field(w.uv,9)};
+   if(mode!=='待核对'&&mode!=='新增'&&mode!=='优化'&&mode!=='保留')fail('请逐篇确认新增、优化或保留');
+   const item:Work={article:old.article,mode,url,date:field(w.date,10),live:field(w.live),published:field(w.published,10),pv:field(w.pv,9),uv:field(w.uv,9)};
    if(w.brief){
     if(!old.brief)fail('请先生成Brief');
     return {...item,brief:readBrief(w.brief)};
