@@ -1,3 +1,4 @@
+import {editorial,related} from './sourcing-editorial.mjs';
 import {official,seed,issue,today,actionable,type Work,type Page} from './seo-board';
 import {scopeAllows} from './official-site.mjs';
 import {planError,type Article} from './content-plan';
@@ -331,7 +332,7 @@ export async function api(req:Request,env:any){try{
   const keyword=String(b.keyword||'').trim();
   const {saved,notes,group,article,work}=await briefContext(keyword);
   const evidence=await selectedSupport(keyword);
-  const input={keyword,platform:'官网',audience:saved.audience,
+  const input={keyword,editorial:editorial(keyword),compareWith:article?related(article.title,article.keywords).map(({name,url,format})=>({name,url,format})):[],platform:'官网',audience:saved.audience,
    plannedArticle:article&&{operation:work?.mode,originalPage:work?.url,title:article.title,keywords:article.keywords,kind:article.kind,
     intents:article.groups.map(n=>saved.report.keywordClusters?.[n]?.name||keyword)},
    intent:group?{name:group.name,reason:group.reason,coreKeyword:group.coreKeyword,relatedKeywords:group.relatedKeywords?.slice(0,30)}:keyword,
@@ -339,7 +340,7 @@ export async function api(req:Request,env:any){try{
    evidence:evidence.map(({title,excerpt,sourceName}:R)=>({title,excerpt,sourceName})),
    previous:b.previous?readBrief(b.previous):undefined};
   const output=await modelJSON(await resolveModelEnv(env,uid),messages('研究策划 Agent',input,
-   '为官网SEO文章制作一份可编辑的写作Brief。有plannedArticle时以其标题、文章类型、覆盖关键词与所选意图为范围，规划不作为事实。优化文章时在补充要求中列出原页面链接和建议核对的更新点，不假定已读取原文。围绕选定搜索意图，区分采购付款与卖家收款。仅用所选切片作为事实素材，笔记只参考结构和表达。没有证据的品牌功能、案例和数字不写，缺口列入补充要求。若有旧稿，保留用户要求并改进角度。仅返回JSON，所有值均为字符串：{title:推荐标题最多100字,intent:搜索意图最多150字,angle:核心问题最多200字,secondaryKeywords:次级关键词用顿号分隔最多200字,outline:文章结构每行一个小标题最多1000字,brand:品牌切入点最多200字,requirements:补充要求最多500字}'),2400);
+   '为官网SEO文章制作一份可编辑的写作Brief。有plannedArticle时以其标题、文章类型、覆盖关键词与所选意图为范围，规划不作为事实。按editorial.method组织，先明确读者要做什么决定。compareWith是相似问题，写明本文新增价值和适合的内链；不要把旧文作为事实、流量或产品资格证据。优化文章时在补充要求中列出原页面链接和建议核对的更新点，不假定已读取原文。围绕选定搜索意图，区分采购付款与卖家收款。仅用所选切片作为事实素材，笔记只参考结构和表达。没有证据的品牌功能、案例和数字不写，缺口列入补充要求。若有旧稿，保留用户要求并改进角度。仅返回JSON，所有值均为字符串：{title:推荐标题最多100字,intent:搜索意图最多150字,angle:核心问题最多200字,secondaryKeywords:次级关键词用顿号分隔最多200字,outline:文章结构每行一个小标题最多1000字,brand:品牌切入点最多200字,requirements:补充要求最多500字}'),2400);
   const brief=readBrief(article?{...output,title:article.title}:output,true);
   if(work){
    const items=saved.items.map((w:Work)=>w===work?{...w,brief}:w);

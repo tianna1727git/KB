@@ -121,7 +121,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
       await inventory();
       if(errors.length)error(errors.join('；'));else msg('官网索引已更新');
     })}>更新官网索引</button>}</div>
-   <small>仅比对已启用的payoneer.cn信源标题和正文前600字。未命中时请人工核对，可手动填写官网链接。{!sources.length&&'可在Sources启用官网信源。'}</small>
+   <small>比对已启用的payoneer.cn信源标题及正文前600字，1688另参考已发布的专题目录。未命中时请人工核对，可手动填写官网链接。{!sources.length&&'可在Sources启用官网信源。'}</small>
    {items.map(w=>{
     const candidates=match(w.article,pages);
     return <section key={w.article.id} className="term-panel">

@@ -1,4 +1,5 @@
 'use client';
+import {coverage,gaps,hub,product,sourcing,related} from '../lib/studio/sourcing-editorial.mjs';
 import {useState} from 'react';
 import {ChevronDown,Plus} from 'lucide-react';
 import {combine,kinds,priorities,terms,type Article,type Plan} from '../lib/studio/content-plan';
@@ -11,7 +12,7 @@ function Choice({label,value,options,change}:{label:string;value:string;options:
   </span></label>;
 }
 
-export function PlanEditor({plan,change,names,initial,error}:{plan:Plan;change:(p:Plan)=>void;names:Record<number,string>;initial:number;error:string}){
+export function PlanEditor({keyword,plan,change,names,initial,error}:{keyword:string;plan:Plan;change:(p:Plan)=>void;names:Record<number,string>;initial:number;error:string}){
   const [undo,setUndo]=useState<Plan|null>(null);
   const [collapsed,setCollapsed]=useState<number[]>([]);
   const [warning,setWarning]=useState('');
@@ -35,6 +36,33 @@ export function PlanEditor({plan,change,names,initial,error}:{plan:Plan;change:(
       {undo&&<button type="button" onClick={()=>{change(undo);setUndo(null);}}>撤销上次操作</button>}
     </div>
     <small>依据所选意图和研究选题去重。勾选要纳入规划的文章，下一步核对官网并排期。合并时保留当前篇的标题。</small>
+    {sourcing(keyword)&&<section className="term-panel">
+      <details><summary>官网已发布 · {coverage.length}篇<ChevronDown size={15}/></summary>
+        <div className="plan-fields">
+          {coverage.map(x=><div key={x.url}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} · {x.question} ↗</a>
+            <small>{x.format}</small></div>)}
+          <div className="plan-row"><a href={hub} target="_blank" rel="noopener noreferrer">查看专题↗</a>
+            <a href={product} target="_blank" rel="noopener noreferrer">核对产品条件↗</a></div>
+        </div>
+      </details>
+      <details><summary>待验证的实操选题<ChevronDown size={15}/></summary>
+        <div className="plan-fields">
+        <small>根据已发布文章梳理，未验证搜索需求。加入当前合并目标所在的意图组，之后可编辑。</small>
+        {gaps.map((g,i)=>{
+          const existing=plan.items.some(a=>a.title===g.title||g.pattern.test(a.title));
+          return <div key={g.title} className="plan-item">
+            <span>{g.title}</span><small>{g.reason}</small>
+            <div className="plan-tools"><button type="button" disabled={existing||plan.items.length>=50} onClick={()=>{
+              const group=current?.groups[0]??plan.groups[0];
+              setCollapsed(collapsed.filter(n=>n!==group));
+              const id='gap:'+i+':'+Date.now();
+              update([...plan.items,{id,groups:[group],title:g.title,reason:'待验证 · '+g.reason,kind:'专题文章',priority:'中',keywords:g.title.split('，')[0],included:true}],id,true);
+            }}>{existing?'已有相似选题':'加入规划'}</button></div>
+          </div>;
+        })}
+        </div>
+      </details>
+    </section>}
     {plan.groups.map(n=>{
       const list=plan.items.filter(a=>a.groups[0]===n);
       const all=list.length>0&&list.every(a=>a.included);
@@ -59,6 +87,7 @@ export function PlanEditor({plan,change,names,initial,error}:{plan:Plan;change:(
             <small>{a.kind} · {a.priority}优先级</small>
           </div>
           <small>{a.reason}</small>
+          {sourcing(keyword)&&related(a.title,a.keywords).slice(0,2).map(x=><small key={x.url}>相近原文：<a href={x.url} target="_blank" rel="noopener noreferrer">{x.name}↗</a> · {x.format}</small>)}
           {a.groups.length>1&&<small>同时覆盖：{a.groups.slice(1).map(i=>names[i]).join('、')}</small>}
           <details open={a===current}>
             <summary>编辑选题 · {terms(a.keywords).length}个关键词<ChevronDown size={15}/></summary>

@@ -526,7 +526,7 @@ export function SeoLaunchDialog({draft,onGeoSettings,request,modelReady,onTask,o
         </details>
         {!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
         </>}
-      {step==='plan'&&initial&&<PlanEditor plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
+      {step==='plan'&&initial&&<PlanEditor keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
         names={Object.fromEntries(indices.map(i=>[i,groups[i]?.name||groups[i]?.coreKeyword||keyword]))}
         initial={initial.items.length} error={problem}/>}
       {step==='board'&&<SeoBoard initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}

@@ -18,7 +18,7 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
   for(const index of groups){
     const group=report.keywordClusters?.[index]||{};
     const core=group.coreKeyword||keyword;
-    const topics:Row[]=(group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim());
+    const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim());
     const entries=topics.length?topics:[{title:group.name||core,reason:group.reason||'暂无分组，先围绕原关键词规划一篇。'}];
     entries.forEach((topic,pos)=>{
       const title=topic.title.trim().slice(0,200);
@@ -28,7 +28,7 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
       const item:Article={id:index+':'+pos,groups:[index],title,
         kind:/常见问题|FAQ|问答/i.test(title)?'常见问题':pos?'专题文章':'主题指南',
         priority:grade==='A'?'高':grade==='C'?'低':'中',
-        reason:String(topic.reason||topic.angle||group.reason||'围绕该搜索意图单独展开。').slice(0,300),
+        reason:[topic.readerProblem,topic.newContentNeeded||topic.reason||topic.angle||group.reason||'围绕该搜索意图单独展开。'].filter(Boolean).join(' · ').slice(0,300),
         keywords:words.join('、').slice(0,800),included:true};
       // Shared titles or the same focus and angle should not create duplicate work.
       const same=items.findIndex(i=>normalize(i.title)===normalize(title)||

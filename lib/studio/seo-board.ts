@@ -1,3 +1,4 @@
+import {related} from './sourcing-editorial.mjs';
 import type {Article,Plan} from './content-plan';
 type Row=Record<string,any>;
 export type Page={title:string;url:string;excerpt:string};
@@ -18,12 +19,16 @@ const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！�
 const words=(a:Article)=>[...new Set(a.keywords.split(/[、,，\n]/).map(clean).filter(Boolean))];
 export function match(a:Article,pages:Page[]){
   const title=clean(a.title),keys=words(a).filter(k=>k.length>=2);
-  return pages.map(p=>{
+  const matches=related(a.title,a.keywords);
+  const pool=[...pages];
+  for(const x of matches)if(!pool.some(p=>p.url.replace(/\/$/,'')===x.url.slice(0,-1)))pool.push({url:x.url,title:x.question,excerpt:''});
+  return pool.map(p=>{
     const t=clean(p.title),body=clean(p.excerpt);
     const hits=keys.filter(k=>t.includes(k)),other=keys.filter(k=>!hits.includes(k)&&body.includes(k));
     const exact=t===title;
-    return {...p,score:(exact?1000:0)+hits.length*5+other.length,
-      reason:exact?'标题一致':hits.length?'标题包含：'+hits.join('、'):'正文包含：'+other.join('、')};
+    const same=matches.find(x=>x.url.slice(0,-1)===p.url.replace(/\/$/,''));
+    return {...p,score:(exact?1000:0)+(same?100:0)+hits.length*5+other.length,
+      reason:exact?'标题一致':same?'专题相关：'+same.name+'。核对原文后决定保留或优化。':hits.length?'标题包含：'+hits.join('、'):'正文包含：'+other.join('、')};
   }).filter(p=>p.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
 }
 export function seed(plan:Plan,pages:Page[]):Work[]{
