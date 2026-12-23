@@ -406,7 +406,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
 
   const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')go('plan');else if(step==='plan')schedule();};
   const content=<>
-    <header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>
+    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">{headings.board}</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     <fieldset disabled={!!busy&&step!=='brief'}>
       {workspace&&step!=='geo'&&step!=='board'&&keyword&&<div className="research-prompt"><strong>{keyword}</strong>{audience&&<small>目标读者 · {audience}</small>}</div>}
       {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}

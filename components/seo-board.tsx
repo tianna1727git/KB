@@ -43,8 +43,19 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
  const feedback=<>{progress&&<div role="status" className="sb-wait"><LoaderCircle size={16}/>{progress}</div>}
  {err&&<UIFeedback tone="error">{err}</UIFeedback>}{status&&<small role="status">{status}</small>}</>;
  if(!board)return <div className="sb">{feedback}
-   {!list.length&&!progress&&<p>暂无规划。完成SEO研究后，在内容规划中核对官网。</p>}
-   {list.map(b=><button className="sb-line" key={b.id} onClick={()=>run('正在打开…',()=>open(b.id))}>{b.keyword}<small>{b.total}篇 · {b.updated.slice(0,10)}</small><ChevronRight size={16}/></button>)}
+   <div className="inna-list-panel sb-plans"><div className="table-wrap">
+    <table className="inna-records" aria-label="内容规划列表">
+     <thead><tr><th scope="col">主题</th><th scope="col">文章数</th><th scope="col">更新日期</th><th scope="col">操作</th></tr></thead>
+     <tbody>{list.map(b=><tr key={b.id} onClick={()=>{if(!progress)void run('正在打开…',()=>open(b.id))}}>
+       <td title={b.keyword}>{b.keyword}</td>
+       <td>{b.total}</td>
+       <td><time dateTime={b.updated}>{b.updated.slice(0,10)}</time></td>
+       <td><button type="button" aria-label={'查看：'+b.keyword} disabled={!!progress}>查看<ChevronRight aria-hidden="true" size={14}/></button></td>
+     </tr>)}
+     {!list.length&&!progress&&!err&&<tr><td colSpan={4}>暂无规划。完成SEO研究后，在内容规划中核对官网。</td></tr>}
+     </tbody>
+    </table>
+   </div></div>
    {err&&<button onClick={()=>run('正在重试…',load)}>重试</button>}</div>;
  const b=board,{items,config,confirmed}=b;
  const queue=items.filter(actionable).sort((a,c)=>a.date.localeCompare(c.date));
