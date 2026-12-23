@@ -52,3 +52,41 @@ test('similar site pages are advisory, and valid titles are preserved',()=>{
  assert.ok(titleReview(plan.items[0],[], '1688跨境直采', report).tips.some(t=>t.includes('官网')));
  assert.equal(planError(plan,0,'1688跨境直采',report),'');
 });
+
+test('combining keeps the first spelling and the selected groups; edits survive a JSON round trip',()=>{
+ const [a,b]=propose({topics:[{title:'1688换汇流程'},{title:'1688采购支付流程'}]},'1688',[-1]).items;
+ a.keywords='采购、ＣＮＨ';a.groups=[0];
+ b.keywords='cnh、付款、采购';b.groups=[0,1];
+ const merged=combine([a,b]);
+ assert.equal(merged.keywords,'采购、ＣＮＨ、付款');
+ assert.deepEqual(merged.groups,[0,1]);
+ assert.equal(b.keywords,'cnh、付款、采购');
+ merged.intent='如何为采购订单核算付款成本？';
+ const plan=JSON.parse(JSON.stringify({items:[merged],current:a.id,groups:[0,1]}));
+ assert.equal(planError(plan,2,'1688'),'');
+ plan.items[0].intent=' ';
+ assert.match(planError(plan,2,'1688'),/搜索意图/);
+});
+test('nearby topics are suggested for review without automatically joining different articles',()=>{
+ const plan=propose({topics:[
+  {title:'跨境采购的汇兑损失怎么算？',recommendedKeyword:'汇兑损失'},
+  {title:'如何计算1688订单的汇兑损失？',recommendedKeyword:'汇兑损失'}
+ ]},'1688',[-1]);
+ const [a,b]=plan.items;
+ assert.equal(titleReview(a,plan.items,'1688',{}).nearId,b.id);
+ b.included=false;
+ assert.equal(titleReview(a,plan.items,'1688',{}).nearId,undefined);
+});
+test('an outdated procurement cluster cannot inject quote traffic into article suggestions',()=>{
+ const topic='1688跨境直采',quote='离岸人民币对美元汇率';
+ const group={name:'离岸人民币与汇兑损失',coreKeyword:quote,relatedKeywords:['美元人民币离岸价实时汇率'],topicIndices:[0]};
+ const report={keywordClusters:[group],topics:[{title:'离岸人民币美元汇率实时行情',recommendedKeyword:quote}]};
+ assert.equal(propose(report,topic,[0]).items.length,0);
+ group.relatedKeywords.push('汇兑损失','离岸人民币');
+ const plan=propose(report,topic,[0]);
+ assert.equal(plan.items[0].keywords,'汇兑损失、离岸人民币');
+ assert.match(plan.items[0].title,/汇兑损失/);
+ assert.equal(planError(plan,1,topic,report),'');
+ plan.items[0].keywords+='、'+quote;
+ assert.match(planError(plan,1,topic,report),/行情/);
+});

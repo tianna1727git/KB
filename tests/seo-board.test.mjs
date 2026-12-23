@@ -35,3 +35,16 @@ test('calibration requires explicit inputs, zeros survive and shared demand is c
   assert.equal(result.missing,2);
   assert.equal(forecast(items,report,{...config,factor:''}).pv,null);
 });
+
+test('legacy planned quotes do not affect business traffic estimates',()=>{
+ const quote='美元兑离岸人民币汇率';
+ const report={campaign:{topic:'1688跨境直采'},keywordClusters:[{keywordData:[
+  {keyword:quote,pcEstimate:20000,mobileEstimate:8000},
+  {keyword:'采购换汇成本',pcEstimate:80,mobileEstimate:20}
+ ]}]};
+ const result=forecast([{article:{keywords:quote+'、采购换汇成本'}}],report,config);
+ assert.equal(result.total,1);
+ assert.equal(result.pv,20);
+ assert.equal(result.uv,10);
+ assert.equal(forecast([{article:{keywords:quote}}],report,config).pv,null);
+});

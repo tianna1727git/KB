@@ -74,7 +74,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
    {err&&<button onClick={()=>run('正在重试…',load)}>重试</button>}</div>;
  const b=board,{items,config,confirmed}=b;
  const queue=items.filter(actionable).sort((a,c)=>a.date.localeCompare(c.date));
- const stats=forecast(items,b.report,config);
+ const stats=forecast(items,b.report,config,b.keyword);
  const validation=issue(items,config,confirmed);
  function edit(part:Partial<Board>){set({...b,...part});flag(true);msg('');error('');}
  function patch(w:Work,part:Partial<Work>){edit({items:items.map(i=>i===w?{...w,...part}:i)});}

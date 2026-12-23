@@ -6,6 +6,7 @@ import './seo-launch-dialog.css';
 import {SeoBoard} from './seo-board';
 import type {Board} from '../lib/studio/seo-board';
 import {PlanEditor} from './seo-plan-editor';
+import {isQuoteOnly,screenCampaignRows} from '../lib/studio/campaign-intent.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {propose,planError,type Plan} from '../lib/studio/content-plan';
 import {spring} from './sidebar-springs';
@@ -140,7 +141,7 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
       {score!=null&&<small className="intent-detail">业务相关性{fmt(breakdown.business)}/35 · PC流量{fmt(breakdown.traffic)}/30 · 转化潜力{fmt(breakdown.conversion)}/15 · 读者匹配{fmt(breakdown.persona)}/10 · SEO机会{fmt(breakdown.seo)}/10{source&&<span>知识切片：{source}</span>}<span>PC按本轮通过验证的最高值对数折算。缺失项不加分，移动预估仅供参考。</span></small>}
       <div className="candidate-scroll"><table className="inna-records candidate-table" aria-label={group.coreKeyword+'分组依据'}>
         <thead><tr><th>关键词</th><th>业务相关性</th><th>PC预估</th><th>移动预估</th></tr></thead>
-        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{r.keyword}</td><td>{fitLabels[r.grade]||'—'}{r.ignored&&' · 未计入'}</td>
+        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{r.keyword}</td><td>{r.reason||fitLabels[r.grade]||'—'}{r.ignored&&' · 未计入'}</td>
           <td>{r.pc==null||r.pc===''?'—':r.pc}</td><td>{r.mobile==null||r.mobile===''?'—':r.mobile}</td></tr>)}</tbody>
       </table></div>
       <small>PC和移动预估仅汇总与当前产品匹配的核心业务词和场景词，组内去重，不等于月搜索量。0为实际返回值，—为缺失，不加分。</small>
@@ -231,7 +232,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   const [version,setVersion]=useState(''),[savedPlan,setSavedPlan]=useState('');
   function resetPlan(item?:Row,data:Row=item?.report||{}){
     const plan:Plan|undefined=item?.contentPlan;
-    const ranked:Row[]=rankIntents(data);
+    const ranked:Row[]=rankIntents(data,item?.keyword||data.campaign?.topic||data.keyword);
     const defaults=ranked.filter(r=>r.qualified).slice(0,data.campaign?.seeds?.length>1?6:1).map(r=>r.index);
     const saved=plan?.groups??[];
     const retained=saved.filter((i:number)=>ranked.some(r=>r.index===i&&!r.excluded));
@@ -242,8 +243,12 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   }
   const [board,setBoard]=useState<Board>(),[unsaved,setUnsaved]=useState(false);
   const stopping=useRef(false);
+  const groups:Row[]=report.keywordClusters||[];
+  const indices=groups.length?groups.map((_,i)=>i).filter(i=>chosen.includes(i)):[-1];
+  const key=indices.join(',');
+  const planDirty=step==='plan'&&!!plans[key]&&JSON.stringify(plans[key])!==savedPlan;
   function leave(fn:()=>void){
-    if(!(unsaved||dirty||suggestion)||window.confirm('还有未保存的修改，确定离开吗？')){setUnsaved(false);fn();}
+    if(!(unsaved||planDirty||dirty||suggestion)||window.confirm('还有未保存的修改，确定离开吗？')){setUnsaved(false);fn();}
   }
   const [siteNotice,setSiteNotice]=useState('');
   const [guides,setGuides]=useState(false);
@@ -279,9 +284,9 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   const workspace=step==='geo'||step==='pending'||researchSteps.some(([id])=>id===step);
   useEffect(()=>{
     if(!leaveGuard||!workspace)return;
-    leaveGuard.current=()=>!busy&&(!(unsaved||dirty||suggestion)||window.confirm('还有未保存的修改，确定离开吗？'));
+    leaveGuard.current=()=>!busy&&(!(unsaved||planDirty||dirty||suggestion)||window.confirm('还有未保存的修改，确定离开吗？'));
     return ()=>{leaveGuard.current=null;};
-  },[leaveGuard,workspace,busy,unsaved,dirty,suggestion]);
+  },[leaveGuard,workspace,busy,unsaved,planDirty,dirty,suggestion]);
   const heading=useRef<HTMLHeadingElement>(null);
   const mounted=useRef(false);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
@@ -341,6 +346,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   function addSeeds(){
     const words=custom.split(/[、,，\n]/).map(s=>s.trim()).filter(Boolean);
     const clean=(word:string)=>word.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+    if(words.some(s=>isQuoteOnly(s,keyword))){setError('请将行情查询词换成与本次业务相关的问题，如采购换汇成本。');return;}
     const next=[...seeds],rows=[...ideas];
     for(const word of words){
       const existing=rows.find(r=>clean(r.word)===clean(word));
@@ -387,7 +393,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   }
   async function loadArticles(page:number,windowDays=period,mode=scope,include=guides){
     const params=new URLSearchParams({view:'seo-browser',sourceId,q:mode==='all'?'':keyword.trim(),days:String(windowDays),page:String(page),includeGuides:include?'1':'0'});
-    if(mode!=='all')for(const s of report.campaign?.seeds||[])params.append('seed',s);
+    if(mode!=='all')for(const s of report.campaign?.seeds||[])if(!isQuoteOnly(s,keyword))params.append('seed',s);
     setArticles(await request('insights?'+params));
   }
   function browse(page=1,windowDays=period,mode=scope,include=guides){
@@ -445,11 +451,8 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
       if(step==='analysis'||step==='sources')go('intent');
     });
   }
-  const groups:Row[]=report.keywordClusters||[];
   const uncovered:string[]=report.campaign?.seeds.filter((s:string)=>!groups.some(g=>g.seeds?.includes(s)))||[];
-  const ranked:Row[]=step==='intent'?rankIntents(report):[];
-  const indices=groups.length?groups.map((_,i)=>i).filter(i=>chosen.includes(i)):[-1];
-  const key=indices.join(',');
+  const ranked:Row[]=step==='intent'?rankIntents(report,keyword):[];
   const initial=step==='plan'?propose(report,keyword,indices):undefined;
   const plan=plans[key]||initial;
   const problem=step==='plan'?planError(plan,groups.length,keyword,report):'';
@@ -475,8 +478,9 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   }
   const back:Partial<Record<Step,Step>>={pending:'seeds',seeds:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'seeds',intent:'analysis',sources:'intent',plan:'sources',board:board?'plan':undefined};
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
-  const candidates:Row[]=report.demand?.keywords||[];
+  const candidates:Row[]=screenCampaignRows(report.demand?.keywords||[],keyword);
 
+  const expansionIdeas=(report.expansionIdeas||[]).filter((s:string)=>!isQuoteOnly(s,keyword));
   const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')void run('正在保存内容依据…',async()=>{await saveNotes();go('plan')});else if(step==='plan')schedule();};
   const content=<>
     {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">{headings.board}</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
@@ -568,7 +572,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
         <p><small>Innatia</small>{report.observations?.[0]?.replace(/A\s*[/／]\s*B级(?:长尾词)?/g,'核心业务词和场景相关词')||'本轮研究返回了'+candidates.length+'个候选词。'}</p>
         <CandidateTerms key={report.savedAt} rows={candidates} note={report.demand?.note}/>
         {report.demand?.expansions?.map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回 {item.count} 个长尾词，已合并去重。</small>)}
-        {!!report.expansionIdeas?.length&&(report.demand?.expansions?.length||0)<3&&<ExpansionIdeas key={report.savedAt} ideas={report.expansionIdeas} used={report.demand?.expansions?.length||0} onQuery={expandTerm}/>}
+        {!!expansionIdeas.length&&(report.demand?.expansions?.length||0)<3&&<ExpansionIdeas key={report.savedAt} ideas={expansionIdeas} used={report.demand?.expansions?.length||0} onQuery={expandTerm}/>}
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
@@ -659,7 +663,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
         </details>}
       {step==='plan'&&initial&&<PlanEditor report={report} keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
         names={Object.fromEntries(indices.map(i=>[i,groups[i]?.name||groups[i]?.coreKeyword||keyword]))}
-        initial={initial.items.length} error={problem}/>}
+        error={problem}/>}
       {step==='board'&&<SeoBoard initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}
       {stageIndex>0&&step!=='board'&&<>
         {!!report.dialogue?.length&&<section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section>}

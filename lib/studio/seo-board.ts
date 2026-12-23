@@ -1,3 +1,4 @@
+import {isQuoteOnly} from './campaign-intent.mjs';
 import {related} from './sourcing-editorial.mjs';
 import type {Article,Plan} from './content-plan';
 type Row=Record<string,any>;
@@ -72,7 +73,7 @@ export function issue(items:Work[],config:Settings,confirmed:boolean){
 }
 
 // Calibrate against a comparable cohort. Estimates have no assumed daily/monthly unit.
-export function forecast(items:Work[],report:Row,config:Settings){
+export function forecast(items:Work[],report:Row,config:Settings,topic=report.campaign?.topic||report.keyword){
   const data=new Map<string,{pc:number|null;mobile:number|null}>();
   function read(v:unknown){
     if(typeof v!=='number'&&typeof v!=='string'||String(v).trim()==='')return null;
@@ -88,7 +89,7 @@ export function forecast(items:Work[],report:Row,config:Settings){
   const used=new Set<string>();
   const calibrated=numeric(config.factor)&&+config.factor>0;
   const rows=items.map(w=>{
-    const keys=words(w.article),unique=keys.filter(k=>!used.has(k));
+    const keys=words(w.article).filter(k=>!isQuoteOnly(k,topic)),unique=keys.filter(k=>!used.has(k));
     unique.forEach(k=>used.add(k));
     let pc=0,mobile=0,count=0;
     for(const key of unique){
