@@ -306,7 +306,10 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .research-workspace .research-chat .research-user { margin-inline-start:auto; width:fit-content; max-width:85%; background:var(--list-surface); border-radius:16px; }
 .research-workspace .research-reply textarea { border:0; background:white !important; box-shadow:none; }
 .inna-home .research-workspace fieldset > button { justify-self:start; width:fit-content; max-width:100%; padding:8px 12px; border-radius:6px; }
-.inna-home .research-workspace button.launch-back { padding:6px 10px; }
+.inna-home .research-workspace > footer button.launch-back {
+  display:inline-flex; align-items:center; justify-content:flex-start; gap:8px;
+  padding:6px 10px 6px 0; min-height:36px; width:fit-content;
+}
 
 .seo-launch .keyword-prompt>.ui-feedback{margin:8px 0 0}
 .seo-launch .keyword-prompt :is(textarea,select)[aria-invalid=true]{outline:1px solid #bd3737!important;outline-offset:2px!important}
@@ -360,7 +363,7 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .seo-launch .brief-editor textarea:focus { outline:2px solid #555; outline-offset:2px; }
 .seo-launch .brief-editor details { padding-top:12px; border-top:1px solid #eee; font-size:14px; }
 .seo-launch .brief-editor details details { margin:10px 0 0 16px; }
-.seo-launch .brief-actions { justify-content:flex-end; }
+.seo-launch .brief-actions { justify-content:flex-start; }
 .seo-launch .brief-actions button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; padding:8px 16px; border-radius:8px; font-size:14px; }
 @media(max-width:560px) {
   .seo-launch .brief-editor { padding:14px; }
@@ -377,13 +380,20 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .geo-setup{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:12px 16px;background:#f6f6f6;border-radius:8px;color:#555;font-size:14px;line-height:22px}
 .geo-setup button{color:#222;font:inherit;font-weight:500;text-decoration:underline;text-underline-offset:3px;border:0;background:transparent;padding:0;cursor:pointer}
 
-.inna-home .research-workspace[data-step="analysis"] > p[role="status"] {
-  margin:16px 0 0;
+.inna-home .research-workspace > fieldset > small,
+.inna-home .research-workspace > p[role="status"] {
+  margin:0;
   font-size:13px;
   font-weight:400;
   line-height:20px;
   color:#626262;
 }
-.inna-home .research-workspace[data-step="analysis"] > p[role="status"] + footer {
+.inna-home .research-workspace > p[role="status"] {
   margin-top:16px;
+}
+.inna-home .research-workspace > footer {
+  justify-content:flex-start;
+  flex-wrap:wrap;
+  gap:16px;
+  margin-block:16px;
 }
