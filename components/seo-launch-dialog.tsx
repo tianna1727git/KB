@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
-import {ArrowUp, ArrowLeft, Bookmark, Plus, ChevronLeft, ChevronRight, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
+import {CircleHelp, ArrowUp, ArrowLeft, Bookmark, Plus, ChevronLeft, ChevronRight, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
 import {SeoBoard} from './seo-board';
 import type {Board} from '../lib/studio/seo-board';
@@ -11,6 +11,19 @@ import {propose,planError,type Plan} from '../lib/studio/content-plan';
 import {spring} from './sidebar-springs';
 import {GeoFlow,type GeoDraft} from './geo-flow';
 import {UIFeedback} from './ui-feedback';
+
+function TopicHelp(){
+  const [open,setOpen]=useState(false);
+  return <div className="topic-help">
+    <div className="prompt-question">想为哪个主题规划系列内容？
+      <button type="button" className="topic-help-toggle" aria-label="核心词推荐说明"
+        aria-expanded={open} aria-controls="topic-help-text" onClick={()=>setOpen(!open)}>
+        <CircleHelp size={16} aria-hidden="true"/>
+      </button>
+    </div>
+    <div className="topic-help-text" id="topic-help-text" hidden={!open}>提交后，模型会根据主题和目标读者推荐核心词。选好词并开始研究后，才会查询百度数据。</div>
+  </div>;
+}
 
 function SelectFrame({children}:{children:React.ReactNode}){
   return <span className="launch-select">{children}<ChevronDown size={16} aria-hidden="true"/></span>;
@@ -489,7 +502,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
         </button>;
       })}</div>:<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<>
-        <p className="prompt-question">想为哪个主题规划系列内容？</p>
+        <TopicHelp/>
         <form noValidate className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();recommend();}}>
           <div className="prompt-field">
             <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
@@ -497,7 +510,6 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
               value={keyword} disabled={!!busy} style={{height:fieldHeight+16}} onChange={e=>{const value=e.currentTarget.value;setKeyword(value);if(value.trim())setFieldErrors(current=>({...current,keyword:undefined}));}}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!busy)e.currentTarget.form?.requestSubmit();}}}/>
           </div>
-          <small>提交后将调用模型推荐核心词，选定后再查询百度数据。</small>
           {fieldErrors.keyword&&<UIFeedback id="keyword-error" tone="error">{fieldErrors.keyword}</UIFeedback>}
           <div className="prompt-actions">
             <SelectFrame><select ref={personaInput} aria-label="目标读者" aria-invalid={!!fieldErrors.persona} aria-describedby={fieldErrors.persona?'persona-error':undefined} required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);if(e.target.value)setFieldErrors(current=>({...current,persona:undefined}));const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>

@@ -120,7 +120,16 @@ dialog.seo-launch[data-step="saved"] { width:min(440px,calc(100vw - 32px)); padd
 .seo-launch[data-step="saved"] footer { border-top:1px solid #0001; padding-top:8px; }
 
 dialog.seo-launch[data-step=brief] { width:min(470px,calc(100vw - 32px)); }
-.seo-launch form.keyword-prompt { display:block; padding:0; background:transparent; }
+dialog.seo-launch .prompt-question { display:flex; align-items:center; gap:4px; line-height:22px; }
+dialog.seo-launch button.topic-help-toggle {
+  display:grid; place-items:center; flex:none; width:28px; min-height:28px; height:28px;
+  padding:0; border:0; border-radius:6px; background:transparent; color:#666;
+}
+dialog.seo-launch button.topic-help-toggle:is(:hover,[aria-expanded=true]):not(:disabled) {
+  color:#111; background:#ededed;
+}
+.topic-help > .topic-help-text { margin-top:8px; font-size:13px; line-height:20px; color:#555; }
+.seo-launch form.keyword-prompt { margin:0; display:block; padding:0; background:transparent; }
 .prompt-field { position:relative; }
 .prompt-field textarea,.prompt-measure { box-sizing:border-box; width:100%; margin:0; padding:8px 12px; font:inherit; line-height:22px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .prompt-measure { position:absolute; visibility:hidden; pointer-events:none; }
