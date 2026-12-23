@@ -73,3 +73,12 @@
 .inna-task :is(.title-option small, .title-option p, .title-selection header p, .article-batch-list p, .writing-details, .canvas-seo, .canvas-checks summary, .canvas-endnotes, .canvas-message small, .canvas-message.assistant) { color: var(--muted); }
 .inna-task :is(.canvas-endnotes a, .canvas-endnotes h2, .article-references a) { color: #333; }
 .inna-task .canvas-source-kind { color: #444; background: #eee; }
+
+.inna-task .writing-journey .writing-step-copy{font-weight:400;line-height:20px}
+.inna-task .writing-journey .current .writing-step-copy{font-weight:600;color:#111}
+.inna-task .writing-live{display:flex;align-items:center;flex-wrap:wrap;margin:0 0 16px;font-size:14px;line-height:22px;color:#333}
+@keyframes writing-wait-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+ .inna-task .writing-wait{animation:writing-wait-turn 1s linear infinite}
+}
+@media(prefers-reduced-motion:reduce){.inna-task .writing-wait{animation:none}}

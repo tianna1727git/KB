@@ -90,17 +90,17 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onTask,run,Pic
  <Picker chunks={chunks} selected={ids} change={setIds} recheck={()=>run('正在检查知识库…',async()=>{
  const items=(await request('writingSupport',{keyword:study.prompt})).items;setChunks(items);setIds(items.map((k:Row)=>k.id));
  })}/>
- <small>{!modelReady?'请先在设置中配置模型。':'仅分析已返回的结果。勾选1至5篇引用和至少一条知识切片。分析将调用模型，无法读取原文时只参考标题或摘要。'}</small>
+ <small>{!modelReady?'请先在设置中配置模型。':'勾选1至5篇引用和至少1条知识切片，模型将分析文章结构并推荐发文渠道。无法读取原文时仅参考标题或摘要。'}</small>
  <button className="launch-primary" disabled={refreshing||!modelReady||!ids.length||!urls.length} onClick={()=>run('正在学习引用结构并推荐渠道…',async()=>{
  show(await request('geoAnalyze',{id:study.id,urls,supportSnapshots:snapshots}));
- })}>学习引用并推荐渠道</button>
- {valid&&<section className="term-panel brief-editor"><strong>结构与关键词</strong><p>{analysis.learning}</p>
- <strong>选择发文渠道</strong><small>渠道仅为建议，投稿资格需核实。只生成草稿，不自动发布。</small>
- {analysis.channels.map((c:Row)=><div key={c.channel}><label className="intent-choice"><input type="radio" name="channel" checked={channel===c.channel} onChange={()=>{setChannel(c.channel);setTitle(c.title);}}/>{c.channel}</label>
- <p>{c.reason}</p><small>{c.outline.join(' → ')}</small></div>)}
+ })}>分析引用</button>
+ {valid&&<section className="term-panel brief-editor geo-plan"><div className="geo-plan-group"><div>结构与关键词</div><p>{analysis.learning}</p></div>
+ <div className="geo-plan-group"><div>选择发文渠道</div><small>渠道仅为建议，投稿资格需核实。只生成草稿，不自动发布。</small></div>
+ {analysis.channels.map((c:Row)=><div className="geo-plan-group" key={c.channel}><label className="intent-choice"><input type="radio" name="channel" checked={channel===c.channel} onChange={()=>{setChannel(c.channel);setTitle(c.title);}}/>{c.channel}</label>
+ <p>{c.reason}</p><details><summary>查看文章大纲<ChevronRight size={14} aria-hidden/></summary><ul>{c.outline.map((part:string,i:number)=><li key={i}>{part}</li>)}</ul></details></div>)}
  {channel&&<><label>文章标题<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/></label>
  <label>补充要求<textarea rows={3} value={extra} maxLength={1200} onChange={e=>setExtra(e.target.value)}/></label>
- <button className="launch-primary" disabled={refreshing||!title.trim()||!modelReady} onClick={write}>生成GEO草稿</button></>}
+ <button className="launch-primary" disabled={refreshing||!title.trim()||!modelReady} onClick={write}>生成草稿</button></>}
  </section>}
  </>}
  </>}

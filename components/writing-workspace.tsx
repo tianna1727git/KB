@@ -2,7 +2,7 @@
 import './writing-task.css';
 import {PencilSave} from './pencil-save';
 import {useState} from 'react';
-import {ArrowLeft,Check,RefreshCw,Sparkles,AlertCircle,BookOpen,ShieldCheck,Download,} from 'lucide-react';
+import {ArrowLeft,LoaderCircle,Check,RefreshCw,Sparkles,AlertCircle,BookOpen,ShieldCheck,Download,} from 'lucide-react';
 import {TitleSelection,ArticleBatch} from './title-selection';
 import {PublishingDialog} from './publishing';
 import {ArticleCanvas} from './article-canvas';
@@ -14,20 +14,27 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
  const [confirmed,setConfirmed]=useState(false),[editing,setEditing]=useState(false),[localError,setLocalError]=useState('');
  const ready=['check','review','done'].includes(task.stage)&&!!task.markdown,review=task.stage==='review',done=task.stage==='done',changed=title!==task.title||body!==task.markdown;
  const choosing=task.stage==='titles',batch=task.stage==='batch';
- const position=done?5:review?4:choosing?2:['sources','research'].includes(task.stage)?1:3,stages=['输入关键词','组织素材','选择标题','生成文稿','人工审核','导出'];
+ const position=done?5:review?4:choosing?2:['sources','research','outline'].includes(task.stage)?1:3,stages=['输入关键词','组织素材','选择标题','生成文稿','人工审核','导出'];
  const phases=[['sources','匹配写作素材'],['research','组织素材与推荐标题'],['write','按官网规范起草'],['check','检查事实、引用与SEO']];
  const phase=task.stage==='outline'?1:task.stage==='revise'?2:Math.max(0,phases.findIndex(([key])=>key===task.stage));
  const legacyReferenceBlock=/未找到能够核实所选素材的公开参考引用|没有核实通过的公开参考引用/.test(task.error||'');
  const blocked=task.state==='failed'||!!task.error||!!task.stale?.length||!modelReady||task.stage==='sources'&&!auto;
+ const manual=done||review||choosing||batch;
+ const running=!manual&&!blocked&&(task.state==='running'||(busy&&auto&&['sources','outline'].includes(task.stage)));
+ const actionName:Record<string,string>={sources:'匹配写作素材',research:'组织素材与推荐标题',outline:'确认文章大纲',write:'起草正文',revise:'按意见修改文稿',check:'检查事实、引用与SEO'};
+ const status=done?'可导出':review?'等待人工审核':choosing?'等待选择标题':batch?'批量生成':blocked?'等待处理':running?'正在'+(actionName[task.stage]||'生成文稿'):auto?'等待执行':'等待继续';
  async function goPublish(){setLocalError('');try{if(!done){const r=await fetch('/api/studio/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:task.id,revision:task.revision,confirmed})});const result=await r.json() as Record<string,any>;if(!r.ok)throw Error(result.error||'审核失败');onUpdate(result);}setPublishing(true);}catch(e:any){setLocalError(e.message);}}
  async function action(fn:()=>Promise<any>){setLocalError('');try{await fn();}catch(e:any){setLocalError(e.message);}}
  return <>{publishing&&<PublishingDialog task={task} onClose={()=>setPublishing(false)}/>}<button className="text-btn back" onClick={onBack}><ArrowLeft size={15}/>返回内容生产工作台</button>
-  <header className="page-heading"><div><h1>{task.title||task.keyword}</h1><p>{task.platform} · {task.audience}</p></div><span className="inna-status">{choosing?'请选择标题':batch?'批量生成':done?'已审核，可导出':review?'待人工审核':blocked?'需要处理':task.state==='running'?'正在生成':'准备生成'}</span></header>
-  <nav className="writing-journey" aria-label="文章生产流程">{stages.map((label,i)=><div key={label} className={i<position?'finished':i===position?'current':''} aria-current={i===position?'step':undefined}><span>{i<position?<Check size={14}/>:i+1}</span><b>{label}</b></div>)}</nav>
+  <header className="page-heading"><div><h1>{task.title||task.keyword}</h1><p>{task.platform} · {task.audience}</p></div><span className="inna-status">{running?'正在生成':done?'已审核，可导出':status}</span></header>
+  <nav className="writing-journey" aria-label="文章生产流程">{stages.map((label,i)=><div key={label} className={i<position?'finished':i===position?'current':''} aria-current={i===position?'step':undefined}><span>{i<position?<Check size={14}/>:i===position&&running?<LoaderCircle className="writing-wait" size={16} aria-hidden/>:i+1}</span><div className="writing-step-copy">{label}</div></div>)}</nav>
+  {!manual&&<div className="writing-live" role="status" aria-atomic="true">
+   第{position+1}/{stages.length}步 · {status}
+  </div>}
   <div className="writing-summary"><span>关键词 <b>{task.keyword}</b></span><span>发文平台 <b>官网</b></span><span>输出 <b>排版文稿 / HTML / Markdown</b></span></div>
   {localError&&<p className="banner error" role="alert">{localError}</p>}
   {choosing?<TitleSelection task={task} onUpdate={onUpdate}/>:batch?<ArticleBatch task={task} autoRun={false} modelReady={modelReady} onOpen={onOpenTask}/>:!ready?<section className="panel writing-generation" aria-label="生成文稿">{blocked?<div className="writing-generation-title"><h2>生成暂未完成</h2></div>:<h2>生成进度</h2>}
-   <ol className="writing-phases">{phases.map(([key,label],i)=><li key={key} className={i<phase?'finished':i===phase?'current':''}><span>{i<phase?<Check size={15}/>:i+1}</span><div><b>{label}</b><small>{i<phase?'已完成':i===phase?blocked?'等待处理':task.state==='running'?'正在执行':'等待执行':'待执行'}</small></div>{i===phase&&task.state==='running'&&<RefreshCw size={16}/>}</li>)}</ol>
+   <ol className="writing-phases">{phases.map(([key,label],i)=><li key={key} className={i<phase?'finished':i===phase?'current':''}><span>{i<phase?<Check size={15}/>:i+1}</span><div><b>{label}</b><small>{i<phase?'已完成':i===phase?blocked?'等待处理':running?'正在执行':'等待执行':'待执行'}</small></div>{i===phase&&running&&<LoaderCircle className="writing-wait" aria-hidden size={16}/>}</li>)}</ol>
    {blocked&&<div className="writing-blocker" role="alert"><AlertCircle size={19}/><div><h3>{!modelReady?'请先配置文稿生成服务':task.stale?.length?'参考来源已变化':/公开|来源|素材|资料|引用/.test(task.error||'')||task.stage==='sources'?'需要补充或核实写作依据':'生成过程中遇到问题'}</h3><p>{!modelReady?'当前未配置可用的生成服务，暂时无法自动生成。任务和已有内容已保留。':(legacyReferenceBlock?'引用规则已更新，可直接继续生成。':task.error)||task.stale?.join('、')||'当前没有可用于本次写作的有效素材。请补充资料后继续。'}</p><div className="actions">{!modelReady?<button className="primary" onClick={onSettings}>配置生成服务</button>:<><button onClick={onLibrary}>查看资料库</button><button className="primary" disabled={busy} onClick={()=>action(onContinue)}>处理后继续生成</button></>}</div></div></div>}
    {!blocked&&task.state!=='running'&&!auto&&<button className="primary" disabled={busy} onClick={()=>action(onContinue)}><Sparkles size={15}/>继续生成文稿</button>}
 
