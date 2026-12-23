@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {X} from 'lucide-react';
 import {combine,terms,titleReview,type Article} from '../lib/studio/content-plan';
+import {planFit} from '../lib/studio/plan-fit.mjs';
+import {invalidCore} from '../lib/studio/campaign.mjs';
 import {isQuoteOnly} from '../lib/studio/campaign-intent.mjs';
 import {UIFeedback} from './ui-feedback';
 
@@ -10,6 +12,16 @@ type Props={
   selected:Article[]; initial:string[]; keyword:string; report:Record<string,any>;
   names:Record<number,string>; cancel:()=>void; confirm:(joined:Article,ids:string[])=>void;
 };
+export function KeywordFields({value,change}:{value:string;change:(v:string)=>void}){
+  const main=value.split(/[、,，\n]/)[0],others=value.slice(main.length+1);
+  return <>
+    <label>核心关键词<input value={main} maxLength={Math.max(0,800-(others?others.length+1:0))} placeholder="请输入"
+      onChange={e=>change(e.target.value.replace(/[、,，]/g,'')+(others?'、'+others:''))}/></label>
+    <label>其他关键词<textarea rows={2} value={others} maxLength={Math.max(0,799-main.length)} placeholder="多个词用顿号分隔"
+      onChange={e=>change(main+(e.target.value?'、'+e.target.value:''))}/></label>
+  </>;
+}
+
 export function MergePreview({selected,initial,keyword,report,names,cancel,confirm}:Props){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
@@ -30,9 +42,10 @@ export function MergePreview({selected,initial,keyword,report,names,cancel,confi
   }
   const words=terms(draft?.keywords||'');
   const joined=draft&&{...draft,title:draft.title.trim(),intent:draft.intent.trim(),keywords:words.join('、')};
-  const issue=joined&&(titleReview(joined,selected.filter(a=>!ids.includes(a.id)),keyword,report).error||
+  const fit=report.planning&&draft?planFit(draft,keyword,report):null;
+  const issue=joined&&(fit&&!fit.verified?fit.reason:titleReview(joined,selected.filter(a=>!ids.includes(a.id)),keyword,report).error||
     (!words.length||joined.keywords.length>800?'请填写覆盖关键词，最多800字。':
-    words.some(t=>isQuoteOnly(t,keyword))?'请移除仅查询汇率行情的关键词。':
+    words.some(t=>invalidCore(t,keyword))?'请移除与业务无关的关键词。':
     isQuoteOnly(joined.intent,keyword)?'请将搜索意图改为具体业务问题。':
     !joined.intent||joined.intent.length>300?'请填写搜索意图，最多300字。':''));
   return <dialog className="seo-launch plan-merge" ref={ref} aria-labelledby="merge-title"
@@ -50,7 +63,8 @@ export function MergePreview({selected,initial,keyword,report,names,cancel,confi
     </fieldset>
     {draft?<div className="plan-fields">
       <label>文章标题<input maxLength={200} value={draft.title} onChange={e=>edit('title',e.target.value)}/></label>
-      <label>覆盖关键词（首个为核心词）<textarea rows={2} value={draft.keywords} onChange={e=>edit('keywords',e.target.value)}/></label>
+      <KeywordFields value={draft.keywords} change={v=>edit('keywords',v)}/>
+      {fit?.verified&&<small>关联产品 · {fit.product.title} · {fit.site.reason}</small>}
       <label>搜索意图<textarea rows={2} value={draft.intent} onChange={e=>edit('intent',e.target.value)}/></label>
       {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}
     </div>:<p role="status">请至少选择两篇。</p>}

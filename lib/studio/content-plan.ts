@@ -1,3 +1,6 @@
+import {key,invalidCore} from './campaign.mjs';
+import {planFit,suggestedTerms} from './plan-fit.mjs';
+import {canonical} from './site-review.mjs';
 import {isQuoteOnly} from './campaign-intent.mjs';
 import {coverage,gaps,sourcing} from './sourcing-editorial.mjs';
 type Row=Record<string,any>;
@@ -35,6 +38,7 @@ function draftTitle(topic:string,focus:string,problem:string,group:string){
     if(/汇兑损失|汇损/.test(focus))return '1688跨境采购的'+(focus.includes('汇兑损失')?'汇兑损失':'汇损')+'怎么算？从订单金额到实际付款成本';
     if(/离岸人民币|CNH/i.test(focus))return '离岸人民币（CNH）是什么？1688采购结算时如何区分CNH和CNY？';
     if(/换汇|汇率/.test(focus))return '1688采购如何比较换汇成本？看懂汇率、点差和手续费';
+    if(/批量付款|多笔订单/.test(focus))return '1688批量付款前，财务如何核对多笔采购订单？';
     if(/付款|支付|供应商/.test(focus))return '跨境卖家在1688采购怎么付款？不同付款方式的适用场景';
     if(/1688|采购/.test(focus)&&!/换汇|汇兑|离岸人民币/.test(group))return '1688跨境采购前，卖家要核对哪些账户和付款条件？';
   }
@@ -79,7 +83,7 @@ export function titleReview(a:Article,items:Article[],topic:string,report:Row){
   const near=k?other.find(b=>titleKey(b.title)===k||overlap(a.title,b.title)||intent&&intent===intentKey(b)):undefined;
   if(near&&!error)tips.push('与「'+near.title+'」相近，请区分读者任务或合并。');
   const existing=(report.siteTitles||[]).find((t:string)=>titleKey(t)===k||overlap(a.title,t));
-  if(existing)tips.push('官网有相似标题「'+existing+'」，建议先核对原文。');
+  if(existing&&!report.planning)tips.push('官网有相似标题「'+existing+'」，建议先核对原文。');
   const candidate=error&&focus&&!isQuoteOnly(focus,topic)?draftTitle(topic,focus,'',names[0]):'';
   const suggestion=candidate&&titleKey(candidate)!==k&&!other.some(b=>titleKey(b.title)===titleKey(candidate))&&!isLabel(candidate,words,names,topic)?candidate:'';
   return {error,tips,suggestion,nearId:near?.id};
@@ -99,16 +103,17 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
   const items:Article[]=[];
   for(const index of groups){
     const group=report.keywordClusters?.[index]||{};
-    const relevant=(term:string)=>!!term&&!isQuoteOnly(term,keyword);
+    const relevant=(term:string)=>!!term&&!(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
     const related=(group.relatedKeywords||[]).filter(relevant);
     const core=[group.coreKeyword||keyword,...related].find(relevant);
     const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim()&&
-      !isQuoteOnly(t.recommendedKeyword,keyword)&&!isQuoteOnly(t.title,keyword)&&!isQuoteOnly(t.readerProblem,keyword));
+      (report.planning?!invalidCore(t.title,keyword):!isQuoteOnly(t.recommendedKeyword,keyword)&&!isQuoteOnly(t.title,keyword))&&!isQuoteOnly(t.readerProblem,keyword));
+    if(report.planning&&!topics.length&&!core)continue;
     const entries=topics.length?topics:[{title:'',reason:group.reason||'尚无具体选题，请核对读者需求。'}];
     entries.forEach((topic,pos)=>{
-      const focus=topic.recommendedKeyword||core;
+      const focus=[topic.recommendedKeyword,core,...(group.seeds||[])].find(relevant)||(report.planning&&topic.title?keyword:'');
       if(!focus)return;
-      const words=terms([focus,core,...(pos?[]:related)].join('、'));
+      const words=terms([focus,core,...(report.planning?[...related,...(group.seeds||[])]:pos?[]:related)].filter(relevant).join('、'));
       const raw=topic.title.trim().slice(0,200);
       const title=isLabel(raw,words,[group.name],keyword)
         ?draftTitle(keyword,focus,topic.readerProblem||'',group.name||''):raw;
@@ -118,19 +123,31 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
         priority:grade==='A'?'高':grade==='C'?'低':'中',
         reason:[title!==raw?'编辑建议，需核对搜索需求。':'',topic.readerProblem,topic.newContentNeeded||topic.reason||topic.angle||group.reason||'围绕该搜索意图单独展开。'].filter(Boolean).join(' · ').slice(0,300),
         keywords:words.join('、').slice(0,800),included:true};
+      if(report.planning){
+        const chosen=suggestedTerms(item,keyword,report);
+        if(chosen.length)item.keywords=chosen.join('、').slice(0,800);
+        else item.keywords=words.filter(w=>!invalidCore(w,keyword))[0]||'';
+        const fit=planFit(item,keyword,report);
+        const review=titleReview(item,items,keyword,report);
+        item.included=!!chosen.length&&fit.verified&&fit.measured&&fit.site.status!=='covered'&&
+          !review.nearId&&!review.error;
+        item.priority=!fit.verified||!fit.measured?'低':fit.grade==='A'?'高':'中';
+      }
       // Shared titles or the same focus and angle should not create duplicate work.
       const same=items.findIndex(i=>!!title&&titleKey(i.title)===titleKey(title)||
-        (topic.angle?.trim()&&normalize(i.keywords.split('、')[0])===normalize(focus)&&
+        (topic.angle?.trim()&&key(i.keywords.split('、')[0])===key(item.keywords.split('、')[0])&&
         report.topics?.some((t:Row)=>t.title===i.title&&t.angle===topic.angle)));
       if(same<0)items.push(item);
       else {
-        const merged=combine([items[same],item]);
-        items[same]={...merged,keywords:merged.keywords.slice(0,800)};
+        const prev=items[same];
+        const merged=combine(report.planning&&item.included&&!prev.included?[item,prev]:[prev,item]);
+        const words=report.planning?suggestedTerms(merged,keyword,report).join('、'):merged.keywords;
+        items[same]={...merged,keywords:(words||merged.keywords).slice(0,800)};
       }
     });
   }
-  items.push(...seriesOptions(keyword,items).slice(0,Math.max(0,50-items.length)));
-  return {groups,items,current:items[0]?.id||''};
+  if(!report.planning)items.push(...seriesOptions(keyword,items).slice(0,Math.max(0,50-items.length)));
+  return {groups,items,current:items.find(a=>a.included)?.id||''};
 }
 export function planError(plan:Plan,count:number,topic="",report:Row={}){
   const valid=(n:number)=>Number.isInteger(n)&&(count?n>=0&&n<count:n===-1);
@@ -144,12 +161,23 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
     if(a.intent!==undefined&&(typeof a.intent!=='string'||!a.intent.trim()||a.intent.length>300))return '请填写搜索意图，最多300字';
     ids.add(a.id);
     if(typeof a.title!=='string'||(a.included&&!normalize(a.title))||a.title.length>200)return '请填写文章标题，最多200字';
-    if(typeof a.keywords!=='string'||a.keywords.length>800||!terms(a.keywords).length)return '请填写覆盖关键词，最多800字';
+    if(typeof a.keywords!=='string'||a.keywords.length>800||((!report.planning||a.included)&&!terms(a.keywords).length))return '请填写覆盖关键词，最多800字';
     if(a.included&&a.intent&&isQuoteOnly(a.intent,topic))return '请将搜索意图改为具体业务问题。';
     if(a.included&&titles.has(normalize(a.title)))return '已选标题重复，请修改或合并选题';
     if(a.included)titles.add(normalize(a.title));
   }
+  const targets=new Set<string>();
   for(const a of plan.items)if(a.included){
+    if(report.planning){
+      const fit=planFit(a,topic,report);
+      if(!fit.verified)return '「'+a.title+'」：'+fit.reason;
+      if(terms(a.keywords).some(t=>invalidCore(t,topic)))return '「'+a.title+'」：请移除与业务无关的关键词。';
+      if(fit.site.status==='covered'&&fit.site.page){
+        const target=canonical(fit.site.page.url);
+        if(targets.has(target))return '多个选题对应同一篇官网原文，请合并选题或仅纳入一篇。';
+        targets.add(target);
+      }
+    }
     if(terms(a.keywords).some(t=>isQuoteOnly(t,topic)))return '「'+a.title+'」：请移除仅查询汇率行情的关键词。';
     const {error}=titleReview(a,plan.items,topic,report);
     if(error)return '「'+a.title+'」：'+error;

@@ -90,3 +90,62 @@ test('an outdated procurement cluster cannot inject quote traffic into article s
  plan.items[0].keywords+='、'+quote;
  assert.match(planError(plan,1,topic,report),/行情/);
 });
+
+import {planFit} from '../lib/studio/plan-fit.mjs';
+import {defaults,brandIndex} from '../lib/studio/brands.mjs';
+import {coverage} from '../lib/studio/sourcing-editorial.mjs';
+const campaign='1688跨境直采';
+const inventory=(brand=defaults,chunks=[])=>({brand,pages:[],products:JSON.parse(JSON.stringify(brandIndex(brand,[],chunks)))});
+const batch='1688直采：离岸人民币换汇与批量付款全流程实操指南';
+const currency='离岸人民币（CNH）是什么？1688采购结算时如何区分CNH和CNY？';
+const row=(keyword,pc,grade='A')=>({keyword,metrics:{longkeyword:{pcSearchVolume:pc}},fit:{grade}});
+
+test('the product and reader task gate selection before traffic is compared',()=>{
+ const bad='1688采购平台怎么设置起批量付款';
+ const report={planning:inventory(),keywordClusters:[{name:'采购付款',coreKeyword:bad,
+   relatedKeywords:['1688采购换汇','1688批量付款','1688批发网'],topicIndices:[0]}],
+   topics:[{title:batch,recommendedKeyword:bad}],demand:{keywords:[row(bad,30000),row('1688批量付款',29),row('1688采购换汇',9000)]}};
+ const plan=propose(report,campaign,[0]);
+ const item=plan.items[0];
+ assert.equal(item.keywords,'1688批量付款');
+ assert.equal(item.included,true);
+ const fit=planFit(item,campaign,report);
+ assert.match(fit.product.url,/product\/1688\/$/);
+ assert.match(fit.reason,/多笔采购订单/);
+ assert.equal(planError(plan,1,campaign,report),'');
+ for(const keywords of [bad,'美元离岸人民币','1688采购换汇','、1688批量付款']){
+   assert.ok(planError({...plan,items:[{...item,keywords}]},1,campaign,report));
+ }
+ assert.equal(report.demand.keywords[0].metrics.longkeyword.pcSearchVolume,30000);
+});
+test('editorial corrections do not inherit unrelated traffic; same CNH question is an update, not a new page',()=>{
+ const report={planning:inventory(),topics:[{title:currency,recommendedKeyword:'美元离岸人民币'}],
+  demand:{keywords:[row('美元离岸人民币',88888)]}};
+ const plan=propose(report,campaign,[-1]),item=plan.items[0];
+ const review=planFit(item,campaign,report);
+ assert.equal(review.core,'1688采购结算币种');
+ assert.equal(item.included,false);
+ assert.equal(review.measured,false);
+ assert.equal(review.site.status,'covered');
+ assert.equal(review.site.page.url,coverage.find(x=>x.name==='结算币种').url);
+ item.included=true;plan.current=item.id;
+ assert.equal(planError(plan,0,campaign,report),'');
+ plan.items.push({...item,id:'other',title:'1688采购如何区分离岸人民币与在岸人民币？'});
+ assert.match(planError(plan,0,campaign,report),/同一篇官网/);
+});
+test('re-evaluate edits against the current brand sources; neither a product suggestion nor a secondary site is proof',()=>{
+ const title='跨境采购换汇成本怎么算？';
+ const article={title,keywords:'采购换汇',product:'伪造产品',verified:true};
+ const report={planning:inventory({...defaults,sites:[...defaults.sites].reverse()})};
+ assert.equal(planFit(article,'采购换汇',report).verified,false);
+ report.planning=inventory();
+ report.planning.pages.push({url:'https://www.payoneer.cn/blogs/fx-article/',title,excerpt:''});
+ const fx=planFit(article,'采购换汇',report);
+ assert.equal(fx.product.title,'优汇解决方案');
+ assert.equal(fx.site.status,'covered');
+ assert.equal(planFit({...article,keywords:'出口退税'},'采购换汇',report).verified,false);
+ const card={title:'随心付如何核对账单？',keywords:'随心付'};
+ assert.equal(planFit(card,'随心付',report).verified,false);
+ report.planning=inventory(defaults,[{title:'Payoneer 随心付使用说明'}]);
+ assert.equal(planFit(card,'随心付',report).product.source,'Payoneer 随心付使用说明');
+});

@@ -533,3 +533,24 @@ dialog.seo-launch.plan-merge { width:min(580px,calc(100vw - 32px)); background:#
   .seo-plan .plan-item .plan-row:first-child > .plan-tools small { grid-area:2 / 1 / 3 / 3; }
   .seo-plan .plan-item .topic-actions { grid-area:1 / 2; }
 }
+
+.seo-launch .plan-info { row-gap:8px; margin:4px 0; }
+.seo-launch .plan-info dt { white-space:nowrap; }
+.seo-launch .plan-info dd small { display:block; margin:4px 0 0; line-height:22px; }
+.seo-launch .campaign-panel .candidate-table td { overflow-wrap:anywhere; }
+@media(max-width:560px) {
+  .seo-launch .plan-info { column-gap:12px; }
+}
+.seo-launch .plan-info .intent-official { text-wrap:pretty; }
+.seo-launch .plan-info svg { display:inline-block; vertical-align:-2px; margin-inline-start:2px; }
+
+@container (max-width:619px) {
+  .inna-home .campaign-panel .candidate-table { display:block; min-width:0; width:100%; }
+  .campaign-panel .candidate-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .campaign-panel .candidate-table tbody { display:grid; gap:8px; }
+  .inna-home .campaign-panel .candidate-table tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); height:auto; border:1px solid #eee; border-radius:8px; overflow:hidden; }
+  .inna-home .campaign-panel .candidate-table tbody td { grid-column:1/-1; border:0; padding:0 12px 8px; }
+  .inna-home .campaign-panel .candidate-table tbody td:first-child { padding-top:12px; }
+  .inna-home .campaign-panel .candidate-table tbody td[data-label] { grid-column:auto; width:auto; text-align:left; padding-bottom:12px; }
+  .campaign-panel .candidate-table td[data-label]::before { content:attr(data-label); margin-right:6px; color:#646464; }
+}

@@ -3,7 +3,8 @@ import {useEffect,useState,useRef} from 'react';
 import {ChevronDown,ChevronRight,LoaderCircle,ArrowUpRight} from 'lucide-react';
 import {ContentCalendar} from './content-calendar';
 import {seriesOptions} from '../lib/studio/content-plan';
-import {forecast,match,arrange,actionable,issue,official,today,plus,seed,day,type Board,type Work,type Page,type Mode} from '../lib/studio/seo-board';
+import {planFit} from '../lib/studio/plan-fit.mjs';
+import {forecast,match,arrange,actionable,issue,pageIssue,official,today,plus,seed,day,type Board,type Work,type Page,type Mode} from '../lib/studio/seo-board';
 import {UIFeedback} from './ui-feedback';
 import './seo-board.css';
 type Row=Record<string,any>;
@@ -12,8 +13,9 @@ const fields=[['title','文章标题',200],['intent','搜索意图',300],['angle
 const fmt=(n:number|null)=>n==null?'—':n.toLocaleString('zh-CN');
 const views=['任务','日历','复盘'];
 export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Props){
- const [board,set]=useState(initial),[list,setList]=useState<Row[]>([]),[pages,setPages]=useState<Page[]>([]);
- const [tasks,setTasks]=useState<Row[]>([]),[sources,setSources]=useState<string[]>([]);
+ const [board,set]=useState(initial),[list,setList]=useState<Row[]>([]),[planning,setPlanning]=useState<Row>();
+ const [tasks,setTasks]=useState<Row[]>([]);
+ const pages:Page[]=planning?.pages||[],sources:string[]=planning?.sources||[];
  const [tab,view]=useState(0),[date,move]=useState(today),[overview,browse]=useState(today),[picked,pick]=useState<string[]>([]);
  const [focus,highlight]=useState('');
  const [err,error]=useState(''),[status,msg]=useState(''),[changed,mark]=useState(false);
@@ -27,8 +29,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
   finally{notify('');busy('');lock.current=false;}
  }
  async function inventory(){
-  const data=await request('seoInventory',{});
-  setPages(data.pages);setSources(data.sources);
+  setPlanning(await request('seoInventory',{}));
  }
  async function load(){
   if(!board)setList((await request('seoBoards',{})).items);
@@ -38,7 +39,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
  useEffect(()=>{void run('正在读取内容规划…',load)},[]);
  async function open(id:string,item?:string){
   const {board:b,tasks:t}=await request('seoBoardOpen',{id});
-  set(b);highlight('');setTasks(t);view(0);pick([]);failures([]);flag(false);
+  set(b);setPlanning(undefined);highlight('');setTasks(t);view(0);pick([]);failures([]);flag(false);
   move(b.items.find((w:Work)=>w.date)?.date||b.config.start);
   if(item)locate(item);else if(b.confirmed)view(1);
   document.querySelector('.inna-main')?.scrollTo(0,0);
@@ -75,7 +76,12 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
  const b=board,{items,config,confirmed}=b;
  const queue=items.filter(actionable).sort((a,c)=>a.date.localeCompare(c.date));
  const stats=forecast(items,b.report,config,b.keyword);
- const validation=issue(items,config,confirmed);
+ const ready=confirmed||!!planning;
+ const report={...b.report,planning};
+ const fits=confirmed||!planning?[]:items.map(w=>planFit(w.article,b.keyword,report));
+ const invalid=items.find((w,i)=>w.mode!=='保留'&&fits[i]&&!fits[i].verified);
+ const validation=issue(items,config,confirmed)||(!confirmed&&ready&&pageIssue(items,pages,b.keyword))||
+   (invalid?'「'+invalid.article.title+'」未核实对应产品或服务，请返回内容规划调整核心词。':'');
  function edit(part:Partial<Board>){set({...b,...part});flag(true);msg('');error('');}
  function patch(w:Work,part:Partial<Work>){edit({items:items.map(i=>i===w?{...w,...part}:i)});}
  function field(label:string,value:string,change:(s:string)=>void,type='text'){
@@ -113,20 +119,24 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
   onTask(task);
  }
  const targets=queue.filter(w=>picked.includes(w.article.id)&&!w.brief);
- const options=seriesOptions(b.keyword,items.map(w=>w.article));
+ const options=confirmed||!planning?[]:seriesOptions(b.keyword,items.map(w=>w.article))
+   .filter(a=>{
+    const {site,verified}=planFit(a,b.keyword,report);
+    return verified&&(site.status!=='covered'||!fits.some(f=>f.site.status==='covered'&&f.site.page?.url===site.page?.url));
+   });
  const actual=items.filter(w=>w.pv!==''&&w.uv!=='');
  return <div className="sb">
   <div className="sb-line">
    <button disabled={changed} onClick={()=>run('正在读取日历…',async()=>{const r=await request('seoBoards',{});setList(r.items);set(undefined);document.querySelector('.inna-main')?.scrollTo(0,0)})}>全部系列</button>
    <span>{b.keyword} · {items.length}篇{b.report?.campaign&&<small>核心词 · {b.report.campaign.seeds.join("、")}</small>}</span>
-   <button disabled={!changed||!!validation} onClick={()=>run('正在保存…',async()=>{await save()})}>{changed?'保存修改':'已保存'}</button>
+   <button disabled={!ready||!changed||!!validation} onClick={()=>run('正在保存…',async()=>{await save()})}>{changed?'保存修改':'已保存'}</button>
   </div>
   {!confirmed&&<div className="sb-note">核对系列选题 → 选择新增、优化或保留 → 确认排期
     <small>当前纳入{items.length}篇，仍有{items.filter(w=>w.mode==='待核对').length}篇待核对。仅新增和优化的文章进入日历。</small>
     {!!options.length&&<details open><summary>补充系列选题 · {options.length}个建议<ChevronDown size={16}/></summary>
      <small>以下为编辑建议，需核实搜索需求和已有页面。加入后再确认排期。</small>
      {options.map(a=><div className="sb-line" key={a.id}><span>{a.title}</span>
-      <button disabled={items.length>=50} onClick={()=>edit({items:[...items,...seed({items:[{...a,included:true}],current:a.id,groups:a.groups},pages)]})}>加入系列</button></div>)}
+      <button disabled={items.length>=50} onClick={()=>edit({items:[...items,...seed({items:[{...a,included:true}],current:a.id,groups:a.groups},pages,b.keyword)]})}>加入系列</button></div>)}
     </details>}
    </div>}
   <div className="sb-feedback">{feedback}</div>
@@ -154,16 +164,25 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
       if(errors.length)error(errors.join('；'));else msg('官网索引已更新');
     })}>更新官网索引</button>}</div>
    <small>比对已启用的payoneer.cn信源标题及正文前600字，1688另参考已发布的专题目录。未命中时请人工核对，可手动填写官网链接。{!sources.length&&'可在Sources启用官网信源。'}</small>
-   {items.map(w=>{
-    const candidates=match(w.article,pages);
+   {items.map((w,i)=>{
+    const candidates=ready?match(w.article,pages,b.keyword):[];
+    const fit=fits[i],product=fit?.product,covered=fit?.site.status==='covered';
+    const preferred=fit?.verified&&w.mode!=='保留'?'优化':'保留';
     return <section key={w.article.id} className="term-panel">
      <div className="sb-line"><span>{w.article.title}</span><small>{w.article.priority}优先级</small></div>
-     {!candidates.length&&<small>索引内未匹配到相关页面</small>}
+     {fit&&<dl className="intent-info plan-info">
+       <dt>核心词</dt><dd>{fit.core||'待填写'}</dd>
+       <dt>关联产品</dt><dd>{product?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={product.url}>{product.title}<ArrowUpRight size={14} aria-hidden="true"/></a>:
+         product?product.title+' · 知识切片：'+product.source:'暂无匹配'}{!fit.verified&&' · 待核实'}</dd>
+       <dt>推荐理由</dt><dd>{fit.reason}</dd>
+       <dt>官网核对</dt><dd>{covered?'官网已有相同内容，请选择优化或保留。':candidates.length?'请核对相近内容，优先使用已有页面。':fit.site.reason}</dd>
+     </dl>}
      {candidates.map(p=><div key={p.url} className="sb-line">
       <a target="_blank" rel="noopener noreferrer" href={p.url}>{p.title}<ArrowUpRight size={14}/></a>
-      <button aria-pressed={p.url===w.url&&w.mode!=='待核对'} onClick={()=>patch(w,{url:p.url,mode:'优化'})}>{p.url===w.url&&w.mode==='待核对'?'选用并优化':p.url===w.url?'已选':'选用此页'}</button>
+      <button aria-pressed={p.url===w.url&&w.mode!=='待核对'} onClick={()=>patch(w,{url:p.url,mode:preferred})}>{p.url===w.url&&w.mode!=='待核对'?'已选':'选用并'+preferred}</button>
       <small className="sb-full">{p.reason}</small></div>)}
      <div className="sb-line">{(['新增','优化','保留'] as Mode[]).map(mode=><button key={mode} aria-pressed={mode===w.mode}
+       disabled={!ready||(mode==='新增'&&covered)||(mode!=='保留'&&!fit?.verified)}
        onClick={()=>patch(w,{mode,url:mode==='新增'?'':w.url||candidates[0]?.url||''})}>{mode}</button>)}</div>
      {['优化','保留'].includes(w.mode)&&field('官网原文链接',w.url,url=>patch(w,{url}),'url')}
     </section>;
@@ -172,7 +191,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
     <div className="sb-grid">{field('开始日期',config.start,start=>edit({config:{...config,start}}),'date')}
       {field('间隔天数（1至30）',config.interval,interval=>edit({config:{...config,interval}}),'number')}</div>
     <small>按优先级安排新增和优化。确认后锁定页面分配，可在日历调整日期。保留页面不排期。</small>
-    <button className="launch-primary" disabled={!!validation||items.some(w=>w.mode==='待核对')} onClick={()=>run('正在建立排期…',async()=>{
+    <button className="launch-primary" disabled={!ready||!!validation||items.some(w=>w.mode==='待核对')} onClick={()=>run('正在建立排期…',async()=>{
       await save({...b,items:arrange(items,config),confirmed:true});move(config.start);view(1);
     })}>确认并排期</button>
    </section></>:<>

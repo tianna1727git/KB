@@ -1,9 +1,10 @@
 'use client';
-import {coverage,gaps,hub,product,sourcing,related} from '../lib/studio/sourcing-editorial.mjs';
+import {coverage,gaps,hub,product,sourcing} from '../lib/studio/sourcing-editorial.mjs';
 import {useState} from 'react';
-import {MergePreview} from './seo-merge-preview';
-import {isQuoteOnly} from '../lib/studio/campaign-intent.mjs';
-import {ChevronDown,Ellipsis,Plus} from 'lucide-react';
+import {MergePreview,KeywordFields} from './seo-merge-preview';
+import {invalidCore} from '../lib/studio/campaign.mjs';
+import {planFit,suggestedTerms} from '../lib/studio/plan-fit.mjs';
+import {ArrowUpRight,ChevronDown,Ellipsis,Plus} from 'lucide-react';
 import {titleReview,kinds,priorities,terms,type Article,type Plan} from '../lib/studio/content-plan';
 import {UIFeedback} from './ui-feedback';
 
@@ -32,8 +33,9 @@ export function PlanEditor({report,keyword,plan,change,names,error}:{report:Reco
   const [newTopic,setNewTopic]=useState('');
   const [mergeIds,setMergeIds]=useState<string[]|null>(null);
   const selected=plan.items.filter(a=>a.included);
-  const coverageCount=new Set(selected.flatMap(a=>terms(a.keywords).filter(w=>!isQuoteOnly(w,keyword)))).size;
+  const coverageCount=new Set(selected.flatMap(a=>terms(a.keywords).filter(w=>!invalidCore(w,keyword)))).size;
   const reviews=plan.items.map(a=>titleReview(a,selected,keyword,report));
+  const fits=new Map(plan.items.map(a=>[a,planFit(a,keyword,report)]));
   const flagged=selected.filter(a=>reviews[plan.items.indexOf(a)].error);
   const pairs=selected.flatMap(a=>{
     const near=selected.find(b=>b.id===reviews[plan.items.indexOf(a)].nearId);
@@ -57,7 +59,7 @@ export function PlanEditor({report,keyword,plan,change,names,error}:{report:Reco
         {selected.length>=2&&<button type="button" onClick={()=>setMergeIds(selected.map(a=>a.id))}>合并选题</button>}
       </div>
     </div>
-    <small>勾选要纳入规划的文章，下一步核对官网并排期。{selected.length>=2&&'合并前可选择参与的文章并编辑预览。'}</small>
+    <small>已核对 {report.planning?.pages.length||0} 个已收录的官网页面{sourcing(keyword)&&'及 1688 专题目录'}。已覆盖的选题可勾选后优化或保留原文。</small>
     {pairs.map(([a,b])=><div key={a.id} className="plan-row title-alternative">
       <span>选题相近：「{a.title}」和「{b.title}」</span>
       <button type="button" onClick={()=>setMergeIds([a.id,b.id])}>预览合并</button>
@@ -94,40 +96,58 @@ export function PlanEditor({report,keyword,plan,change,names,error}:{report:Reco
     </section>}
     {plan.groups.map(n=>{
       const list=plan.items.filter(a=>a.groups[0]===n);
-      const all=list.length>0&&list.every(a=>a.included);
+      if(!list.length&&invalidCore(names[n],keyword)&&!plan.items.some(a=>a.groups.includes(n)))return null;
+      const recommended=list.filter(a=>{
+        const fit=fits.get(a)!;
+        return fit.verified&&fit.measured&&fit.site.status!=='covered'&&!reviews[plan.items.indexOf(a)].nearId;
+      });
+      const all=recommended.every(a=>a.included);
       return <section key={n} className="term-panel plan-group">
         <div className="plan-row"><button type="button" className="plan-toggle" aria-expanded={!collapsed.includes(n)} onClick={()=>setCollapsed(collapsed.includes(n)?collapsed.filter(i=>i!==n):[...collapsed,n])}>
             {names[n]} · {list.filter(a=>a.included).length}/{list.length}篇<ChevronDown size={15}/>
           </button>
           <div className="plan-tools">
-            {list.length>1&&<button type="button" onClick={()=>update(plan.items.map(a=>list.includes(a)?{...a,included:!all}:a))}>{all?'取消本组':'全选本组'}</button>}
+            {list.length>1&&recommended.length>0&&<button type="button" onClick={()=>update(plan.items.map(a=>recommended.includes(a)?{...a,included:!all}:a))}>{all?'取消推荐项':'选择推荐项'}</button>}
             <button type="button" disabled={plan.items.length>=50} onClick={()=>{
               setCollapsed(collapsed.filter(i=>i!==n));
               let serial=1;
               while(plan.items.some(i=>i.id==='manual:'+serial))serial++;
               const id='manual:'+serial;
               setNewTopic(id);
-              update([...plan.items,{id,groups:[n],title:'',keywords:([report.keywordClusters?.[n]?.coreKeyword,keyword].find(w=>w&&!isQuoteOnly(w,keyword))||'').slice(0,800),kind:'专题文章',priority:'中',reason:'手动新增',included:true}],id,true);
+              update([...plan.items,{id,groups:[n],title:'',keywords:([report.keywordClusters?.[n]?.coreKeyword,keyword].find(w=>w&&!invalidCore(w,keyword))||'').slice(0,800),kind:'专题文章',priority:'中',reason:'手动新增',included:true}],id,true);
             }}><Plus size={14}/>新增选题</button>
           </div>
         </div>
         {!collapsed.includes(n)&&!list.length&&<small>{plan.items.some(a=>a.groups.includes(n))?'本组已合并到其他选题。':'本组暂无选题，可手动新增。'}</small>}
         {!collapsed.includes(n)&&list.map(a=>{
           const {error:issue,tips,suggestion}=reviews[plan.items.indexOf(a)];
-          const words=terms(a.keywords),clean=words.filter(t=>!isQuoteOnly(t,keyword));
+          const words=terms(a.keywords),clean=words.filter(t=>!invalidCore(t,keyword));
+          const fit=fits.get(a)!;
+          const {core,product:service,site}=fit;
+          const alternative=!fit.verified?suggestedTerms(a,keyword,report)[0]:'';
           return <div key={a.id} className="plan-item">
           <div className="plan-row">
             <label className="intent-choice"><input type="checkbox" checked={a.included} onChange={()=>patch(a,{included:!a.included})}/>{a.title||'待填写标题'}</label>
-            <div className="plan-tools"><small>{a.kind} · {a.priority}优先级</small>
+            <div className="plan-tools"><small>{a.kind} · {site.status==='covered'?'官网已覆盖':!fit.verified||!fit.measured?'待验证':a.priority+'优先级'}</small>
               <TopicActions article={a} remove={()=>update(plan.items.filter(i=>i!==a),plan.current,true)}/>
             </div>
           </div>
-          <small>核心词 · {terms(a.keywords)[0]||'待填写'}</small>
-          {a.intent!==undefined&&<small>搜索意图 · {a.intent}</small>}
-          <small>{a.reason}</small>
+          <dl className="intent-info plan-info">
+            <dt>核心词</dt><dd>{core||'待填写'}</dd>
+            {a.intent&&<><dt>搜索意图</dt><dd>{a.intent}</dd></>}
+            <dt>关联产品</dt><dd>{service?.url?<a className="intent-official" href={service.url} target="_blank" rel="noopener noreferrer">{service.title}<ArrowUpRight className="plan-external" size={14} aria-hidden="true"/></a>:
+              service?service.title+' · 知识切片：'+service.source:'暂无匹配'}{!fit.verified&&' · 待核实'}</dd>
+            <dt>推荐理由</dt><dd>{fit.reason}</dd>
+            <dt>官网核对</dt><dd>{site.status==='covered'?'优先优化':site.status==='similar'?'相近内容':'索引内未命中，请核对后再新增'}
+              {site.page&&<> · <a className="intent-official" href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title}<ArrowUpRight className="plan-external" size={14} aria-hidden="true"/></a></>}
+              {site.page&&<small>{site.reason}</small>}</dd>
+          </dl>
+          {alternative&&<div className="plan-row title-alternative">
+            <span>建议核心词：{alternative}</span><button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,keywords:suggestedTerms(a,keyword,report).join('、')}:i),plan.current,true)}>采用建议词</button>
+          </div>}
           {words.length>clean.length&&<div className="plan-row title-alternative">
-            <span>有 {words.length-clean.length} 个词仅查询汇率行情，不计入预估。{!clean.length&&'请改为具体业务词。'}</span>
-            {!!clean.length&&<button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,keywords:clean.join('、')}:i),plan.current,true)}>移除行情词</button>}
+            <span>有 {words.length-clean.length} 个平台入口、起批设置或行情词，不计入预估。{!clean.length&&'请改为具体业务词。'}</span>
+            {!!clean.length&&<button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,keywords:clean.join('、')}:i),plan.current,true)}>移除无关词</button>}
           </div>}
           {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}
           {suggestion&&<div className="plan-row title-alternative"><span>{suggestion}</span>
@@ -137,13 +157,13 @@ export function PlanEditor({report,keyword,plan,change,names,error}:{report:Reco
             <summary>标题建议 · {tips.length}<ChevronDown size={15} aria-hidden="true"/></summary>
             <ul>{tips.map(tip=><li key={tip}>{tip}</li>)}</ul>
           </details>:!issue&&<small>标题基础检查通过</small>}
-          {sourcing(keyword)&&related(a.title,a.keywords).slice(0,2).map(x=><small key={x.url}>相近原文：<a href={x.url} target="_blank" rel="noopener noreferrer">{x.name}↗</a> · {x.format}</small>)}
+
           {a.groups.length>1&&<small>同时覆盖：{a.groups.slice(1).map(i=>names[i]).join('、')}</small>}
           <details key="edit-topic" open={a.id===newTopic}>
             <summary>编辑选题 · {terms(a.keywords).length}个关键词<ChevronDown size={15}/></summary>
             <div className="plan-fields">
               <label>文章标题<input aria-invalid={!!issue} maxLength={200} value={a.title} placeholder="请输入" onChange={e=>patch(a,{title:e.target.value})}/></label>
-              <label>覆盖关键词（首个为核心词）<textarea rows={2} maxLength={800} placeholder="用顿号分隔" value={a.keywords} onChange={e=>patch(a,{keywords:e.target.value})}/></label>
+              <KeywordFields value={a.keywords} change={keywords=>patch(a,{keywords})}/>
               {a.intent!==undefined&&<label>搜索意图<textarea rows={2} maxLength={300} value={a.intent} onChange={e=>patch(a,{intent:e.target.value})}/></label>}
               <div className="plan-options">
                 <Choice label="文章类型" value={a.kind} options={kinds} change={kind=>patch(a,{kind:kind as Article['kind']})}/>

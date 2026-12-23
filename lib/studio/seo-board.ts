@@ -1,5 +1,6 @@
-import {isQuoteOnly} from './campaign-intent.mjs';
-import {related} from './sourcing-editorial.mjs';
+import {invalidCore} from './campaign.mjs';
+import {canonical,official,matchPages,siteReview} from './site-review.mjs';
+export {official,siteReview};
 import type {Article,Plan} from './content-plan';
 type Row=Record<string,any>;
 export type Page={title:string;url:string;excerpt:string};
@@ -7,35 +8,20 @@ export type Mode='待核对'|'新增'|'优化'|'保留';
 export type Work={article:Article;mode:Mode;url:string;date:string;published:string;live:string;pv:string;uv:string;brief?:Record<string,string>};
 export type Settings={factor:string;depth:string;start:string;interval:string};
 export type Board={id:string;researchId:string;revision:number;keyword:string;items:Work[];config:Settings;confirmed:boolean;report:Row;support:Row[];audience:string;updated:string};
-export function official(value:string){
-  try{
-    const u=new URL(value);
-    if(u.protocol!=='https:'||u.port||u.password||u.username||!['payoneer.cn','www.payoneer.cn'].includes(u.hostname))return '';
-    u.hash='';
-    for(const key of [...u.searchParams.keys()])if(/^utm_/i.test(key))u.searchParams.delete(key);
-    return u.href;
-  }catch{return '';}
-}
 const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！？、,.!?]/g,'');
 const words=(a:Article)=>[...new Set(a.keywords.split(/[、,，\n]/).map(clean).filter(Boolean))];
-export function match(a:Article,pages:Page[]){
-  const title=clean(a.title),keys=words(a).filter(k=>k.length>=2);
-  const matches=related(a.title,a.keywords);
-  const pool=[...pages];
-  for(const x of matches)if(!pool.some(p=>p.url.replace(/\/$/,'')===x.url.slice(0,-1)))pool.push({url:x.url,title:x.question,excerpt:''});
-  return pool.map(p=>{
-    const t=clean(p.title),body=clean(p.excerpt);
-    const hits=keys.filter(k=>t.includes(k)),other=keys.filter(k=>!hits.includes(k)&&body.includes(k));
-    const exact=t===title;
-    const same=matches.find(x=>x.url.slice(0,-1)===p.url.replace(/\/$/,''));
-    return {...p,score:(exact?1000:0)+(same?100:0)+hits.length*5+other.length,
-      reason:exact?'标题一致':same?'专题相关：'+same.name+'。核对原文后决定保留或优化。':hits.length?'标题包含：'+hits.join('、'):'正文包含：'+other.join('、')};
-  }).filter(p=>p.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+export function match(a:Article,pages:Page[],keyword=''){
+  return matchPages(a,pages,keyword);
 }
-export function seed(plan:Plan,pages:Page[]):Work[]{
-  return plan.items.filter(a=>a.included).map(article=>({
-    article,mode:'待核对',url:match(article,pages)[0]?.url||'',date:'',published:'',live:'',pv:'',uv:''
-  }));
+export function seed(plan:Plan,pages:Page[],keyword=''):Work[]{
+  return plan.items.filter(a=>a.included).map(article=>{
+    const review=siteReview(article,pages,keyword);
+    return {article,mode:'待核对',url:review.status==='covered'?review.page?.url||'':'',date:'',published:'',live:'',pv:'',uv:''};
+  });
+}
+export function pageIssue(items:Work[],pages:Page[],keyword:string){
+  const duplicate=items.find(w=>w.mode==='新增'&&siteReview(w.article,pages,keyword).status==='covered');
+  return duplicate?'「'+duplicate.article.title+'」官网已有相同内容，请选择优化或保留':'';
 }
 export function day(s:string){
   return /^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
@@ -60,7 +46,7 @@ export function issue(items:Work[],config:Settings,confirmed:boolean){
     if(confirmed&&actionable(w)&&!day(w.date))return '请为每篇新增或优化文章选择排期';
     if(w.published&&(!day(w.published)||w.published>today()||!w.live))return '请核对实际发布日期和上线链接';
     if(w.live||w.mode==='优化'||w.mode==='保留'){
-      const url=official(w.live||w.url).replace(/\/$/,'');
+      const url=canonical(official(w.live||w.url));
       if(urls.has(url))return '同一官网页面请只安排一次，避免重复计算';
       urls.add(url);
     }
@@ -89,7 +75,7 @@ export function forecast(items:Work[],report:Row,config:Settings,topic=report.ca
   const used=new Set<string>();
   const calibrated=numeric(config.factor)&&+config.factor>0;
   const rows=items.map(w=>{
-    const keys=words(w.article).filter(k=>!isQuoteOnly(k,topic)),unique=keys.filter(k=>!used.has(k));
+    const keys=words(w.article).filter(k=>!invalidCore(k,topic)),unique=keys.filter(k=>!used.has(k));
     unique.forEach(k=>used.add(k));
     let pc=0,mobile=0,count=0;
     for(const key of unique){

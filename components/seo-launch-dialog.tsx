@@ -6,7 +6,7 @@ import './seo-launch-dialog.css';
 import {SeoBoard} from './seo-board';
 import type {Board} from '../lib/studio/seo-board';
 import {PlanEditor} from './seo-plan-editor';
-import {isQuoteOnly,screenCampaignRows} from '../lib/studio/campaign-intent.mjs';
+import {invalidCore,screenCoreRows} from '../lib/studio/campaign.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {propose,planError,type Plan} from '../lib/studio/content-plan';
 import {spring} from './sidebar-springs';
@@ -346,7 +346,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   function addSeeds(){
     const words=custom.split(/[、,，\n]/).map(s=>s.trim()).filter(Boolean);
     const clean=(word:string)=>word.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
-    if(words.some(s=>isQuoteOnly(s,keyword))){setError('请将行情查询词换成与本次业务相关的问题，如采购换汇成本。');return;}
+    if(words.some(s=>invalidCore(s,keyword))){setError('请改用具体业务词，避免平台入口、起批设置或纯汇率行情。');return;}
     const next=[...seeds],rows=[...ideas];
     for(const word of words){
       const existing=rows.find(r=>clean(r.word)===clean(word));
@@ -393,7 +393,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   }
   async function loadArticles(page:number,windowDays=period,mode=scope,include=guides){
     const params=new URLSearchParams({view:'seo-browser',sourceId,q:mode==='all'?'':keyword.trim(),days:String(windowDays),page:String(page),includeGuides:include?'1':'0'});
-    if(mode!=='all')for(const s of report.campaign?.seeds||[])if(!isQuoteOnly(s,keyword))params.append('seed',s);
+    if(mode!=='all')for(const s of report.campaign?.seeds||[])if(!invalidCore(s,keyword))params.append('seed',s);
     setArticles(await request('insights?'+params));
   }
   function browse(page=1,windowDays=period,mode=scope,include=guides){
@@ -453,8 +453,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   }
   const uncovered:string[]=report.campaign?.seeds.filter((s:string)=>!groups.some(g=>g.seeds?.includes(s)))||[];
   const ranked:Row[]=step==='intent'?rankIntents(report,keyword):[];
-  const initial=step==='plan'?propose(report,keyword,indices):undefined;
-  const plan=plans[key]||initial;
+  const plan=plans[key]||(step==='plan'?propose(report,keyword,indices):undefined);
   const problem=step==='plan'?planError(plan,groups.length,keyword,report):'';
   const clean=!!version&&savedPlan===JSON.stringify(plan);
   async function persist(){
@@ -478,10 +477,16 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   }
   const back:Partial<Record<Step,Step>>={pending:'seeds',seeds:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'seeds',intent:'analysis',sources:'intent',plan:'sources',board:board?'plan':undefined};
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
-  const candidates:Row[]=screenCampaignRows(report.demand?.keywords||[],keyword);
+  const candidates:Row[]=screenCoreRows(report.demand?.keywords||[],keyword);
 
-  const expansionIdeas=(report.expansionIdeas||[]).filter((s:string)=>!isQuoteOnly(s,keyword));
-  const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')void run('正在保存内容依据…',async()=>{await saveNotes();go('plan')});else if(step==='plan')schedule();};
+  const expansionIdeas=(report.expansionIdeas||[]).filter((s:string)=>!invalidCore(s,keyword));
+  const nextStep=()=>{if(step==='analysis')go('intent');else if(step==='intent')checkSupport();else if(step==='sources')void run('正在核对官网内容与产品依据…',async()=>{
+    await saveNotes();
+    const planning=await request('seoInventory',{});
+    if(!Array.isArray(planning.pages)||!Array.isArray(planning.products))throw Error('未能读取官网和产品依据，请重试。');
+    setReport(prev=>({...prev,planning}));
+    go('plan');
+  });else if(step==='plan')schedule();};
   const content=<>
     {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">{headings.board}</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     <fieldset disabled={!!busy&&step!=='brief'}>
@@ -554,8 +559,9 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
             return <tr key={row.word} data-picked={on}><td><label className="seed-choice"><input type="checkbox" checked={on} disabled={!on&&seeds.length>=6}
               onChange={()=>{setError('');setSeeds(on?seeds.filter(s=>s!==row.word):[...seeds,row.word])}}/>
               <span>{row.word}<small>{row.label}</small></span></label></td>
-              <td>{row.reason}<small>{row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{row.product} ↗</a>:row.product||'暂无已验证服务'}</small></td>
-              <td>{row.pc?.toLocaleString('zh-CN')??'—'}</td><td>{row.mobile?.toLocaleString('zh-CN')??'—'}</td></tr>
+              <td>{row.reason}<small>{row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{row.product} ↗</a>:row.product||'暂无已验证服务'}{row.source&&' · 知识切片：'+row.source}</small>
+                {row.coveredTitle&&<small>相近内容：{row.coveredURL?<a href={row.coveredURL} target="_blank" rel="noopener noreferrer">{row.coveredTitle} ↗</a>:row.coveredTitle}</small>}</td>
+              <td data-label="PC 预估">{row.pc?.toLocaleString('zh-CN')??'—'}</td><td data-label="移动预估">{row.mobile?.toLocaleString('zh-CN')??'—'}</td></tr>
           })}</tbody>
         </table></div>
         <form className="term-filters seed-add" onSubmit={e=>{e.preventDefault();addSeeds()}}>
@@ -661,7 +667,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
           </div>)}
           {notes&&<p className="learning-copy">{notes}</p>}
         </details>}
-      {step==='plan'&&initial&&<PlanEditor report={report} keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
+      {step==='plan'&&plan&&<PlanEditor report={report} keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
         names={Object.fromEntries(indices.map(i=>[i,groups[i]?.name||groups[i]?.coreKeyword||keyword]))}
         error={problem}/>}
       {step==='board'&&<SeoBoard initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}
