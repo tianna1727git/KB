@@ -372,3 +372,14 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 
 .geo-setup{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:12px 16px;background:#f6f6f6;border-radius:8px;color:#555;font-size:14px;line-height:22px}
 .geo-setup button{color:#222;font:inherit;font-weight:500;text-decoration:underline;text-underline-offset:3px;border:0;background:transparent;padding:0;cursor:pointer}
+
+.inna-home .research-workspace[data-step="analysis"] > p[role="status"] {
+  margin:16px 0 0;
+  font-size:13px;
+  font-weight:400;
+  line-height:20px;
+  color:#626262;
+}
+.inna-home .research-workspace[data-step="analysis"] > p[role="status"] + footer {
+  margin-top:16px;
+}
