@@ -85,3 +85,22 @@
  .geo-history .launch-saved-row time{grid-column:1}
  .geo-history .launch-saved-row svg{grid-area:1/2/3/3}
 }
+
+/* Keep the status outside the disabled fieldset for live announcements. */
+.inna-home .research-workspace[data-step="geo"] {
+  --geo-step-gap:16px;
+}
+.inna-home .research-workspace[data-step="geo"] > fieldset {
+  row-gap:var(--geo-step-gap);
+}
+.inna-home .research-workspace[data-step="geo"] > fieldset > small,
+.inna-home .research-workspace[data-step="geo"] > p[role="status"] {
+  margin:0;
+  font-size:13px;
+  line-height:20px;
+  color:#626262;
+}
+.inna-home .research-workspace[data-step="geo"] > p[role="status"],
+.inna-home .research-workspace[data-step="geo"] > footer {
+  margin-block:var(--geo-step-gap) 0;
+}
