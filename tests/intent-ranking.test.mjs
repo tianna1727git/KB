@@ -7,7 +7,7 @@ function fixture(){
   demand:{keywords:keywords.map((keyword,i)=>({keyword,fit:{grade:['C','B','A','B'][i]}})),serp:{results:[{keyword:keywords[2],results:[{title:'样例'}]}]}},
   keywordClusters:keywords.map((coreKeyword,i)=>({coreKeyword,topicIndices:[i],relatedKeywords:i===1?[keywords[0],coreKeyword]:[],
     keywordData:keywords.map((keyword,j)=>({keyword,pcEstimate:[229064,314,314,99999][j],mobileEstimate:j===1?582:0}))})),
-  topics:keywords.map((recommendedKeyword,i)=>({recommendedKeyword,knowledgeIds:i===3?[]:['k'],businessBrief:{product:'1688跨境直采',grade:i===2?'A':'B'},intentAssessment:{conversion:2,persona:2,opportunity:2,gap:'缺少操作清单'}}))
+  topics:keywords.map((recommendedKeyword,i)=>({recommendedKeyword,knowledgeIds:i===3?[]:['k'],productSource:{id:'k',title:'1688跨境直采说明'},businessBrief:{product:'1688跨境直采',grade:i===2?'A':'B'},intentAssessment:{conversion:2,persona:2,opportunity:2,gap:'缺少操作清单'}}))
  };
 }
 test('verified product and exact SERP evidence gate scores; preserve original indices',()=>{
@@ -31,4 +31,15 @@ test('missing and zero are distinct; mobile alone does not change rank',()=>{
  assert.equal(ranked[1].pc,0);
  assert.equal(ranked[1].breakdown.traffic,0);
  assert.equal(ranked[0].breakdown.traffic,null);
+});
+
+test('a generic knowledge reference alone cannot earn product or traffic points',()=>{
+ const input=fixture();
+ input.topics[2].productSource=null;
+ const results=rankIntents(input);
+ assert.equal(results[0].index,1);
+ const pending=results.find(r=>r.index===2);
+ assert.equal(pending.score,null);
+ assert.equal(pending.pc,null);
+ assert.equal(pending.label,'待验证');
 });

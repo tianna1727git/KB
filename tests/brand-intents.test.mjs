@@ -30,3 +30,18 @@ test('reject duplicate or non-HTTPS site scopes before saving',async()=>{
   await assert.rejects(brandSettings({method:'POST',json:()=>({...defaults,sites})},null,{fail:m=>{throw Error(m)}}),/重复|HTTPS/);
  }
 });
+
+test('product-specific traffic excludes unrelated A terms and navigation even with a generic core',()=>{
+ const terms=['1688官网','1688跨境直采','跨境换汇','外币兑换'];
+ const report={keywordClusters:[{name:'采购换汇',coreKeyword:terms[0],relatedKeywords:terms.slice(1),
+  keywordData:terms.map((keyword,i)=>({keyword,pcEstimate:[229064,3100,28,12][i]}))}],
+  demand:{keywords:terms.map(keyword=>({keyword,fit:{grade:'A'}}))}};
+ matchBrand(report,brandIndex(defaults,[],[]));
+ const result=rankIntents(report)[0];
+ assert.equal(result.product,'优汇解决方案');
+ assert.equal(result.pc,40);
+ assert.deepEqual(result.evidence.map(x=>x.ignored),[true,true,false,false]);
+ report.keywordClusters[0].relatedKeywords=[terms[1]];
+ matchBrand(report,brandIndex(defaults,[],[]));
+ assert.equal(rankIntents(report)[0].product,'1688跨境直采');
+});

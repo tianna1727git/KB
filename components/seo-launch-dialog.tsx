@@ -117,7 +117,7 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
     <div className="intent-metrics"><span>PC预估 <b>{fmt(result.pc)}</b></span><span>移动预估 <b>{fmt(result.mobile)}</b></span><span>计入关键词 <b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
     <dl className="intent-info">
       <dt>产品或服务</dt><dd>{result.match?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={result.match.url}>{product} · {result.match.priority===0?'品牌主站':'补充站'} ↗</a>:product||(result.excluded?'无匹配':'暂无已验证匹配')}{result.match&&!result.qualified&&'（候选）'}</dd>
-      {result.match&&<><dt>匹配依据</dt><dd>{result.match.terms.length?'关键词「'+result.match.terms.join('、')+'」':'意图标题「'+group.name+'」'}{result.match.source&&' · 知识切片：'+result.match.source}</dd></>}
+      {result.match&&<><dt>匹配依据</dt><dd>{result.match.terms.length?'关键词「'+result.match.terms.join('、')+'」':'意图标题「'+group.name+'」'}{!result.qualified&&result.match.source&&' · 知识切片：'+result.match.source}</dd></>}
       <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{reason}</dd>
       {result.qualified&&gap&&<><dt>内容机会</dt><dd>{gap}</dd></>}
     </dl>
@@ -129,7 +129,7 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
         <tbody>{evidence.map(r=><tr key={r.keyword}><td>{r.keyword}</td><td>{fitLabels[r.grade]||'—'}{r.ignored&&' · 未计入'}</td>
           <td>{r.pc==null||r.pc===''?'—':r.pc}</td><td>{r.mobile==null||r.mobile===''?'—':r.mobile}</td></tr>)}</tbody>
       </table></div>
-      <small>PC和移动预估仅汇总组内去重的相关词，不等于月搜索量。0为实际返回值，—为缺失，不加分。</small>
+      <small>PC和移动预估仅汇总与当前产品匹配的核心业务词和场景词，组内去重，不等于月搜索量。0为实际返回值，—为缺失，不加分。</small>
     </details>
   </section>;
 }
