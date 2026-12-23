@@ -159,7 +159,7 @@ dialog.seo-launch button.prompt-send,dialog.seo-launch button.prompt-send:hover:
 dialog.seo-launch button.launch-back { padding:6px 10px; border:0; background:transparent; color:#505050; }
 dialog.seo-launch button.launch-back:hover:not(:disabled) { border:0; background:#ededeb; color:#111; }
 
-.research-progress { container-type:inline-size; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) 28px; list-style:none; margin:0; padding:0; }
+.research-progress { container-type:inline-size; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) 28px; list-style:none; margin:0; padding:0; }
 .research-progress li { position:relative; display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; align-content:start; gap:8px; font-size:12px; line-height:1.5; color:#666; }
 .research-progress li > span:last-child { text-align:center; max-width:95%; word-break:normal; }
 .research-progress li:not(:first-child):not(:last-child) > span:last-child { transform:translateX(calc(14px - 50%)); }
@@ -457,3 +457,20 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 
 .seo-launch .evidence-picker{container-type:normal;grid-template-columns:minmax(0,1fr)}
 .seo-launch .evidence-picker textarea{box-sizing:border-box}
+
+.seo-launch .seed-choice { display:flex; gap:10px; align-items:flex-start; font-weight:400; cursor:pointer; }
+.seo-launch .seed-choice input { flex:none; width:16px; height:16px; margin:2px 0; accent-color:#171717; }
+.inna-home .campaign-panel .candidate-table td { color:#272727; vertical-align:top; white-space:normal; }
+.inna-home .campaign-panel .candidate-table td small { display:block; color:#646464; margin-top:4px; }
+.inna-home .campaign-panel tr[data-picked=true] td { background:#f6f6f6; }
+.inna-home .campaign-panel tbody tr:hover td { background:#efefef; }
+.campaign-panel a { color:inherit; text-underline-offset:3px; }
+.seo-launch .seed-add input { flex:1; min-width:140px; font-weight:400; }
+@container (max-width:520px) {
+ .research-progress li:not(:last-child) > span:last-child { max-width:3em; }
+ .research-progress li:nth-child(2) > span:last-child { max-width:2.2em; }
+}
+@container (max-width:365px) {
+ .research-progress li:not([aria-current]) > span:last-child { position:absolute; clip-path:inset(100%); }
+ .research-progress li[aria-current] > span:last-child { width:max-content; max-width:8em; }
+}

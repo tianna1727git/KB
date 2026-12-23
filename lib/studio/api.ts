@@ -62,7 +62,7 @@ export async function api(req:Request,env:any){try{
  if(action==='brandSettings')return await brandSettings(req,env.DB,{uid,fail,json});
  if(action==='materialCategories')return await materialCategoriesAPI(req,env,{uid,fail,json});
  if(action.startsWith('seoResearch'))return await seoKeywordsAPI(req,env,{uid,get,list,save,create,fail,json});
- if(['insightsLearn','insightsLearnSave','insightsSourceList','insights','insightsSettings','insightsRefresh','insightsRefreshDue','insightsResolveSource','insightsResolveWechatSource','insightsMangyunSettings','insightsArticleContent','insightsSiteStatus','insightsSavedResearch','insightsResearchProgress','insightsResearch','insightsBaiduSettings','insightsKeywordDemand'].includes(action)){if(action==='insightsResearch'||action==='insightsLearn')env=await resolveModelEnv(env,uid);return await insightsAPI(req,env,{get,list,uid,fail,json,researchKnowledge});}
+ if(['campaignSeeds','insightsLearn','insightsLearnSave','insightsSourceList','insights','insightsSettings','insightsRefresh','insightsRefreshDue','insightsResolveSource','insightsResolveWechatSource','insightsMangyunSettings','insightsArticleContent','insightsSiteStatus','insightsSavedResearch','insightsResearchProgress','insightsResearch','insightsBaiduSettings','insightsKeywordDemand'].includes(action)){if(action==='campaignSeeds'||action==='insightsResearch'||action==='insightsLearn')env=await resolveModelEnv(env,uid);return await insightsAPI(req,env,{get,list,uid,fail,json,researchKnowledge});}
  if(['libraryUsageUpdate','referenceSettings'].includes(action))return await usageAPI(req,env,{get,list,uid,fail,json});
  if(['librarySubmitStream','librarySubmit','mineruSettings','libraryRawUpload','libraryURL','libraryConvert','libraryConvertPoll','libraryMarkdownSave','libraryAsset','libraryVersions'].includes(action))return await mineruAPI(req,env,{get,list,save,create,fail,json,uid});
  if(action==='knowledgeBatch')return await knowledgeBatchAPI(req,env,{get,list,save,create,fail,json,uid,email});
@@ -204,7 +204,7 @@ export async function api(req:Request,env:any){try{
   if(!saved.contentPlan||saved.planVersion!==b.version||saved.savedAt!==b.savedAt)fail('研究已变化，请重新打开',409);
   const support=(await selectedSupport(saved.keyword)).map(({id,revision,docRevision,usageRevision}:R)=>({id,revision,docRevision,usageRevision}));
   const {keywordClusters,demand,learningNotes,learningArticles=[],learnedIds=[],dialogue}=saved.report;
-  const report={keywordClusters,learningNotes,learningArticles,learnedIds,dialogue,demand:{keywords:(demand?.keywords||[]).map(({keyword,metrics}:R)=>({keyword,metrics}))}};
+  const report={campaign:saved.report.campaign,keywordClusters,learningNotes,learningArticles,learnedIds,dialogue,demand:{keywords:(demand?.keywords||[]).map(({keyword,metrics}:R)=>({keyword,metrics}))}};
   const existing=await env.DB.prepare("SELECT id FROM studio_records WHERE owner=? AND kind='seoBoard' AND json_extract(payload,'$.planVersion')=?").bind(uid,b.version).first();
   if(existing){
    const prior=await get(existing.id,'seoBoard');
@@ -346,7 +346,7 @@ export async function api(req:Request,env:any){try{
   const keyword=String(b.keyword||'').trim();
   const {saved,notes,group,article,work}=await briefContext(keyword);
   const evidence=await selectedSupport(keyword);
-  const input={keyword,editorial:editorial(keyword),compareWith:article?related(article.title,article.keywords).map(({name,url,format})=>({name,url,format})):[],platform:'官网',audience:saved.audience,
+  const input={campaign:saved.report.campaign,keyword,editorial:editorial(keyword),compareWith:article?related(article.title,article.keywords).map(({name,url,format})=>({name,url,format})):[],platform:'官网',audience:saved.audience,
    plannedArticle:article&&{operation:work?.mode,originalPage:work?.url,title:article.title,keywords:article.keywords,kind:article.kind,
     intents:article.groups.map(n=>saved.report.keywordClusters?.[n]?.name||keyword)},
    intent:group?{name:group.name,reason:group.reason,coreKeyword:group.coreKeyword,relatedKeywords:group.relatedKeywords?.slice(0,30)}:keyword,
@@ -470,7 +470,7 @@ export async function api(req:Request,env:any){try{
   const edited=readBrief(b.confirmedBrief);
   if(edited.title!==topic)fail('文章标题已变化，请重新确认');
   writingBrief={...edited,outline:edited.outline.split(/\n+/).map(line=>line.trim()).filter(Boolean),
-   seedKeyword:keyword,audience,knowledgeIds:confirmedSupport.selectedSourceIds,researchDate:saved.savedAt,
+   campaign:saved.report.campaign,seedKeyword:keyword,audience,knowledgeIds:confirmedSupport.selectedSourceIds,researchDate:saved.savedAt,
    researchId:saved.researchId||saved.id,boardId:b.briefResearch.boardId,boardItem:article?.id,plannedArticle:article,cluster:group?.name,learningNotes:notes,learningArticles:saved.report.learningArticles||[],sourceUsage:'学习笔记仅参考结构和表达，不作为事实依据。'};
  }
  let geoFields:R={};

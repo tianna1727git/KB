@@ -118,7 +118,7 @@ export function SeoBoard({initial,request,onTask,modelReady,busy,dirty,stop}:Pro
  return <div className="sb">
   <div className="sb-line">
    <button disabled={changed} onClick={()=>run('正在读取日历…',async()=>{const r=await request('seoBoards',{});setList(r.items);set(undefined);document.querySelector('.inna-main')?.scrollTo(0,0)})}>全部系列</button>
-   <span>{b.keyword} · {items.length}篇</span>
+   <span>{b.keyword} · {items.length}篇{b.report?.campaign&&<small>核心词 · {b.report.campaign.seeds.join("、")}</small>}</span>
    <button disabled={!changed||!!validation} onClick={()=>run('正在保存…',async()=>{await save()})}>{changed?'保存修改':'已保存'}</button>
   </div>
   {!confirmed&&<div className="sb-note">核对系列选题 → 选择新增、优化或保留 → 确认排期
