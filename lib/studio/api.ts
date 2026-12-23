@@ -1,3 +1,5 @@
+import {official,seed,issue,today,actionable,type Work,type Page} from './seo-board';
+import {scopeAllows} from './official-site.mjs';
 import {planError,type Article} from './content-plan';
 import {geoAPI} from './geo.mjs';
 import {deleteLibraryRows} from './library-delete.mjs';
@@ -172,6 +174,69 @@ export async function api(req:Request,env:any){try{
  const d=await create('document',{familyId:previous?.familyId||previous?.id||null,previousId:previous?.id||null,sourceVersion:previous?(previous.sourceVersion||1)+1:1,name:file.name,markdown,hash:digest,fileKey,category,purpose,source,region,effective,expires,usageScope:validUsageScope(form.get('usageScope'))?form.get('usageScope'):'writing',referenceURL:form.get('usageScope')==='reference'?publicReferenceURL(source):'',external:form.get('external')==='true',coverage:true,events:[{name:'Markdown上传',state:'complete',time:now()},{name:'结构切片与原文比对',state:'complete',time:now()},{name:'风险确认',state:'waiting'}]},'review');
  for(const c of slices)await create('chunk',{...classifyKnowledge(c.body,c.title),...c,docId:d.id,docRevision:d.revision,category,purpose,region,external:d.external,keywords:[],originalBody:c.body},'pending');return json({document:d,count:slices.length});}
  const b:any=await req.json();
+ if(action==='seoInventory'){
+  const sources=(await insightSources()).filter((s:R)=>s.enabled&&s.type==='website'&&official(s.url||s.feedURL));
+  const urls=new Set<string>();
+  const pages:Page[]=[];
+  for(const a of await list('insightArticle')){
+   const url=official(a.url),source=sources.find((s:R)=>s.id===a.sourceId);
+   if(!url||!source||!scopeAllows(source,url)||urls.has(url))continue;
+   urls.add(url);
+   pages.push({url,title:String(a.title||url).slice(0,240),excerpt:String(a.content||a.summary||'').slice(0,600)});
+  }
+  return json({pages,sources:sources.map((s:R)=>s.id)});
+ }
+ if(action==='seoBoards'){
+  const result=await env.DB.prepare("SELECT id,updated,json_extract(payload,'$.keyword') AS keyword,json_array_length(payload,'$.items') AS total FROM studio_records WHERE owner=? AND kind='seoBoard' ORDER BY updated DESC").bind(uid).all();
+  return json({items:result.results});
+ }
+ if(action==='seoBoardOpen'){
+  const board=await get(b.id,'seoBoard');
+  const tasks=await env.DB.prepare("SELECT id,state,json_extract(payload,'$.writingBrief.boardItem') AS item FROM studio_records WHERE owner=? AND kind='task' AND json_extract(payload,'$.writingBrief.boardId')=? ORDER BY created DESC").bind(uid,board.id).all();
+  return json({board,tasks:tasks.results});
+ }
+ if(action==='seoBoardCreate'){
+  const saved=await get(b.id,'insightsResearchSaved');
+  if(!saved.contentPlan||saved.planVersion!==b.version||saved.savedAt!==b.savedAt)fail('研究已变化，请重新打开',409);
+  const support=(await selectedSupport(saved.keyword)).map(({id,revision,docRevision,usageRevision}:R)=>({id,revision,docRevision,usageRevision}));
+  const {keywordClusters,demand,learningNotes,dialogue}=saved.report;
+  const report={keywordClusters,learningNotes,dialogue,demand:{keywords:(demand?.keywords||[]).map(({keyword,metrics}:R)=>({keyword,metrics}))}};
+  const existing=await env.DB.prepare("SELECT id FROM studio_records WHERE owner=? AND kind='seoBoard' AND json_extract(payload,'$.planVersion')=?").bind(uid,b.version).first();
+  if(existing){
+   const prior=await get(existing.id,'seoBoard');
+   if(JSON.stringify(prior.support)===JSON.stringify(support)&&prior.report.learningNotes===report.learningNotes)return json({board:prior});
+  }
+  const board=await create('seoBoard',{keyword:saved.keyword,audience:saved.audience||'',report,support,
+   researchId:saved.id,savedAt:saved.savedAt,planVersion:b.version,items:seed(saved.contentPlan,[]),
+   confirmed:false,config:{start:today(),interval:'3',factor:'',depth:''}});
+  return json({board});
+ }
+ if(action==='seoBoardSave'){
+  const board=await get(b.id,'seoBoard');
+  if(board.revision!==b.revision)fail('排期已在其他页面更新，请重新打开',409);
+  const field=(value:unknown,max=2048)=>{
+   if(typeof value!=='string'||value.length>max)fail('请检查排期字段');
+   return value.trim();
+  };
+  if(!Array.isArray(b.items)||b.items.length!==board.items.length)fail('选题已变化',409);
+  const config={start:field(b.config?.start,10),interval:field(b.config?.interval,2),factor:field(b.config?.factor,16),depth:field(b.config?.depth,16)};
+  const confirmed=board.confirmed||b.confirmed===true;
+  const items=board.items.map((old:Work,i:number)=>{
+   const w=b.items[i];
+   if(w?.article?.id!==old.article.id)fail('选题已变化',409);
+   const mode=field(w.mode,4),url=field(w.url);
+   if(board.confirmed&&(mode!==old.mode||url!==old.url))fail('已确认的页面分配不能直接覆盖');
+   const item={article:old.article,mode,url,date:field(w.date,10),live:field(w.live),published:field(w.published,10),pv:field(w.pv,9),uv:field(w.uv,9)};
+   if(w.brief){
+    if(!old.brief)fail('请先生成Brief');
+    return {...item,brief:readBrief(w.brief)};
+   }
+   return {...item,brief:old.brief};
+  });
+  const error=issue(items,config,confirmed);
+  if(error)fail(error);
+  return json({board:await save(board,{items,config,confirmed})});
+ }
  if(action==='saveContentPlan'){
   const saved=await get(b.id,'insightsResearchSaved');
   if(saved.savedAt!==b.savedAt||(saved.planVersion||'')!==b.version)fail('规划或研究已更新，请重新打开研究',409);
@@ -235,6 +300,14 @@ export async function api(req:Request,env:any){try{
  async function briefContext(keyword:string){
   const ref=b.briefResearch;
   if(!ref||typeof ref.id!=='string'||!keyword||keyword.length>200)fail('缺少研究记录');
+  if(ref.boardId){
+   const board=await get(ref.boardId,'seoBoard');
+   const work:Work|undefined=board.items.find((w:Work)=>w.article.id===ref.articleId);
+   if(!board.confirmed||board.revision!==ref.revision||board.keyword!==keyword||!work||!actionable(work)||!work.date)fail('请重新核对排期和选题',409);
+   if(JSON.stringify(board.support)!==JSON.stringify(b.supportSnapshots))fail('写作依据已变化，请重新核对',409);
+   if(action==='createTask'&&(!work.brief||JSON.stringify(readBrief(b.confirmedBrief))!==JSON.stringify(work.brief)))fail('请先保存当前Brief');
+   return {saved:board,group:board.report.keywordClusters?.[work.article.groups[0]],notes:board.report.learningNotes||'',article:work.article,work};
+  }
   const saved=await get(ref.id,'insightsResearchSaved');
   const notes=saved.report.learningNotes||'';
   if(saved.keyword!==keyword||saved.savedAt!==ref.savedAt||notes!==ref.notes)fail('研究或学习笔记已更新，请重新打开研究',409);
@@ -243,7 +316,7 @@ export async function api(req:Request,env:any){try{
   const plan=saved.contentPlan;
   const article:Article|undefined=ref.articleId?plan?.items.find((a:Article)=>a.included&&a.id===ref.articleId):undefined;
   if(ref.articleId&&(!article||article.groups[0]!==ref.cluster||saved.planVersion!==ref.version||plan.current!==article.id))fail('规划已更新，请重新确认选题',409);
-  return {saved,notes,group,article};
+  return {saved,notes,group,article,work:undefined};
  }
  function readBrief(value:R,generated=false){
   const field=(key:string,max:number,required=false)=>{
@@ -256,18 +329,24 @@ export async function api(req:Request,env:any){try{
  }
  if(action==='generateWritingBrief'){
   const keyword=String(b.keyword||'').trim();
-  const {saved,notes,group,article}=await briefContext(keyword);
+  const {saved,notes,group,article,work}=await briefContext(keyword);
   const evidence=await selectedSupport(keyword);
   const input={keyword,platform:'官网',audience:saved.audience,
-   plannedArticle:article&&{title:article.title,keywords:article.keywords,kind:article.kind,
+   plannedArticle:article&&{operation:work?.mode,originalPage:work?.url,title:article.title,keywords:article.keywords,kind:article.kind,
     intents:article.groups.map(n=>saved.report.keywordClusters?.[n]?.name||keyword)},
    intent:group?{name:group.name,reason:group.reason,coreKeyword:group.coreKeyword,relatedKeywords:group.relatedKeywords?.slice(0,30)}:keyword,
    feedback:saved.report.dialogue?.map((t:R)=>t.user),learningNotes:notes,
    evidence:evidence.map(({title,excerpt,sourceName}:R)=>({title,excerpt,sourceName})),
    previous:b.previous?readBrief(b.previous):undefined};
   const output=await modelJSON(await resolveModelEnv(env,uid),messages('研究策划 Agent',input,
-   '为官网SEO文章制作一份可编辑的写作Brief。有plannedArticle时以其标题、文章类型、覆盖关键词与所选意图为范围，规划不作为事实。围绕选定搜索意图，区分采购付款与卖家收款。仅用所选切片作为事实素材，笔记只参考结构和表达。没有证据的品牌功能、案例和数字不写，缺口列入补充要求。若有旧稿，保留用户要求并改进角度。仅返回JSON，所有值均为字符串：{title:推荐标题最多100字,intent:搜索意图最多150字,angle:核心问题最多200字,secondaryKeywords:次级关键词用顿号分隔最多200字,outline:文章结构每行一个小标题最多1000字,brand:品牌切入点最多200字,requirements:补充要求最多500字}'),2400);
-  return json({brief:readBrief(article?{...output,title:article.title}:output,true)});
+   '为官网SEO文章制作一份可编辑的写作Brief。有plannedArticle时以其标题、文章类型、覆盖关键词与所选意图为范围，规划不作为事实。优化文章时在补充要求中列出原页面链接和建议核对的更新点，不假定已读取原文。围绕选定搜索意图，区分采购付款与卖家收款。仅用所选切片作为事实素材，笔记只参考结构和表达。没有证据的品牌功能、案例和数字不写，缺口列入补充要求。若有旧稿，保留用户要求并改进角度。仅返回JSON，所有值均为字符串：{title:推荐标题最多100字,intent:搜索意图最多150字,angle:核心问题最多200字,secondaryKeywords:次级关键词用顿号分隔最多200字,outline:文章结构每行一个小标题最多1000字,brand:品牌切入点最多200字,requirements:补充要求最多500字}'),2400);
+  const brief=readBrief(article?{...output,title:article.title}:output,true);
+  if(work){
+   const items=saved.items.map((w:Work)=>w===work?{...w,brief}:w);
+   const updated=await save(saved,{items});
+   return json({brief,revision:updated.revision});
+  }
+  return json({brief});
  }
  if(action.startsWith('geo'))return await geoAPI(action,b,env,{get,save,create,uid,fail,json,selectedSupport});
  if(action==='writingSupport'){
@@ -376,7 +455,7 @@ export async function api(req:Request,env:any){try{
   if(edited.title!==topic)fail('文章标题已变化，请重新确认');
   writingBrief={...edited,outline:edited.outline.split(/\n+/).map(line=>line.trim()).filter(Boolean),
    seedKeyword:keyword,audience,knowledgeIds:confirmedSupport.selectedSourceIds,researchDate:saved.savedAt,
-   researchId:saved.id,plannedArticle:article,cluster:group?.name,learningNotes:notes,sourceUsage:'学习笔记仅参考结构和表达，不作为事实依据。'};
+   researchId:saved.researchId||saved.id,boardId:b.briefResearch.boardId,boardItem:article?.id,plannedArticle:article,cluster:group?.name,learningNotes:notes,sourceUsage:'学习笔记仅参考结构和表达，不作为事实依据。'};
  }
  let geoFields:R={};
  if(b.geo){

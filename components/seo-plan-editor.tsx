@@ -34,7 +34,7 @@ export function PlanEditor({plan,change,names,initial,error}:{plan:Plan;change:(
     <div className="plan-row"><span>建议{initial}篇 · 已纳入{selected.length}篇 · 覆盖{new Set(selected.flatMap(a=>terms(a.keywords))).size}个关键词</span>
       {undo&&<button type="button" onClick={()=>{change(undo);setUndo(null);}}>撤销上次操作</button>}
     </div>
-    <small>依据所选意图和研究选题去重。勾选要保留的文章，再指定一篇生成Brief。合并时保留当前篇的标题。</small>
+    <small>依据所选意图和研究选题去重。勾选要纳入规划的文章，下一步核对官网并排期。合并时保留当前篇的标题。</small>
     {plan.groups.map(n=>{
       const list=plan.items.filter(a=>a.groups[0]===n);
       const all=list.length>0&&list.every(a=>a.included);
@@ -72,7 +72,7 @@ export function PlanEditor({plan,change,names,initial,error}:{plan:Plan;change:(
             </div>
           </details>
           <div className="plan-row">
-            <label className="intent-choice"><input type="radio" name="plan-current" disabled={!a.included} checked={a===current} onChange={()=>update(plan.items,a.id)}/>本次生成Brief</label>
+            <label className="intent-choice"><input type="radio" name="plan-current" disabled={!a.included} checked={a===current} onChange={()=>update(plan.items,a.id)}/>设为合并目标</label>
             <div className="plan-tools">
               {current&&a!==current&&<button type="button" onClick={()=>merge(a)}>合入当前篇</button>}
               <button type="button" onClick={()=>update(plan.items.filter(i=>i!==a),plan.current,true)}>删除</button>
@@ -82,6 +82,5 @@ export function PlanEditor({plan,change,names,initial,error}:{plan:Plan;change:(
       </section>;
     })}
     {(warning||error)&&<UIFeedback tone="error">{warning||error}</UIFeedback>}
-    {current&&<small>本次生成：{current.title||'待填写标题'}。仅生成这一篇，消耗模型用量。</small>}
   </div>;
 }

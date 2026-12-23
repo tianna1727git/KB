@@ -1,0 +1,27 @@
+.seo-launch .sb,.sb .sb-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;overflow-wrap:anywhere}
+.sb .sb-stack {margin-top:12px;gap:12px}
+.sb .sb-line,.sb .sb-wait,.sb summary {display:flex;gap:8px;flex-wrap:wrap;align-items:center;text-align:left;min-width:0}
+.sb .sb-line>span,.sb .sb-line>a,.sb .sb-line>label.intent-choice {flex:1 1 220px;min-width:0}
+.sb .sb-full {width:100%}
+.sb .sb-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px}
+.sb summary {list-style:none;cursor:pointer;justify-content:space-between}
+.sb summary::-webkit-details-marker {display:none}
+.sb details[open]>summary svg {transform:rotate(180deg)}
+.seo-launch .sb button {display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:36px;width:fit-content;max-width:100%;font-size:14px;border-radius:8px;padding:8px 12px}
+.seo-launch .sb button.sb-line {width:100%;justify-content:space-between;padding:14px}
+.seo-launch .sb button[aria-pressed=true],.seo-launch .sb .launch-primary {background:#181818;color:white;border-color:transparent}
+.seo-launch .sb button:enabled:hover {box-shadow:inset 0 0 0 1px #777}
+.seo-launch .sb label {font:inherit;gap:8px;min-width:0}
+.seo-launch .sb :is(input:not([type=checkbox]),textarea) {box-sizing:border-box;width:100%;min-width:0;font:inherit;font-weight:400;border:1px solid transparent;background:#f5f5f5;border-radius:6px;padding:8px 12px}
+.sb .sb-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.sb-calendar>div {padding:6px;background:#f7f7f7;min-height:64px;border-radius:6px;font-size:13px}
+.seo-launch .sb-calendar button {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px;min-height:28px;font-size:13px;width:100%;text-align:left}
+.sb a {color:inherit;text-decoration:underline;text-underline-offset:3px}
+.seo-launch .sb :focus-visible {outline:2px solid #444;outline-offset:2px}
+.sb .sb-wait svg {animation:sb-spin 1s linear infinite}
+@keyframes sb-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.sb .sb-wait svg{animation:none}}
+@media(max-width:540px){.sb-calendar>div {padding:3px;min-height:44px}.seo-launch .sb-calendar button {padding:2px}}
+.sb .sb-feedback:empty{display:none}
+.sb .sb-feedback:has(.sb-wait){position:sticky;top:8px;z-index:2;background:rgba(248,248,248,.97);padding:12px;border-radius:8px}
+.sb section[data-focus=true]{border-color:#444;background:#fafafa}
