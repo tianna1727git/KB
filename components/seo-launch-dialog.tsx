@@ -16,7 +16,7 @@ function SelectFrame({children}:{children:React.ReactNode}){
 }
 
 type Row = Record<string,any>;
-type Props = {draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+type Props = {calendarOnly?:boolean;leaveGuard?:{current:(()=>boolean)|null};draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
 const promptMotion = {
   '--prompt-height': spring(420,34),
   '--prompt-status': spring(380,30),
@@ -33,7 +33,7 @@ const progressMotion = {
 
 const headings = {
   type:'选择任务类型', geo:'GEO内容研究', origin:'从哪里开始？', saved:'选择Saved Insights',
-  brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', plan:'规划主题内容', board:'内容日历'
+  brief:'新建SEO任务', pending:'分析关键词', analysis:'分析关键词', intent:'确认搜索意图', sources:'核对内容依据', plan:'规划主题内容', board:'内容日历与任务'
 };
 type Step = keyof typeof headings;
 
@@ -202,9 +202,9 @@ function ExpansionIdeas({ideas,used,onQuery}:{ideas:string[],used:number,onQuery
   </section>;
 }
 
-export function SeoLaunchDialog({draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
+export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
-  const [step,setStep]=useState<Step>(draft?'geo':'type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
+  const [step,setStep]=useState<Step>(calendarOnly?'board':draft?'geo':'type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
   const [fieldErrors,setFieldErrors]=useState<{keyword?:string;persona?:string}>({});
   const keywordInput=useRef<HTMLTextAreaElement>(null),personaInput=useRef<HTMLSelectElement>(null);
@@ -249,6 +249,11 @@ export function SeoLaunchDialog({draft,onGeoSettings,request,modelReady,onTask,o
   const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
   const [feedback,setFeedback]=useState('');
   const workspace=step==='geo'||step==='pending'||researchSteps.some(([id])=>id===step);
+  useEffect(()=>{
+    if(!leaveGuard||step!=='board')return;
+    leaveGuard.current=()=>!busy&&(!unsaved||window.confirm('还有未保存的修改，确定离开吗？'));
+    return ()=>{leaveGuard.current=null;};
+  },[leaveGuard,step,busy,unsaved]);
   const heading=useRef<HTMLHeadingElement>(null);
   const mounted=useRef(false);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
@@ -395,7 +400,7 @@ export function SeoLaunchDialog({draft,onGeoSettings,request,modelReady,onTask,o
       setBoard(result.board);go('board');
     });
   }
-  const back:Partial<Record<Step,Step>>={pending:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',intent:'analysis',sources:'intent',plan:'sources',board:board?'plan':'origin'};
+  const back:Partial<Record<Step,Step>>={pending:'brief',geo:'type',origin:'type',brief:'origin',saved:'origin',analysis:fromSaved?'saved':'brief',intent:'analysis',sources:'intent',plan:'sources',board:board?'plan':undefined};
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=report.demand?.keywords||[];
 
@@ -410,7 +415,6 @@ export function SeoLaunchDialog({draft,onGeoSettings,request,modelReady,onTask,o
         {name:'GEO',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
       ]}/>}
       {step==='geo'&&<GeoFlow busy={!!busy} draft={draft} onSettings={onGeoSettings} request={request} modelReady={modelReady} run={run} onTask={onTask} Picker={ChunkPicker}/>}
-      {step==='origin'&&<button type="button" onClick={()=>{setBoard(undefined);go('board')}}>内容日历与任务<ChevronRight size={16}/></button>}
       {step==='origin'&&<LaunchChoices options={[
         {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
