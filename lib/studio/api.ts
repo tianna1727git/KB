@@ -1,3 +1,4 @@
+import {planError,type Article} from './content-plan';
 import {geoAPI} from './geo.mjs';
 import {deleteLibraryRows} from './library-delete.mjs';
 import {importManifestEntry} from './sharepoint-manifest.mjs';
@@ -171,6 +172,19 @@ export async function api(req:Request,env:any){try{
  const d=await create('document',{familyId:previous?.familyId||previous?.id||null,previousId:previous?.id||null,sourceVersion:previous?(previous.sourceVersion||1)+1:1,name:file.name,markdown,hash:digest,fileKey,category,purpose,source,region,effective,expires,usageScope:validUsageScope(form.get('usageScope'))?form.get('usageScope'):'writing',referenceURL:form.get('usageScope')==='reference'?publicReferenceURL(source):'',external:form.get('external')==='true',coverage:true,events:[{name:'Markdown上传',state:'complete',time:now()},{name:'结构切片与原文比对',state:'complete',time:now()},{name:'风险确认',state:'waiting'}]},'review');
  for(const c of slices)await create('chunk',{...classifyKnowledge(c.body,c.title),...c,docId:d.id,docRevision:d.revision,category,purpose,region,external:d.external,keywords:[],originalBody:c.body},'pending');return json({document:d,count:slices.length});}
  const b:any=await req.json();
+ if(action==='saveContentPlan'){
+  const saved=await get(b.id,'insightsResearchSaved');
+  if(saved.savedAt!==b.savedAt||(saved.planVersion||'')!==b.version)fail('规划或研究已更新，请重新打开研究',409);
+  const error=planError(b.plan,saved.report.keywordClusters?.length||0);
+  if(error)fail(error);
+  const items=b.plan.items.map(({id,title,groups,keywords,reason,included,priority,kind}:Article)=>
+    ({id,title,groups,keywords,reason,included,priority,kind}));
+  const version=crypto.randomUUID(),plan={groups:b.plan.groups,items,current:b.plan.current};
+  const result=await env.DB.prepare("UPDATE studio_records SET payload=json_set(payload,'$.contentPlan',json(?),'$.planVersion',?),revision=revision+1,updated=? WHERE id=? AND owner=? AND kind='insightsResearchSaved' AND revision=?")
+    .bind(JSON.stringify(plan),version,new Date().toISOString(),saved.id,uid,saved.revision).run();
+  if(!result.meta.changes)fail('研究已更新，请重新打开',409);
+  return json({version});
+ }
  if(action==='publicationPrepare'||action==='publicationSave'){
  const t=await get(b.id,'task');if(t.revision!==b.revision)fail('文章已更新，请刷新后交接',409);
  if(t.stage!=='done'||!t.approvedAt)fail('请先完成人工审核',409);
@@ -226,7 +240,10 @@ export async function api(req:Request,env:any){try{
   if(saved.keyword!==keyword||saved.savedAt!==ref.savedAt||notes!==ref.notes)fail('研究或学习笔记已更新，请重新打开研究',409);
   const group=saved.report.keywordClusters?.[ref.cluster];
   if(!Number.isInteger(ref.cluster)||(saved.report.keywordClusters?.length?!group:ref.cluster!==-1))fail('请重新选择搜索意图');
-  return {saved,notes,group};
+  const plan=saved.contentPlan;
+  const article:Article|undefined=ref.articleId?plan?.items.find((a:Article)=>a.included&&a.id===ref.articleId):undefined;
+  if(ref.articleId&&(!article||article.groups[0]!==ref.cluster||saved.planVersion!==ref.version||plan.current!==article.id))fail('规划已更新，请重新确认选题',409);
+  return {saved,notes,group,article};
  }
  function readBrief(value:R,generated=false){
   const field=(key:string,max:number,required=false)=>{
@@ -239,16 +256,18 @@ export async function api(req:Request,env:any){try{
  }
  if(action==='generateWritingBrief'){
   const keyword=String(b.keyword||'').trim();
-  const {saved,notes,group}=await briefContext(keyword);
+  const {saved,notes,group,article}=await briefContext(keyword);
   const evidence=await selectedSupport(keyword);
   const input={keyword,platform:'官网',audience:saved.audience,
+   plannedArticle:article&&{title:article.title,keywords:article.keywords,kind:article.kind,
+    intents:article.groups.map(n=>saved.report.keywordClusters?.[n]?.name||keyword)},
    intent:group?{name:group.name,reason:group.reason,coreKeyword:group.coreKeyword,relatedKeywords:group.relatedKeywords?.slice(0,30)}:keyword,
    feedback:saved.report.dialogue?.map((t:R)=>t.user),learningNotes:notes,
    evidence:evidence.map(({title,excerpt,sourceName}:R)=>({title,excerpt,sourceName})),
    previous:b.previous?readBrief(b.previous):undefined};
   const output=await modelJSON(await resolveModelEnv(env,uid),messages('研究策划 Agent',input,
-   '为官网SEO文章制作一份可编辑的写作Brief。围绕选定搜索意图，区分采购付款与卖家收款。仅用所选切片作为事实素材，笔记只参考结构和表达。没有证据的品牌功能、案例和数字不写，缺口列入补充要求。若有旧稿，保留用户要求并改进角度。仅返回JSON，所有值均为字符串：{title:推荐标题最多100字,intent:搜索意图最多150字,angle:核心问题最多200字,secondaryKeywords:次级关键词用顿号分隔最多200字,outline:文章结构每行一个小标题最多1000字,brand:品牌切入点最多200字,requirements:补充要求最多500字}'),2400);
-  return json({brief:readBrief(output,true)});
+   '为官网SEO文章制作一份可编辑的写作Brief。有plannedArticle时以其标题、文章类型、覆盖关键词与所选意图为范围，规划不作为事实。围绕选定搜索意图，区分采购付款与卖家收款。仅用所选切片作为事实素材，笔记只参考结构和表达。没有证据的品牌功能、案例和数字不写，缺口列入补充要求。若有旧稿，保留用户要求并改进角度。仅返回JSON，所有值均为字符串：{title:推荐标题最多100字,intent:搜索意图最多150字,angle:核心问题最多200字,secondaryKeywords:次级关键词用顿号分隔最多200字,outline:文章结构每行一个小标题最多1000字,brand:品牌切入点最多200字,requirements:补充要求最多500字}'),2400);
+  return json({brief:readBrief(article?{...output,title:article.title}:output,true)});
  }
  if(action.startsWith('geo'))return await geoAPI(action,b,env,{get,save,create,uid,fail,json,selectedSupport});
  if(action==='writingSupport'){
@@ -352,12 +371,12 @@ export async function api(req:Request,env:any){try{
  }
  if(b.confirmedBrief!==undefined){
   if(!confirmedSupport.sourcesConfirmed||writingBrief||!b.titleSelection||platform!=='官网')fail('请重新确认写作依据');
-  const {saved,group,notes}=await briefContext(keyword);
+  const {saved,group,notes,article}=await briefContext(keyword);
   const edited=readBrief(b.confirmedBrief);
   if(edited.title!==topic)fail('文章标题已变化，请重新确认');
   writingBrief={...edited,outline:edited.outline.split(/\n+/).map(line=>line.trim()).filter(Boolean),
    seedKeyword:keyword,audience,knowledgeIds:confirmedSupport.selectedSourceIds,researchDate:saved.savedAt,
-   researchId:saved.id,cluster:group?.name,learningNotes:notes,sourceUsage:'学习笔记仅参考结构和表达，不作为事实依据。'};
+   researchId:saved.id,plannedArticle:article,cluster:group?.name,learningNotes:notes,sourceUsage:'学习笔记仅参考结构和表达，不作为事实依据。'};
  }
  let geoFields:R={};
  if(b.geo){
