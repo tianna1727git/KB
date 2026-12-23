@@ -7,12 +7,12 @@ import {issue} from '../lib/studio/seo-board.ts';
 import {schedule,moveDate} from '../lib/studio/schedule.ts';
 
 const sources=[{id:'a',revision:3,docRevision:2,usageRevision:1},{id:'b',revision:1}];
-const refs=['a','b'].map(key=>({url:'https://news.org/'+key,title:'样本'+key,domain:'news.org'}));
+const refs=['a','b'].map(key=>({url:'https://www.amz123.com/'+key,title:'样本'+key,domain:'www.amz123.com'}));
 const study={id:'s',revision:1,prompt:'同一卖家新增主体需要哪些材料？',created:'2026-12-22',
- analysis:{id:'a1',snapshots:sources,channels:[{channel:'news.org',reason:'实操问答'}],samples:refs,learning:'先给结论'},
+ analysis:{id:'a1',snapshots:sources,channels:[{channel:'www.amz123.com',reason:'实操问答'}],samples:refs,learning:'先给结论'},
  fanout:{id:'v1',audience:'卖家',stage:'决策'}};
 const topics=refs.map(({url},i)=>({id:'Q'+i,title:'选题'+i,question:'问题'+i,cluster:'资料',action:i?'补进原稿':'单独成稿',originalURL:i?'https://www.payoneer.cn/blogs/update/':'',
-  relation:i?'依赖':'直答',dependsOn:i?['Q0']:[],channel:i?'官网':'news.org',urls:[url],evidenceIds:[sources[i].id]}));
+  relation:i?'依赖':'直答',dependsOn:i?['Q0']:[],channel:i?'官网':'www.amz123.com',urls:[url],evidenceIds:[sources[i].id]}));
 const payload=geoDraft(study,topics,refs,'2026-12-24');
 function store(){
  const sql=new DatabaseSync(':memory:');
@@ -47,7 +47,7 @@ test('one draft per study; confirming publishes the dates once and locks the pla
  assert.equal(await saveGeoDraft(db,'a',study,payload),true);
  assert.equal(await saveGeoDraft(db,'a',study,payload),false);
  const before=read();
- assert.equal(withBoard(study.fanout,before).edits[0].channel,'news.org');
+ assert.equal(withBoard(study.fanout,before).edits[0].channel,'www.amz123.com');
  assert.equal((await boardList(db,'a','2026-12-23'))[0].events.length,0);
  const items=payload.items.map((w,i)=>({...w,date:i?'2026-12-31':'2026-12-24'}));
  assert.equal(await saveGeoSchedule(db,'a',before,{items,confirmed:true}),true);
@@ -55,7 +55,7 @@ test('one draft per study; confirming publishes the dates once and locks the pla
  assert.equal(await saveStudyPlan(db,'a',study,{fanout:null}),false);
  const [board]=await boardList(db,'a','2026-12-23');
  assert.deepEqual(board.events.map(e=>[e.taskType,e.mode,e.channel,e.date]),[
-  ['GEO','新增','news.org','2026-12-24'],['GEO','优化','官网','2026-12-31']]);
+  ['GEO','新增','www.amz123.com','2026-12-24'],['GEO','优化','官网','2026-12-31']]);
  assert.equal(withBoard(study.fanout,read()).confirmed,true);
 });
 test('replanning invalidates the old editor, including a simultaneous confirmation',async()=>{

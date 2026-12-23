@@ -15,6 +15,10 @@
 .geo-series .intent-info p+p{margin-top:6px}
 .geo-series .geo-note,.geo-series .geo-publish,.geo-series details>.intent-info,.geo-series details>.geo-setup-fields{margin-top:12px}
 .geo-series .geo-note ul{list-style:disc;margin:0;padding-left:18px}
+.geo-series .geo-sample{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.geo-series .geo-sample>div>span{display:inline-block;margin-left:8px;padding:1px 7px;background:#f5f5f5;color:#555;border-radius:6px;font-size:12px;line-height:18px}
+.geo-series .geo-sample details p{margin-top:8px;padding:10px 12px;border-radius:6px;background:#f7f7f7;white-space:pre-wrap;line-height:1.75}
+.geo-series .geo-working svg{flex:none}
 .geo-series .geo-topic{border-top:1px solid var(--list-divider,#e6e6e6);padding-top:16px}
 .geo-series .geo-fields{padding-left:28px}
 .geo-series [data-locked=true] .geo-fields{padding-left:0}

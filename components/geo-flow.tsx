@@ -121,12 +121,12 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
     setChunks(items);setIds(ids.filter(id=>items.some((k:Row)=>k.id===id)));
    })}/>
    {!valid&&<>
-    <small>{!modelReady?'请先在设置中配置模型。':analysis?'引用或知识依据已变化，请重新分析后再规划。':'勾选 1 至 5 篇引用和至少 1 条知识切片。模型会学习写法和渠道，无法读取原文时仅参考标题或摘要。'}</small>
+    <small>{!modelReady?'请先在设置中配置模型。':analysis?'引用或知识依据已变化，请重新分析后再规划。':'勾选 1 至 5 篇引用和至少 1 条知识切片。无法读取正文时，仅参考摘要或标题。竞品官网仅供学习。'}</small>
     <div className="brief-actions">
      <button type="button" className="launch-primary" disabled={refreshing||!modelReady||!ids.length||!urls.length}
       onClick={()=>{
        if(study.fanout&&!window.confirm('重新分析会替换当前系列建议和未确认的选题调整，确定继续吗？'))return;
-       void operate('正在学习引用结构并提取渠道建议…',async()=>{
+       void operate('正在学习引用，读取正文并筛选发文渠道…',async()=>{
         show(await request('geoAnalyze',{id:study.id,analysisId:analysis?.id,fanoutId:study.fanout?.id,urls,supportSnapshots:snapshots}));
         document.querySelector('.inna-main')?.scrollTo(0,0);
        });
@@ -141,7 +141,7 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
  </div>
  {analysis&&!valid&&!locked&&!expanded&&<div className="geo-setup" role="status">引用或知识依据已变化。<button type="button" onClick={()=>expand(true)}>重新核对</button></div>}
  {analysis&&<div hidden={!locked&&!valid}>
-  <GeoSeries key={analysis.id} study={study} chunks={chunks} modelReady={modelReady} request={request}
+  <GeoSeries key={study.id} study={study} chunks={chunks} modelReady={modelReady} request={request}
    blocked={refreshing} operate={operate} action={action} mark={mark} update={setStudy} onBoard={onBoard}/>
  </div>}
  </>}

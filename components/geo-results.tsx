@@ -32,6 +32,8 @@ export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs
  }).sort((a,b)=>b.names.length-a.names.length||b.links.length-a.links.length);
  function article(r:Row, grouped=false){
       const chosen=selected.includes(r.url);
+      const sample=samples.find(s=>s.url===r.url);
+      const snippet=r.snippet||sample?.snippet;
       const matches=allRefs.find(item=>item.url===r.url)?.platforms||[];
       return <div className="geo-reference" key={r.url} data-selected={chosen}>
        <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={readOnly||!chosen&&selected.length>=5} onChange={()=>toggle(r.url)}/>
@@ -39,8 +41,10 @@ export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs
         {!grouped&&<small>{r.site&&r.site!==r.domain?r.site+' · ':''}{r.domain}</small>}
         <a href={r.url} target="_blank" rel="noopener noreferrer"><span>{r.title||r.url}</span><ArrowUpRight size={14} aria-hidden/></a>
         {(scope!=='current'||matches.length>1)&&matches.length>0&&<small className="geo-shared">{matches.join('、')}引用</small>}
-        {samples.filter(s=>s.url===r.url).map(s=><small key={s.url}>{s.mode} · {s.headings?.join(' → ')}</small>)}
-        {r.snippet&&<details><summary>摘要<ChevronDown size={14} aria-hidden/></summary><p>{r.snippet}</p></details>}
+        {sample&&<small>
+         {[sample.source||sample.mode,sample.learningOnly?'仅供学习':'',sample.reason,sample.headings?.join(' → ')].filter(Boolean).join(' · ')}
+        </small>}
+        {snippet&&<details><summary>摘要<ChevronDown size={14} aria-hidden/></summary><p>{snippet}</p></details>}
        </div>
       </div>;
  }

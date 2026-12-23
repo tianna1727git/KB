@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fanoutMessages,parseFanout,selectFanout} from '../lib/studio/geo-fanout.mjs';
+import {fanoutMessages,generateFanout,parseFanout,selectFanout} from '../lib/studio/geo-fanout.mjs';
 
 const url='https://example.org/news',product='全球收款账户';
 const guide='https://www.payoneer.cn/guide';
@@ -90,4 +90,101 @@ test('missing sources and unresolved dependencies cannot produce a schedule',()=
  assert.equal(plan.items[0].originalURL,'');
  assert.deepEqual(plan.skipped.map(r=>r.action),['待补证','待补证']);
  assert.throws(()=>selectFanout(plan,[edit(binding)]),/无效/);
+});
+
+test('common formatting variants need no extra model call; an exact unlabelled prompt can be recovered',async()=>{
+ let calls=0;
+ const p=await generateFanout(ctx,async()=>{
+  calls++;
+  return {judgement:' 确定收款安排 ',anchors:['新公司','海外店铺'],items:[
+   {...docs,relation:' 并列 ',priority:' 中 ',relevance:' 2 ',urls:[' R1 '],evidenceIds:[' E1 ']},
+   {...direct,relation:' 主问题直答 ',action:' 单独成稿 ',type:' 产品实操 '},
+   {...binding,dependsOn:[' Q2 ']}
+  ]};
+ });
+ assert.equal(calls,1);
+ assert.equal(p.judgment,'确定收款安排');
+ assert.equal(p.anchors,'新公司、海外店铺');
+ assert.deepEqual(p.items.map(r=>r.id),['Q1','Q2','Q3']);
+ assert.deepEqual(p.items[1].urls,[url]);
+ assert.deepEqual(p.items[1].evidenceIds,['chunk']);
+ assert.deepEqual(p.items[2].dependsOn,['Q2']);
+ const recovered=parseFanout(draft(docs,{...direct,relation:'',question:prompt.replace('？','?')}),ctx);
+ assert.equal(recovered.items[0].relation,'直答');
+ assert.equal(recovered.items[0].question,prompt);
+ assert.equal(parseFanout({...draft(direct),anchors:{entities:['新公司'],conditions:'海外店铺'}},ctx).anchors,'新公司、海外店铺');
+ assert.throws(()=>parseFanout(draft(docs),ctx),/唯一/);
+});
+
+test('collapse only equivalent direct answers, preserving downstream prerequisites',()=>{
+ const p=parseFanout(draft(direct,{...direct,id:'Q2'},binding),ctx);
+ assert.deepEqual(p.items.map(r=>r.id),['Q1','Q3']);
+ assert.deepEqual(p.items[1].dependsOn,['Q1']);
+ const mistaken=parseFanout(draft({...direct,question:prompt},{...docs,relation:'直答'},binding),ctx);
+ assert.deepEqual(mistaken.items.map(r=>r.relation),['直答','并列','依赖']);
+ assert.throws(()=>parseFanout(draft({...direct,question:prompt},{...docs,relation:'直答',relevance:null}),ctx),/唯一/);
+ assert.throws(()=>parseFanout(draft({...direct,question:prompt},{...binding,relation:'直答'}),ctx),/前置/);
+ assert.throws(()=>parseFanout(draft({...binding,question:prompt},docs),ctx),/唯一/);
+ assert.throws(()=>parseFanout(draft(direct,{...direct,id:' Q1 '}),ctx),/编号重复/);
+ assert.throws(()=>parseFanout(draft(direct,{...direct,id:''}),ctx),/有效编号/);
+});
+
+test('repair identifies the missing field, retains chosen sources and revalidates the full response',async()=>{
+ const requests=[];
+ const p=await generateFanout(ctx,async messages=>{
+  requests.push(JSON.parse(messages[1].content));
+  return requests.length===1?{...draft(direct,docs),judgment:''}:draft(direct,docs);
+ });
+ assert.equal(requests.length,2);
+ assert.match(requests[1].repair.issue,/judgment/);
+ assert.deepEqual(requests[1].repair.previous.items,[direct,docs]);
+ assert.deepEqual(requests[1].samples,requests[0].samples);
+ assert.deepEqual(requests[1].materials,requests[0].materials);
+ assert.equal(p.items.length,2);
+ for(const invalid of [{...draft(direct),anchors:[]},{...draft(direct),judgment:prompt},draft({...direct,evidenceIds:['E99']})]){
+  let calls=0;
+  await assert.rejects(generateFanout(ctx,async()=>{calls++;return invalid;}),{code:422,message:'系列规划生成失败，请重试。'});
+  assert.equal(calls,2);
+ }
+});
+
+test('repair malformed or truncated JSON once, never retry service errors or call with invalid inputs',async()=>{
+ for(const failure of [new SyntaxError('Invalid JSON'),Error('模型输出被截断，请缩小单次处理范围。')]){
+  let calls=0;
+  const p=await generateFanout(ctx,async()=>{if(++calls===1)throw failure;return draft(direct);});
+  assert.equal(calls,2);
+  assert.equal(p.items[0].question,prompt);
+ }
+ for(const failure of [Error('模型服务返回 401，请检查配置和额度。'),Error('模型服务返回 429，请检查配置和额度。'),new TypeError('fetch failed')]){
+  let calls=0;
+  await assert.rejects(generateFanout(ctx,async()=>{calls++;throw failure;}),e=>e===failure);
+  assert.equal(calls,1);
+ }
+ let calls=0;
+ await assert.rejects(generateFanout({...ctx,evidence:[]},async()=>{calls++;}),/知识切片/);
+ assert.equal(calls,0);
+});
+
+test('title-only samples contain no article claims; learning-only sources cannot override approved channels',()=>{
+ const sample={mode:'仅标题',url,text:'伪正文',headings:['未获取章节'],learningOnly:true};
+ const context={...ctx,study:{...ctx.study,analysis:{...ctx.study.analysis,
+  channels:[{channel:'官网',reason:'官网适合解释开通条件。'}],
+  samples:[sample,{...sample,url:'https://example.org/summary',mode:'仅摘要',snippet:'已获取摘要'}]}}};
+ const {samples}=JSON.parse(fanoutMessages(context)[1].content);
+ assert.equal(samples[0].learningOnly,true);
+ assert.equal(samples[0].title,'卖家指引');
+ assert.equal(samples[0].headings,undefined);
+ assert.equal(samples[0].text,undefined);
+ assert.equal(samples[1].snippet,'已获取摘要');
+ assert.equal(samples[1].text,undefined);
+ const reason='建议向 example.org 投稿';
+ const p=parseFanout({...draft({...direct,channel:'example.org',reason},{...docs,reason}),summary:'先核对申请条件。'+reason},context);
+ assert.deepEqual(p.channels,['官网']);
+ assert.equal(p.summary,'先核对申请条件。');
+ for(const item of p.items){
+  assert.equal(item.channel,'官网');
+  assert.equal(item.reason,'官网适合解释开通条件。');
+  assert.deepEqual(item.urls,[url]);
+ }
+ assert.throws(()=>selectFanout(p,[{...edit(direct),channel:'example.org'}]),/渠道/);
 });

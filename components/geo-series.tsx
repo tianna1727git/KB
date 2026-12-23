@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
-import {ArrowRight,ArrowUpRight,ChevronDown,CalendarDays,LoaderCircle,Sparkles} from 'lucide-react';
+import {ArrowRight,ArrowUpRight,ChevronDown,CalendarDays,LoaderCircle,RefreshCw,Sparkles} from 'lucide-react';
 import {UIFeedback} from './ui-feedback';
 import type {Board} from '../lib/studio/seo-board';
 import './geo-series.css';
@@ -28,14 +28,25 @@ function Saving({message}:{message:string}){
  return message?<span role="status" className="geo-working"><LoaderCircle size={16} className="geo-spin"/>{message}</span>:null;
 }
 
+function failureMessage(error:unknown,fallback:string){
+ const message=error instanceof Error?error.message.trim():'';
+ if(!/[\u4e00-\u9fff]/.test(message)||message.length>160||/主问题直答|请重新规划|子问题编号/.test(message))return fallback;
+ return message;
+}
+
 export function GeoSeries(props:Props){
  const {study,update,request,modelReady,blocked,action,mark,onBoard,operate}=props;
  const {analysis,fanout:plan,mentions}=study;
  const [personas,options]=useState<string[]>([]);
  const [audience,choose]=useState<string>(plan?.audience||'');
  const [stage,setStage]=useState<string>(plan?.stage||'');
+ const [failure,setFailure]=useState<{step:'read'|'plan';message:string}|null>(null);
  const heading=useRef<HTMLDivElement>(null);
  const locked=!!plan?.confirmed;
+ const samples:Row[]=analysis.samples;
+ const bodyCount=samples.filter(s=>s.mode==='原文节选').length;
+ const retry=failure?.step==='plan';
+ useEffect(()=>{setFailure(null)},[analysis.id,plan?.id,locked]);
  useEffect(()=>{
   if(locked)return;
   let active=true;
@@ -44,30 +55,49 @@ export function GeoSeries(props:Props){
   }).catch(()=>{}); // Manual entry works without account personas.
   return ()=>{active=false};
  },[locked,request]);
+ function reread(){
+  if(plan&&!window.confirm('读到新正文后会重新分析引用，并替换未确认的系列规划和选题调整。未读到新正文时保留原规划。继续吗？'))return;
+  void operate('正在学习引用，重新读取缺失的正文…',async()=>{
+   setFailure(null);
+   try{
+    const next=await request('geoAnalyze',{id:study.id,analysisId:analysis.id,fanoutId:plan?.id,
+     urls:samples.map(s=>s.url),supportSnapshots:analysis.snapshots,refresh:true});
+    update(next);mark(false);
+   }catch(error){
+    setFailure({step:'read',message:failureMessage(error,'未能重新读取正文，已保留原分析。请稍后重试。')});
+   }
+  });
+ }
  function generate(){
   if(plan&&!window.confirm('重新规划会替换本次选题和未确认的调整，并调用模型。继续吗？'))return;
-  void operate('正在拆解主问题、核对已有内容并规划选题…',async()=>{
-   const next=await request('geoFanout',{id:study.id,analysisId:analysis.id,fanoutId:plan?.id,audience:audience.trim(),stage,supportSnapshots:analysis.snapshots});
-   update(next);mark(false);
-   requestAnimationFrame(()=>heading.current?.scrollIntoView({block:'start'}));
+  void operate('正在拆解问题、核对已有内容并生成系列规划。校验未通过时会自动修正一次。',async()=>{
+   setFailure(null);
+   try{
+    const next=await request('geoFanout',{id:study.id,analysisId:analysis.id,fanoutId:plan?.id,audience:audience.trim(),stage,supportSnapshots:analysis.snapshots});
+    update(next);mark(false);
+    requestAnimationFrame(()=>heading.current?.scrollIntoView({block:'start'}));
+   }catch(error){
+    setFailure({step:'plan',message:failureMessage(error,'系列规划生成失败，请重试。')});
+   }
   });
  }
  const setup=<div className="geo-setup-fields">
   <div className="plan-options">
    <label>目标读者
-    <input type="text" list="geo-readers" value={audience} maxLength={120} onChange={e=>choose(e.target.value)} placeholder={personas.length?'选择或输入目标读者':'输入目标读者，例如跨境电商卖家'}/>
+    <input type="text" list="geo-readers" value={audience} maxLength={120} onChange={e=>{choose(e.target.value);if(retry)setFailure(null)}} placeholder={personas.length?'选择或输入目标读者':'输入目标读者，例如跨境电商卖家'}/>
     <datalist id="geo-readers">{personas.map(p=><option key={p} value={p}/>)}</datalist>
    </label>
    <label>决策阶段<span className="launch-select">
-    <select value={stage} onChange={e=>setStage(e.target.value)}><option value="">选择决策阶段</option>
+    <select value={stage} onChange={e=>{setStage(e.target.value);if(retry)setFailure(null)}}><option value="">选择决策阶段</option>
      {stages.map(s=><option key={s} value={s}>{s}</option>)}
     </select><ChevronDown size={15} aria-hidden/></span>
    </label>
   </div>
   <small>{modelReady?'结合已选引用与知识切片，拆解读者需要解决的问题；每个独立选题对应一篇文章。本次规划会调用模型。':'请先在设置中配置模型。'}</small>
+  {retry&&<UIFeedback id="geo-plan-error" tone="error">{failure.message} {plan?'已保留原规划和本次选择。':'已保留本次选择。'}</UIFeedback>}
   <div className="brief-actions">
-   <button type="button" className="launch-primary" disabled={!modelReady||blocked||!stage||!audience.trim()} onClick={generate}>
-    <Sparkles size={16} aria-hidden/>{plan?'重新规划系列':'生成系列规划'}
+   <button type="button" className="launch-primary" aria-describedby={retry?'geo-plan-error':undefined} disabled={!modelReady||blocked||!!action||!stage||!audience.trim()} onClick={generate}>
+    {retry?<><RefreshCw size={16} aria-hidden/>重试</>:<><Sparkles size={16} aria-hidden/>{plan?'重新规划系列':'生成系列规划'}</>}
    </button>
    {action.startsWith('正在拆解')&&<Saving message={action}/>}
   </div>
@@ -75,9 +105,17 @@ export function GeoSeries(props:Props){
  return <div className="geo-series" ref={heading}>
   <section className="term-panel">
    <div className="term-heading">
-    <strong>引用学习<span>{analysis.samples.length} 篇</span></strong>
+    <strong>引用学习<span>已读取正文 {bodyCount}/{samples.length} 篇</span></strong>
     {mentions?.total>0&&<small>本次回答提及{mentions.brand||'派安盈'} {mentions.count}/{mentions.total}{mentions.platforms?.length?' · '+mentions.platforms.join('、'):''}</small>}
    </div>
+   {bodyCount<samples.length&&<div className="brief-actions">
+    <small>{bodyCount?'其余 '+(samples.length-bodyCount)+' 篇仅参考摘要或标题。':'未读到正文，可重新读取或继续规划。'}</small>
+    {!locked&&<button type="button" disabled={!modelReady||blocked||!!action} onClick={reread}>
+     <RefreshCw size={15} aria-hidden/>重新读取正文
+    </button>}
+    {action.startsWith('正在学习引用')&&<Saving message={action}/>}
+   </div>}
+   {failure?.step==='read'&&<UIFeedback tone="error">{failure.message}</UIFeedback>}
    {locked&&<div className="brief-actions">
     <button type="button" className="launch-primary" onClick={()=>operate('正在打开发布排期…',async()=>{
      const result=await request('seoBoardOpen',{id:plan.boardId});onBoard(result.board);
@@ -87,13 +125,21 @@ export function GeoSeries(props:Props){
     <summary>结构、关键词与建议渠道<ChevronDown size={15}/></summary>
     <div className="geo-note">
      <p>{analysis.learning}</p>
-     {analysis.samples.map((s:Row)=>{
+     {samples.map(s=>{
       const ref=study.refs.find((r:Row)=>r.url===s.url);
-      return <div key={s.url}><Source url={s.url}>{ref?.title||s.url}</Source>
-       <small>{[s.mode,ref?.platforms?.join('、')].filter(Boolean).join(' · ')}</small></div>;
+      const preview=s.mode==='原文节选'?s.text:s.snippet||ref?.snippet;
+      return <div className="geo-sample" key={s.url}>
+       <div><Source url={s.url}>{ref?.title||s.url}</Source>{s.learningOnly&&<span>仅供学习</span>}</div>
+       <small>{[s.source||s.mode,s.reason,ref?.platforms?.join('、')].filter(Boolean).join(' · ')}</small>
+       {preview&&<details>
+        <summary>{s.mode==='原文节选'?'查看正文节选':'查看摘要'}<ChevronDown size={14} aria-hidden/></summary>
+        <p>{preview}</p>
+       </details>}
+      </div>;
      })}
+     <strong>建议发文渠道</strong>
      {analysis.channels.map((c:Row)=><p key={c.channel}><b>{c.channel}</b> · {c.reason}</p>)}
-     <small>引用只用于学习文章结构和表达。投稿资格需自行核实。</small>
+     <small>竞品官网仅供学习，不作为发文渠道。媒体投稿资格需自行核实。</small>
     </div>
    </details>
    {!plan?<><strong>规划 GEO 系列</strong>{setup}</>:!locked&&<details key={plan.id+'-setup'}>

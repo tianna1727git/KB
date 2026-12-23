@@ -7,6 +7,7 @@ import {planFit} from './plan-fit.mjs';
 import {scopeAllows} from './official-site.mjs';
 import {planError,preparePlan,seriesOptions,terms,type Article} from './content-plan';
 import {geoAPI} from './geo.mjs';
+import {safeAnalysis,safeGeoBoard} from './geo-channels.mjs';
 import {geoBriefMessages,geoMaterials,saveGeoSchedule} from './geo-series.mjs';
 import {deleteLibraryRows} from './library-delete.mjs';
 import {importManifestEntry} from './sharepoint-manifest.mjs';
@@ -58,7 +59,9 @@ export async function api(req:Request,env:any){try{
  const uid=req.headers.get('oai-authenticated-user-id'),email=req.headers.get('oai-authenticated-user-email');if(!uid||!email)fail('请使用 ChatGPT 登录工作台。',401);
  if(req.method!=='GET'){const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)fail('不允许跨站请求',403);}
  async function list(kind:string){const r=await env.DB.prepare('SELECT * FROM studio_records WHERE owner=? AND kind=? ORDER BY created DESC').bind(uid,kind).all();return r.results.map(parse).map((v:R)=>kind==='chunk'?{...classifyKnowledge(v.body,v.title),...v}:v);}
- function parse(r:any){return applyReferenceCategory({...JSON.parse(r.payload),id:r.id,kind:r.kind,state:r.state,owner:r.owner,revision:r.revision,created:r.created,updated:r.updated});}
+ function parse(r:any){const record=applyReferenceCategory({...JSON.parse(r.payload),id:r.id,kind:r.kind,state:r.state,owner:r.owner,revision:r.revision,created:r.created,updated:r.updated});
+  return r.kind==='seoBoard'?safeGeoBoard(record):record;
+ }
  async function get(rid:string,kind?:string){const r=await env.DB.prepare('SELECT * FROM studio_records WHERE id=? AND owner=?').bind(rid,uid).first();if(!r||r.kind.startsWith('deleted-')||kind&&r.kind!==kind)fail('记录不存在或无权访问',404);return parse(r);}
  async function create(kind:string,p:R,state='draft'){const rid=id(),t=now();if(kind==='library')p={...p,uploadedAt:t,contentUpdatedAt:t};await env.DB.prepare('INSERT INTO studio_records(id,kind,owner,state,revision,payload,created,updated) VALUES(?,?,?,?,1,?,?,?)').bind(rid,kind,uid,state,JSON.stringify(p),t,t).run();return get(rid);}
  async function save(r:R,p:R,state=r.state){const res=await env.DB.prepare('UPDATE studio_records SET payload=?,state=?,revision=revision+1,updated=? WHERE id=? AND owner=? AND revision=?').bind(JSON.stringify({...r,...p}),state,now(),r.id,uid,r.revision).run();if(res.meta.changes!==1)fail('内容已更新，请刷新后重试',409);return get(r.id);}
@@ -574,7 +577,7 @@ export async function api(req:Request,env:any){try{
  }
  if(b.geo){
   const study=await get(b.geo.id,'geoStudy');
-  const analysis=study.analysis,choice=analysis?.channels.find((c:R)=>c.channel===b.geo.channel);
+  const analysis=safeAnalysis(study.analysis,await readBrand(env.DB,uid)),choice=analysis?.channels.find((c:R)=>c.channel===b.geo.channel);
   if(study.fanout||!choice?.outline?.length)fail('请从 GEO 系列排期中确认 Brief 后开始写作。',409);
   if(writingBrief||!choice||!b.titleSelection||analysis.id!==b.geo.analysisId||study.prompt!==keyword)fail('渠道建议已变化，请重新选择',409);
   const items=await selectedSupport(keyword);

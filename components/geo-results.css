@@ -45,6 +45,7 @@
 .geo-reference a svg{margin-top:4px}
 .geo-reference a{display:grid;grid-template-columns:minmax(0,1fr) 14px;gap:6px;overflow-wrap:anywhere;margin:4px 0;color:#222;font-size:14px;font-weight:550;line-height:22px;text-decoration:none}
 .geo-reference a:hover{text-decoration:underline;text-underline-offset:3px}
+.geo-reference small{display:block;overflow-wrap:anywhere}
 .geo-reference p,#geo-sources>p{font-size:14px;line-height:23px;color:#555}
 .geo-reference details{margin-top:6px}
 .geo-results .geo-reference .geo-shared{color:#555}
