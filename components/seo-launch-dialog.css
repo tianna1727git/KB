@@ -483,3 +483,11 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
  .research-progress li:not([aria-current]) > span:last-child { position:absolute; clip-path:inset(100%); }
  .research-progress li[aria-current] > span:last-child { width:max-content; max-width:8em; }
 }
+
+.seo-launch .seo-plan .plan-item label.intent-choice { align-items:flex-start; font-weight:400; line-height:24px; }
+.seo-launch .seo-plan .plan-item .intent-choice input { margin-top:4px; }
+.seo-plan .title-review ul { margin:8px 0 0; padding-inline-start:20px; color:#555; font-size:13px; line-height:21px; }
+.seo-plan .title-review li + li { margin-top:4px; }
+.seo-plan .title-alternative { padding:12px; border:1px solid var(--list-divider,#e6e6e6); border-radius:8px; font-size:14px; line-height:22px; }
+.seo-plan .title-alternative span { min-width:0; flex:1 1 240px; }
+.seo-launch .seo-plan .plan-fields input[aria-invalid=true] { border-color:#9c342a; }

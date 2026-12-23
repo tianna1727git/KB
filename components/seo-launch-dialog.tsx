@@ -452,7 +452,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   const key=indices.join(',');
   const initial=step==='plan'?propose(report,keyword,indices):undefined;
   const plan=plans[key]||initial;
-  const problem=step==='plan'?planError(plan,groups.length):'';
+  const problem=step==='plan'?planError(plan,groups.length,keyword,report):'';
   const clean=!!version&&savedPlan===JSON.stringify(plan);
   async function persist(){
     if(clean)return version;
@@ -657,7 +657,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
           </div>)}
           {notes&&<p className="learning-copy">{notes}</p>}
         </details>}
-      {step==='plan'&&initial&&<PlanEditor keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
+      {step==='plan'&&initial&&<PlanEditor report={report} keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
         names={Object.fromEntries(indices.map(i=>[i,groups[i]?.name||groups[i]?.coreKeyword||keyword]))}
         initial={initial.items.length} error={problem}/>}
       {step==='board'&&<SeoBoard initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}

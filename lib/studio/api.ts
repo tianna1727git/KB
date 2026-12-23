@@ -202,6 +202,8 @@ export async function api(req:Request,env:any){try{
  if(action==='seoBoardCreate'){
   const saved=await get(b.id,'insightsResearchSaved');
   if(!saved.contentPlan||saved.planVersion!==b.version||saved.savedAt!==b.savedAt)fail('研究已变化，请重新打开',409);
+  const issueTitle=planError(saved.contentPlan,saved.report.keywordClusters?.length||0,saved.keyword,saved.report);
+  if(issueTitle)fail(issueTitle);
   const support=(await selectedSupport(saved.keyword)).map(({id,revision,docRevision,usageRevision}:R)=>({id,revision,docRevision,usageRevision}));
   const {keywordClusters,demand,learningNotes,learningArticles=[],learnedIds=[],dialogue}=saved.report;
   const report={campaign:saved.report.campaign,keywordClusters,learningNotes,learningArticles,learnedIds,dialogue,demand:{keywords:(demand?.keywords||[]).map(({keyword,metrics}:R)=>({keyword,metrics}))}};
@@ -255,7 +257,7 @@ export async function api(req:Request,env:any){try{
  if(action==='saveContentPlan'){
   const saved=await get(b.id,'insightsResearchSaved');
   if(saved.savedAt!==b.savedAt||(saved.planVersion||'')!==b.version)fail('规划或研究已更新，请重新打开研究',409);
-  const error=planError(b.plan,saved.report.keywordClusters?.length||0);
+  const error=planError(b.plan,saved.report.keywordClusters?.length||0,saved.keyword,saved.report);
   if(error)fail(error);
   const items=b.plan.items.map(({id,title,groups,keywords,reason,included,priority,kind}:Article)=>
     ({id,title,groups,keywords,reason,included,priority,kind}));
