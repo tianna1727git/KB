@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {rankIntents} from '../lib/studio/intent-ranking.mjs';
+function fixture(){
+ const keywords=['1688阿里巴巴批发网','1688一件代发跨境电商','1688跨境支付','海外卖家采购'];
+ return {
+  demand:{keywords:keywords.map((keyword,i)=>({keyword,fit:{grade:['C','B','A','B'][i]}})),serp:{results:[{keyword:keywords[2],results:[{title:'样例'}]}]}},
+  keywordClusters:keywords.map((coreKeyword,i)=>({coreKeyword,topicIndices:[i],relatedKeywords:i===1?[keywords[0],coreKeyword]:[],
+    keywordData:keywords.map((keyword,j)=>({keyword,pcEstimate:[229064,314,314,99999][j],mobileEstimate:j===1?582:0}))})),
+  topics:keywords.map((recommendedKeyword,i)=>({recommendedKeyword,knowledgeIds:i===3?[]:['k'],businessBrief:{product:'1688跨境直采',grade:i===2?'A':'B'},intentAssessment:{conversion:2,persona:2,opportunity:2,gap:'缺少操作清单'}}))
+ };
+}
+test('verified product and exact SERP evidence gate scores; preserve original indices',()=>{
+ const ranked=rankIntents(fixture());
+ assert.deepEqual(ranked.map(r=>r.index),[2,1,3,0]);
+ assert.deepEqual(ranked[0].breakdown,{business:35,traffic:30,conversion:15,persona:10,seo:10});
+ assert.equal(ranked[0].score,100);
+ assert.equal(ranked[1].breakdown.seo,null);
+ assert.equal(ranked[1].pc,314);
+ assert.equal(ranked[1].mobile,582);
+ assert.equal(ranked[2].product,'');
+ assert.equal(ranked[2].score,null);
+ assert.equal(ranked[3].excluded,true);
+});
+test('missing and zero are distinct; mobile alone does not change rank',()=>{
+ const input=fixture();
+ input.keywordClusters[1].keywordData[1].pcEstimate=0;
+ input.keywordClusters[2].keywordData[2].pcEstimate=null;
+ const ranked=rankIntents(input);
+ assert.equal(ranked[0].pc,null);
+ assert.equal(ranked[1].pc,0);
+ assert.equal(ranked[1].breakdown.traffic,0);
+ assert.equal(ranked[0].breakdown.traffic,null);
+});

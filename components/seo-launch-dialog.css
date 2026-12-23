@@ -421,3 +421,17 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 }
 .seo-launch .seo-plan button.plan-toggle { font:inherit; background:transparent; border:0; padding:0; text-align:left; overflow-wrap:anywhere; }
 .seo-plan .plan-toggle[aria-expanded=true] svg { transform:rotate(180deg); }
+
+.seo-launch .intent-group {display:grid;gap:12px;min-width:0}
+.intent-head,.intent-metrics {display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}
+.intent-head {justify-content:space-between}
+.seo-launch .intent-head label.intent-choice {flex:1 1 220px;min-width:0;font-size:15px;line-height:24px;font-weight:500;align-items:center;margin:0}
+.intent-badge {padding:3px 9px;border-radius:6px;background:#f3f3f3;font-size:12px;line-height:20px}
+.intent-badge[data-top=true] {background:#191919;color:white}
+.intent-metrics,.intent-info {font:400 14px/22px Inter,system-ui,sans-serif;color:#686868;margin:0}
+.intent-metrics b {font-weight:500;color:#242424;font-variant-numeric:tabular-nums}
+.intent-info {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}
+.intent-info dd {margin:0;color:#292929;overflow-wrap:anywhere}
+.intent-group .intent-detail,.intent-detail span {display:block;margin-top:8px}
+.intent-group summary:hover {color:#111;text-decoration:underline;text-underline-offset:3px}
+.intent-group .intent-head label:has(input:disabled) {cursor:default;color:#777}

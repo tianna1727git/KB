@@ -6,6 +6,7 @@ import './seo-launch-dialog.css';
 import {SeoBoard} from './seo-board';
 import type {Board} from '../lib/studio/seo-board';
 import {PlanEditor} from './seo-plan-editor';
+import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {propose,planError,type Plan} from '../lib/studio/content-plan';
 import {spring} from './sidebar-springs';
 import {GeoFlow,type GeoDraft} from './geo-flow';
@@ -104,30 +105,30 @@ function ChunkPicker({chunks,selected,change,recheck}:{chunks:Row[],selected:str
 }
 
 const fitLabels:Record<string,string>={A:'核心业务词',B:'场景相关词',C:'间接相关',D:'泛词',E:'无关词'};
-function IntentGroup({group,rows,active,choose}:{group:Row,rows:Row[],active:boolean,choose:()=>void}){
-  const terms=[...new Set<string>([group.coreKeyword,...(group.relatedKeywords||[])].filter(Boolean))];
-  const evidence=terms.map(keyword=>{
-    const row=rows.find(r=>r.keyword===keyword);
-    const metric=group.keywordData?.find((m:Row)=>m.keyword===keyword);
-    const traffic=row?.metrics?.baidutrafficwords,long=row?.metrics?.longkeyword;
-    return {keyword,grade:row?.fit?.grade,
-      pc:metric?.pcEstimate??traffic?.pcSearchVolume??long?.pcSearchVolume,
-      mobile:metric?.mobileEstimate??traffic?.mobileSearchVolume??long?.mobileSearchVolume};
-  });
-  const recommended=evidence.filter(r=>r.grade==='A'||r.grade==='B').length;
-  const graded=evidence.every(r=>r.grade);
+function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()=>void}){
+  const {group,score,product,reason,label,breakdown,source,gap}=result;
+  const evidence:Row[]=result.evidence;
+  const fmt=(v:number|null)=>v==null?'—':v.toLocaleString('zh-CN',{maximumFractionDigits:1});
   return <section className="term-panel intent-group">
-    <label className="intent-choice"><input type="checkbox" name="seo-intent" checked={active} onChange={choose}/><strong>{group.name||group.coreKeyword}</strong></label>
-    <p>{group.reason}</p>
-    <small>核心词：{group.coreKeyword} · 共{terms.length}个词{graded&&'，其中'+recommended+'个推荐词'}</small>
+    <div className="intent-head">
+      <label className="intent-choice"><input type="checkbox" name="seo-intent" disabled={result.excluded} checked={active} onChange={choose}/><span>{group.name||group.coreKeyword}</span></label>
+      <span className="intent-badge" data-top={label==='优先推荐'}>{label}{score!=null&&' · '+fmt(score)+'分'}</span>
+    </div>
+    <div className="intent-metrics"><span>PC预估 <b>{fmt(result.pc)}</b></span><span>移动预估 <b>{fmt(result.mobile)}</b></span><span>计入关键词 <b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
+    <dl className="intent-info">
+      <dt>产品或服务</dt><dd>{product?(/派安盈|payoneer/i.test(product)?product:'派安盈 · '+product):(result.excluded?'无匹配':'暂无已验证匹配')}</dd>
+      <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{reason}</dd>
+      {result.qualified&&gap&&<><dt>内容机会</dt><dd>{gap}</dd></>}
+    </dl>
     <details>
-      <summary>查看关键词与百度数据<ChevronDown size={15} aria-hidden="true"/></summary>
+      <summary>查看评分与关键词依据<ChevronDown size={15} aria-hidden="true"/></summary>
+      {score!=null&&<small className="intent-detail">业务相关性{fmt(breakdown.business)}/35 · PC流量{fmt(breakdown.traffic)}/30 · 转化潜力{fmt(breakdown.conversion)}/15 · 读者匹配{fmt(breakdown.persona)}/10 · SEO机会{fmt(breakdown.seo)}/10{source&&<span>知识切片：{source}</span>}<span>PC按本轮通过验证的最高值对数折算。缺失项不加分，移动预估仅供参考。</span></small>}
       <div className="candidate-scroll"><table className="inna-records candidate-table" aria-label={group.coreKeyword+'分组依据'}>
         <thead><tr><th>关键词</th><th>业务相关性</th><th>PC预估</th><th>移动预估</th></tr></thead>
-        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{r.keyword}</td><td>{fitLabels[r.grade]||'—'}</td>
+        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{r.keyword}</td><td>{fitLabels[r.grade]||'—'}{r.ignored&&' · 未计入'}</td>
           <td>{r.pc==null||r.pc===''?'—':r.pc}</td><td>{r.mobile==null||r.mobile===''?'—':r.mobile}</td></tr>)}</tbody>
       </table></div>
-      <small>预估流量不等于月搜索量。0表示返回值为零，—表示缺少数据。</small>
+      <small>PC和移动预估仅汇总组内去重的相关词，不等于月搜索量。0为实际返回值，—为缺失，不加分。</small>
     </details>
   </section>;
 }
@@ -213,9 +214,13 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
   const [chosen,setChosen]=useState<number[]>([]);
   const [plans,setPlans]=useState<Record<string,Plan>>({});
   const [version,setVersion]=useState(''),[savedPlan,setSavedPlan]=useState('');
-  function resetPlan(item?:Row){
+  function resetPlan(item?:Row,data:Row=item?.report||{}){
     const plan:Plan|undefined=item?.contentPlan;
-    setChosen(plan?.groups||[item?.report?.keywordClusters?.[item.workflow?.selectedCluster]?item.workflow.selectedCluster:0]);
+    const ranked:Row[]=rankIntents(data);
+    const first=ranked.find(r=>r.qualified);
+    const saved=plan?.groups??[];
+    const retained=saved.filter((i:number)=>ranked.some(r=>r.index===i&&!r.excluded));
+    setChosen(retained.length?retained:first?[first.index]:[]);
     setPlans(plan?{[plan.groups.join(',')]:plan}:{});
     setVersion(item?.planVersion||'');setSavedPlan(plan?JSON.stringify(plan):'');
 
@@ -316,7 +321,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
       analysisRequest.current=controller;
       try {
         const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days},controller.signal);
-        if(controller.signal.aborted){go('brief');}else{setChunks([]);resetLearning();setReport(result);resetPlan();go('analysis');}
+        if(controller.signal.aborted){go('brief');}else{setChunks([]);resetLearning();setReport(result);resetPlan(undefined,result);go('analysis');}
       } catch(e){if(controller.signal.aborted)go('brief');else throw e;}
       finally{analysisRequest.current=null;}
 
@@ -362,7 +367,7 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
     void run('正在查询百度长尾词并更新研究…',async()=>{
       await saveNotes();
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,expand,savedAt:report.savedAt});
-      setReport(next);resetPlan();setArticles(null);setChunks([]);setSelected([]);
+      setReport(next);resetPlan(undefined,next);setArticles(null);setChunks([]);setSelected([]);
     });
   }
   function revise(){
@@ -370,11 +375,12 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
     void run('正在根据补充要求调整…',async()=>{
       await saveNotes();
       const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,feedback:feedback.trim(),savedAt:report.savedAt});
-      setReport(next);resetPlan();setFeedback('');setArticles(null);
+      setReport(next);resetPlan(undefined,next);setFeedback('');setArticles(null);
       if(step==='analysis'||step==='sources')go('intent');
     });
   }
   const groups:Row[]=report.keywordClusters||[];
+  const ranked:Row[]=step==='intent'?rankIntents(report):[];
   const indices=groups.length?groups.map((_,i)=>i).filter(i=>chosen.includes(i)):[-1];
   const key=indices.join(',');
   const initial=step==='plan'?propose(report,keyword,indices):undefined;
@@ -470,8 +476,12 @@ export function SeoLaunchDialog({calendarOnly,leaveGuard,draft,onGeoSettings,req
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
-        {!!report.keywordClusters?.length&&<small>已选{indices.length}/{groups.length}个意图，可多选。核对内容依据后将按意图规划文章。</small>}
-        {(report.keywordClusters||[]).map((c:Row,i:number)=><IntentGroup active={chosen.includes(i)} choose={()=>setChosen(chosen.includes(i)?chosen.filter(n=>n!==i):[...chosen,i])} group={c} rows={candidates} key={i}/>)}
+        {!!report.keywordClusters?.length&&<small>已选{indices.length}/{groups.length}个意图，可多选。按业务匹配和综合得分排序，待验证项需人工核对。</small>}
+        {ranked.map(result=>{
+          const i=result.index;
+          return <IntentGroup result={result} key={i} active={chosen.includes(i)} choose={()=>setChosen(chosen.includes(i)?chosen.filter(n=>n!==i):[...chosen,i])}/>;
+        })}
+        {!!ranked.length&&!indices.length&&<small>请选择需要规划的意图，或在下方补充业务需求重新分析。</small>}
         {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
       </>}
       {step==='sources'&&<>
