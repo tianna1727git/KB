@@ -4,7 +4,7 @@ import {coverage,hub,product,sourcing} from '../lib/studio/sourcing-editorial.mj
 import {useState} from 'react';
 import {MergePreview,KeywordFields,ReaderChoice} from './seo-merge-preview';
 import {invalidCore,key} from '../lib/studio/campaign.mjs';
-import {opportunities,planFit,suggestedTerms} from '../lib/studio/plan-fit.mjs';
+import {opportunities,planningTerm,planFit,suggestedTerms} from '../lib/studio/plan-fit.mjs';
 import {competingPages,proposedStrategy,strategyIssue} from '../lib/studio/seo-strategy.mjs';
 import {canonical,official,pageType} from '../lib/studio/site-review.mjs';
 import {ArrowUpRight,ChevronDown,Ellipsis,Plus} from 'lucide-react';
@@ -31,14 +31,21 @@ function TopicActions({article,remove}:{article:Article;remove:()=>void}){
   </div>;
 }
 
-export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{refresh?:(update:boolean)=>void;report:Record<string,any>;keyword:string;plan:Plan;change:(p:Plan)=>void;names:Record<number,string>;error:string}){
+export function PlanEditor({report,keyword,plan,change,names:groupNames,error,refresh}:{refresh?:(update:boolean)=>void;report:Record<string,any>;keyword:string;plan:Plan;change:(p:Plan)=>void;names:Record<number,string>;error:string}){
   const [undo,setUndo]=useState<Plan|null>(null);
   const [collapsed,setCollapsed]=useState<number[]>([]);
   const [newTopic,setNewTopic]=useState('');
   const [mergeIds,setMergeIds]=useState<string[]|null>(null);
   const selected=plan.items.filter(a=>a.included);
   const readers:PlanReader[]=report.campaign?.readers||[];
-  const eligible=(w:string)=>!invalidCore(w,keyword)&&opportunities(report).get(key(w))?.selected!==false;
+  const measures=opportunities(report);
+  const eligible=(w:string)=>!invalidCore(w,keyword)&&measures.get(key(w))?.selected!==false&&planningTerm(report,w);
+  const names={...groupNames};
+  for(const n of plan.groups){
+    if(!report.campaign?.clusters?.length||measures.get(key(names[n]))?.selected!==false)continue;
+    const group=report.keywordClusters?.[n];
+    names[n]=[group?.coreKeyword,...(group?.relatedKeywords||[])].find(w=>w&&measures.get(key(w))?.selected)||'待调整选题';
+  }
   const coverageCount=new Set(selected.flatMap(a=>terms(a.keywords).filter(eligible).map(key))).size;
   const reviews=plan.items.map(a=>titleReview(a,selected,keyword,report));
   const fits=new Map(plan.items.map(a=>[a,planFit(a,keyword,report)]));
@@ -130,7 +137,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
       if(!list.length&&invalidCore(names[n],keyword)&&!plan.items.some(a=>a.groups.includes(n)))return null;
       const recommended=list.filter(a=>{
         const fit=fits.get(a)!;
-        return fit.verified&&fit.measured&&!reviews[plan.items.indexOf(a)].nearId;
+        return fit.verified&&fit.measured&&terms(a.keywords).every(eligible)&&!reviews[plan.items.indexOf(a)].nearId;
       });
       const all=recommended.every(a=>a.included);
       return <section key={n} className="term-panel plan-group">
@@ -145,8 +152,13 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
               while(plan.items.some(i=>i.id==='manual:'+serial))serial++;
               const id='manual:'+serial;
               const readerId=list.find(a=>a.included&&a.readerId)?.readerId||readers[0]?.id;
+              const group=report.keywordClusters?.[n];
+              const assigned=new Set(selected.map(a=>key(terms(a.keywords)[0])));
+              const initial=report.campaign?.clusters?.length
+                ?[group?.coreKeyword,...(group?.relatedKeywords||[])].find(w=>w&&measures.get(key(w))?.selected&&!assigned.has(key(w)))
+                :[group?.coreKeyword,keyword].find(w=>w&&eligible(w));
               setNewTopic(id);
-              update([...plan.items,{id,readerId,groups:[n],title:'',keywords:([report.keywordClusters?.[n]?.coreKeyword,keyword].find(w=>w&&!invalidCore(w,keyword))||'').slice(0,800),kind:'专题文章',priority:'中',reason:'手动新增',included:true}],id,true);
+              update([...plan.items,{id,readerId,groups:[n],title:'',keywords:(initial||'').slice(0,800),kind:'专题文章',priority:'中',reason:'手动新增',included:true}],id,true);
             }}><Plus size={14}/>新增选题</button>
           </div>
         </div>
@@ -209,7 +221,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
             <span>建议核心词：{alternative}</span><button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,strategy:undefined,placement:undefined,keywords:suggestedTerms(a,keyword,report).join('、')}:i),plan.current,true)}>采用建议词</button>
           </div>}
           {words.length>clean.length&&<div className="plan-row title-alternative">
-            <span>{words.length-clean.length}个词未选或不适用。{!clean.length&&'请调整核心词。'}</span>
+            <span>{words.length-clean.length}个词仅供研究或未选入规划。{!clean.length&&'请调整核心词。'}</span>
             {!!clean.length&&<button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,strategy:undefined,placement:undefined,keywords:clean.join('、')}:i),plan.current,true)}>移除这些词</button>}
           </div>}
           {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}

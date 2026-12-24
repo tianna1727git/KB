@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {flowOf,flowConflict,recommendClusters} from '../lib/studio/research-clusters.mjs';
+import {isBrandTerm,researchParts} from '../lib/studio/keyword-parts.mjs';
 import {brandIndex,defaults} from '../lib/studio/brands.mjs';
 import {selectClusters} from '../lib/studio/cluster-selection.mjs';
 import {coverage} from '../lib/studio/sourcing-editorial.mjs';
@@ -9,6 +10,44 @@ import {DEFAULT_PERSONAS as readers} from '../lib/studio/persona-defaults.mjs';
 const campaign='派安盈AI平台刷卡机会';
 const options={brand:defaults,index:brandIndex(defaults,[],[]),readers};
 const suggest=(topic,extra={})=>recommendClusters({...options,topic,...extra});
+
+test('splits independently measurable entities, not individual words inside a search',()=>{
+ assert.deepEqual(researchParts('派安盈随心付'),['派安盈','随心付']);
+ assert.deepEqual(researchParts('Payoneer 本地收款账户'),['Payoneer','本地收款账户']);
+ const brand={name:'ContentPay',localName:'内容云'};
+ assert.deepEqual(researchParts('内容云全球付款手续费',brand),['内容云','全球付款']);
+ assert.equal(isBrandTerm('派安盈',brand),false);
+ assert.equal(isBrandTerm('P卡',defaults),false);
+ assert.deepEqual(researchParts('OpenAI API充值'),['OpenAI API']);
+ assert.deepEqual(researchParts('1688采购付款'),['1688','1688采购','1688付款']);
+ for(const word of ['ChatGPT订阅','AI订阅','店铺收款','供应商付款','Payout充值'])
+  assert.deepEqual(researchParts(word),[],word);
+});
+
+test('keeps brand, product and platform demand separate across payment and collection campaigns',()=>{
+ for(const [topic,reference,anchor] of [
+  [campaign,'随心付','派安盈随心付'],[campaign,'OpenAI API','OpenAI API充值'],
+  ['1688跨境直采','1688','1688付款'],['亚马逊跨境收款','亚马逊','亚马逊收款'],
+  ['Shopee跨境收款','Shopee','Shopee收款'],['跨境电商收款','派安盈','本地收款账户'],
+  ['海外供应商付款','派安盈','供应商付款']
+ ]){
+  const rows=suggest(topic);
+  const pool=rows.flatMap(r=>r.terms);
+  const {seeds}=selectClusters(rows.filter(r=>r.terms.includes(anchor)),topic,defaults);
+  assert.ok(pool.includes(reference),reference);
+  assert.ok(!seeds.includes(reference),reference);
+  assert.ok(seeds.includes(anchor),anchor);
+ }
+});
+
+test('company-wide popularity cannot boost a specific product or mark a topic as covered',()=>{
+ const history=[{opportunities:{entries:[{keyword:'派安盈',volume:11973},{keyword:'随心付',volume:95}]}}];
+ const getCard=rows=>rows.find(r=>r.product==='随心付解决方案');
+ const card=getCard(suggest(campaign,{history,titles:['派安盈官网','随心付']}));
+ assert.deepEqual(card.terms,['派安盈随心付','派安盈','随心付','Payoneer']);
+ assert.equal(card.score,getCard(suggest(campaign)).score);
+ assert.equal(card.coveredTitle,undefined);
+});
 
 test('classifies from the business perspective; refunds are not platform earnings',()=>{
  for(const word of ['AI平台刷卡回款周期','商户收单','亚马逊收款','电商店铺提现','平台打款','请求付款']){
@@ -54,8 +93,8 @@ test('keeps distinct search needs without padding or counting paraphrases',()=>{
   {name:'境外供应商付款异常',terms:['供应商付款失败','供应商付款失败？','商家回款']}
  ];
  const rows=suggest('全球付款',{ideas});
- assert.deepEqual(rows.find(r=>r.name===ideas[0].name).terms,['供应商如何付款','供应商付款费用','供应商付款币种','供应商付款到账时间','供应商付款条款']);
- assert.deepEqual(rows.find(r=>r.name===ideas[1].name).terms,['供应商付款失败']);
+ assert.deepEqual(rows.find(r=>r.name===ideas[0].name).terms,['供应商付款','供应商如何付款','供应商付款费用','供应商付款币种','供应商付款到账时间','供应商付款条款']);
+ assert.deepEqual(rows.find(r=>r.name===ideas[1].name).terms,['供应商付款','供应商付款失败']);
 });
 
 test('merges reader IDs, screens invalid queries, and ignores forged product evidence',()=>{
@@ -65,7 +104,7 @@ test('merges reader IDs, screens invalid queries, and ignores forged product evi
  const rows=suggest('跨境收款',{ideas:[{...valid,readerIds:['finance-lead','fake']},
   {...valid,readerIds:['trade-business-owner']},{name:'供应商付款',terms:['供应商付款方式','全球付款手续费']}]});
  const row=rows.find(r=>r.name===valid.name);
- assert.deepEqual(row.terms,['电商收款条件','店铺收款费用']);
+ assert.deepEqual(row.terms,['电商收款','店铺收款','电商收款条件','店铺收款费用']);
  assert.equal(row.product,'本地收款账户');
  assert.deepEqual(row.readerIds,['finance-lead','trade-business-owner']);
  assert.ok(rows.every(r=>r.flow==='inbound'));

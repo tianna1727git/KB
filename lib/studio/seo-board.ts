@@ -1,6 +1,7 @@
 import {reviewIssue} from './seo-review.mjs';
 import {publicReferenceURL} from './usage-scope.mjs';
-import {invalidCore} from './campaign.mjs';
+import {invalidCore,key} from './campaign.mjs';
+import {opportunities} from './plan-fit.mjs';
 import {day,plus,actionable} from './schedule-dates.mjs';
 export {day,plus,actionable};
 import {canonical,official,matchPages,siteReview} from './site-review.mjs';
@@ -13,7 +14,6 @@ export type Work={article:Article;mode:Mode;url:string;date:string;published:str
 export type Settings={factor:string;depth:string;start:string;interval:string;rule?:import('./schedule').ScheduleRule};
 export type Board={taskType?:'SEO'|'GEO';id:string;researchId:string;revision:number;keyword:string;items:Work[];config:Settings;confirmed:boolean;report:Row;support:Row[];audience:string;updated:string};
 const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！？、,.!?]/g,'');
-const words=(a:Article)=>[...new Set(a.keywords.split(/[、,，\n]/).map(clean).filter(Boolean))];
 export function match(a:Article,pages:Page[],keyword=''){
   return matchPages(a,pages,keyword);
 }
@@ -83,21 +83,25 @@ export function issue(items:Work[],config:Settings,confirmed:boolean){
 // Calibrate against a comparable cohort. Estimates have no assumed daily/monthly unit.
 export function forecast(items:Work[],report:Row,config:Settings,topic=report.campaign?.topic||report.keyword){
   const data=new Map<string,{pc:number|null;mobile:number|null}>();
+  const measures=report.campaign?.clusters?.length?opportunities(report):null;
+  const termKey:(word:string)=>string=measures?key:clean;
   function read(v:unknown){
     if(typeof v!=='number'&&typeof v!=='string'||String(v).trim()==='')return null;
     return Number.isFinite(+v)&&+v>=0?+v:null;
   }
   function add(k:string,p:unknown,m:unknown){
     if(!k)return;
-    const prev=data.get(clean(k));
-    data.set(clean(k),{pc:prev?.pc??read(p),mobile:prev?.mobile??read(m)});
+    const prev=data.get(termKey(k));
+    data.set(termKey(k),{pc:prev?.pc??read(p),mobile:prev?.mobile??read(m)});
   }
   for(const g of report.keywordClusters||[])for(const r of g.keywordData||[])add(r.keyword,r.pcEstimate,r.mobileEstimate);
   for(const r of report.demand?.keywords||[])for(const d of [r.metrics?.baidutrafficwords,r.metrics?.longkeyword])add(r.keyword,d?.pcSearchVolume,d?.mobileSearchVolume);
   const used=new Set<string>();
   const calibrated=numeric(config.factor)&&+config.factor>0;
   const rows=items.map(w=>{
-    const keys=words(w.article).filter(k=>!invalidCore(k,topic)),unique=keys.filter(k=>!used.has(k));
+    const words=[...new Set(w.article.keywords.split(/[、,，\n]/).map(termKey))];
+    const keys=words.filter(k=>k&&!invalidCore(k,topic)&&(!measures||measures.get(k)?.selected));
+    const unique=keys.filter(k=>!used.has(k));
     unique.forEach(k=>used.add(k));
     let pc=0,mobile=0,count=0;
     for(const key of unique){

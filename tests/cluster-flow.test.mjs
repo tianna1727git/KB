@@ -100,6 +100,23 @@ test('edited clusters survive research and feedback with nine distinct searches 
  assert.deepEqual(saved.keywordClusters.map(g=>g.name),clusters.map(c=>c.name));
 });
 
+test('research-only selection saves editable terms without purchasing discovery or generating topics',async t=>{
+ const state=setup(t);
+ const row={name:'产品需求核对',terms:['派安盈','随心付'],researchBrand:{name:'无关品牌'},...forged};
+ const report=await state.request('insightsResearch',{clusters:[row],personaIds});
+ assert.equal(state.calls.length,0);
+ assert.deepEqual(report.campaign.seeds,[]);
+ assert.equal(report.demand.state,'skipped');
+ assert.equal(report.campaign.clusters[0].product,undefined);
+ assert.equal(report.campaign.clusters[0].researchBrand.localName,defaults.localName);
+ assert.deepEqual(report.keywordClusters,[]);
+ assert.deepEqual(report.topics,[]);
+ const saved=JSON.parse(state.record.payload).report;
+ assert.deepEqual(opportunityRows(saved).map(r=>[r.keyword,r.core,r.planningEligible]),[
+  ['派安盈',true,false],['随心付',true,false]
+ ]);
+});
+
 test('invalid cluster payloads fail before any model calls or writes',async t=>{
  const state=setup(t);
  const row=clusters[0];

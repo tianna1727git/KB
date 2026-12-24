@@ -1,6 +1,6 @@
 import {key,invalidCore,seedForTopic} from './campaign.mjs';
 import {clusterScope} from './cluster-selection.mjs';
-import {opportunities,planFit,suggestedTerms} from './plan-fit.mjs';
+import {opportunities,planningTerm,planFit,suggestedTerms} from './plan-fit.mjs';
 import {competingPages,proposedStrategy,strategyIssue} from './seo-strategy.mjs';
 import {canonical,official} from './site-review.mjs';
 import {isQuoteOnly} from './campaign-intent.mjs';
@@ -131,22 +131,26 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
   const items:Article[]=[];
   const readers:PlanReader[]=report.campaign?.readers||[];
   const campaignSeeds:string[]=report.campaign?.seeds||[];
+  const clustered=!!report.campaign?.clusters?.length;
+  const measures=opportunities(report);
   const scope=clusterScope(keyword,report.campaign?.clusters);
   const nameOnly=campaignSeeds.length>0&&!campaignSeeds.some(s=>key(s)===key(keyword));
   for(const index of groups){
     const group=report.keywordClusters?.[index]||{};
-    const relevant=(term:string)=>!!term&&!scope.rejected({keyword:term})&&(!nameOnly||key(term)!==key(keyword))&&opportunities(report).get(key(term))?.selected!==false&&
+    const relevant=(term:string)=>!!term&&(!nameOnly||key(term)!==key(keyword))&&
+      (clustered?measures.get(key(term))?.selected===true:measures.get(key(term))?.selected!==false)&&
       !(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
     const related=(group.relatedKeywords||[]).filter(relevant);
-    const core=[group.coreKeyword||(!report.opportunities?keyword:''),...related,...(report.opportunities?group.seeds||[]:[])].find(relevant);
+    const core=[group.coreKeyword||(!report.opportunities?keyword:''),...related,...(!clustered&&report.opportunities?group.seeds||[]:[])].find(relevant);
+    if(clustered&&index!==-1&&!core)continue;
     const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim()&&!scope.rejectText({keyword:t.title,seeds:group.seeds})&&
-      (!t.recommendedKeyword||!scope.rejected({keyword:t.recommendedKeyword}))&&
+      (!t.recommendedKeyword||(clustered?relevant(t.recommendedKeyword):!scope.rejected({keyword:t.recommendedKeyword})))&&
       (report.planning?!invalidCore(t.title,keyword):!isQuoteOnly(t.recommendedKeyword,keyword)&&!isQuoteOnly(t.title,keyword))&&!isQuoteOnly(t.readerProblem,keyword));
     if(report.planning&&!topics.length&&!core)continue;
     const entries=topics.length?topics:[{title:'',reason:group.reason||'尚无具体选题，请核对读者需求。'}];
     entries.forEach((topic,pos)=>{
       const focus=[topic.recommendedKeyword,core,...(group.seeds||[])].find(relevant)||
-        (report.planning&&topic.title?(campaignSeeds.length?seedForTopic(campaignSeeds.filter(relevant),topic.title):keyword):'');
+        (!clustered&&report.planning&&topic.title?(campaignSeeds.length?seedForTopic(campaignSeeds.filter(relevant),topic.title):keyword):'');
       if(!focus)return;
       const words=terms([focus,core,...(report.planning?[...related,...(group.seeds||[])]:pos?[]:related)].filter(relevant).join('、'));
       const raw=topic.title.trim().slice(0,200);
@@ -250,6 +254,14 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
     if(problem)return '「'+a.title+'」：'+problem;
   }
   for(const a of plan.items)if(a.included){
+    if(report.campaign?.clusters?.length){
+      const blocked=terms(a.keywords).find(t=>!planningTerm(report,t));
+      if(blocked){
+        const row=opportunities(report).get(key(blocked));
+        return row?.planningEligible!==false&&row?.selected===false?'「'+a.title+'」：请移除关键词研究中未选的词「'+blocked+'」。':
+          '「'+a.title+'」：请移除仅供研究的关键词「'+blocked+'」。';
+      }
+    }
     if(report.planning){
       const fit=planFit(a,topic,report);
       if(!fit.verified)return '「'+a.title+'」：'+fit.reason;

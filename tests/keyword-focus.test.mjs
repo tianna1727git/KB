@@ -19,10 +19,10 @@ const demand={keywords:data.map(keyword=>({keyword,seeds:campaign.seeds}))};
 test('old campaigns show actual short terms before unmeasured variants, keeping original identifiers',()=>{
  const rows=opportunityRows({campaign,demand});
  const get=k=>rows.find(r=>r.keyword===k);
- assert.deepEqual(rows.filter(r=>r.core).map(r=>r.displayKeyword),['派安盈随心付','ChatGPT订阅','Claude订阅']);
+ assert.deepEqual(rows.filter(r=>r.core).map(r=>r.displayKeyword),['ChatGPT订阅','Claude订阅','派安盈','随心付']);
  assert.equal(get('chatgpt订阅').product.title,'AI平台支付');
- assert.equal(get('派安盈随心付卡').parentKeyword,'派安盈随心付');
- assert.equal(get('派安盈随心付怎么订阅AI工具').parentKeyword,'派安盈随心付');
+ for(const word of ['派安盈随心付','派安盈随心付卡','派安盈随心付怎么订阅AI工具'])
+  assert.equal(get(word).parentKeyword,'随心付');
  for(const term of [data[1],data[2],data[6],'ChatGPT Plus订阅'])assert.equal(get(term).parentKeyword,'chatgpt订阅');
  assert.equal(get(data[7]).parentKeyword,'Claude订阅');
  assert.deepEqual(rows.filter(r=>r.filtered).map(r=>r.keyword),data.slice(3,5));
@@ -44,7 +44,7 @@ test('variant volumes, rankings and explicit choices stay separate; a popular qu
 
 test('custom searches do not invent a shorter row or collapse API recharges into subscriptions',()=>{
  const terms=['OpenAI API充值','OpenAI订阅','Claude订阅需要什么银行卡'];
- const rows=opportunityRows({campaign:{topic,seeds:terms,clusters:[{name:'AI工具付款',terms}]}});
+ const rows=opportunityRows({campaign:{topic,...selectClusters([{name:'AI工具付款',terms}],topic)}});
  assert.equal(rows.length,3);
  assert.deepEqual(rows.filter(r=>r.core).map(r=>r.keyword).sort(),terms.slice(0,2).sort());
  assert.ok(!rows.some(r=>r.parentKeyword));

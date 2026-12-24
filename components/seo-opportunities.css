@@ -29,6 +29,7 @@
 .seo-stats dt { color:#666; font-size:13px; font-weight:400; }
 .seo-stats dd { color:#202020; font-size:20px; margin:4px 0 0; font-weight:500; line-height:1.35; }
 .seo-launch .seo-stats dd small { display:inline; font-weight:400; }
+.seo-launch .seo-stats > div:last-child dd small:not(:empty) { margin-inline-start:6px; }
 .seo-ops .seo-table { table-layout:fixed; width:100%; border-collapse:collapse; }
 .seo-launch .seo-ops .seo-table :is(th,td) {
   padding:10px 6px; text-align:right; font:400 13px/20px Inter,system-ui,sans-serif;
@@ -121,7 +122,7 @@
 .seo-launch .seo-ops .seo-cluster-table td:nth-child(2) button {
   font-weight:600; text-align:left; justify-content:flex-start;
 }
-.seo-launch .seo-ops .seo-table button .seo-tail-count {
+.seo-launch .seo-ops .seo-table button .seo-related-count {
   flex:none; margin-left:5px; font-size:12px; font-weight:400; color:#666;
 }
 .seo-launch .seo-ops .seo-table fieldset { min-width:0; }
@@ -130,16 +131,19 @@
   gap:10px; padding:12px; line-height:20px; text-align:left;
   border-bottom:1px solid var(--list-divider,#eee);
 }
+.seo-launch .seo-ops .seo-related[data-all=true] { max-height:min(45vh,360px); overflow:auto; }
 .seo-launch .seo-ops .seo-related > span { text-align:right; color:#606060; }
 .seo-launch .seo-ops .seo-related label {
   display:flex; align-items:center; min-width:0; gap:10px; cursor:pointer;
   white-space:normal; overflow-wrap:anywhere;
 }
 .seo-launch .seo-ops .seo-related input[type=checkbox] { flex:none; }
+.seo-launch .seo-ops .seo-related label small { display:inline; font-size:12px; color:#646464; white-space:nowrap; }
+.seo-launch .seo-ops .seo-metric-details > div { margin-top:6px; }
 .seo-launch .seo-ops .seo-related button { grid-column:1/-1; justify-self:start; color:#555; }
 .seo-launch .seo-ops .seo-related button[aria-expanded=true] svg { transform:rotate(180deg); }
 @container(max-width:710px){
-  .seo-launch .seo-ops .seo-table button .seo-tail-count { display:none; }
+  .seo-launch .seo-ops .seo-table button .seo-related-count { display:none; }
   .seo-launch .seo-ops .seo-related { grid-template-columns:minmax(0,1fr) 5em 4em; gap:8px; padding:10px 4px; }
 }
 .seo-launch .seo-ops .seo-cluster-table .seo-filtered {

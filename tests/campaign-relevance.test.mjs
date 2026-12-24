@@ -84,10 +84,10 @@ test('a legacy report without campaign clusters retains its explicit selections'
 test('ambiguous product and generic subscription terms stay visible but do not seed paid discovery',()=>{
  const result=selectClusters(clusters,topic);
  assert.deepEqual(result.seeds,['派安盈随心付','ChatGPT订阅','Claude订阅']);
- assert.throws(()=>selectClusters([clusters[2]],topic),/付款场景/);
+ assert.deepEqual(selectClusters([clusters[2]],topic).seeds,[]);
  assert.throws(()=>selectClusters([{...clusters[0],terms:['连连随心付订阅AI']}],topic),/其他品牌/);
  const review=opportunityRows({campaign}).filter(r=>r.reviewOnly);
- assert.equal(review.length,3);
+ assert.deepEqual(new Set(review.map(r=>r.keyword)),new Set(['派安盈','随心付','取消订阅','自动续费']));
  assert.ok(review.every(r=>!r.recommended&&!r.selected&&!r.product));
 });
 

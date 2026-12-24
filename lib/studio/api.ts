@@ -5,7 +5,7 @@ import {clusterScope,queryKey} from './cluster-selection.mjs';
 import {writingAudience} from './article-reader.mjs';
 import {editorial,related} from './sourcing-editorial.mjs';
 import {official,seed,issue,pageIssue,today,actionable,type Work,type Page} from './seo-board';
-import {planFit} from './plan-fit.mjs';
+import {planFit,planningTerm} from './plan-fit.mjs';
 import {scopeAllows} from './official-site.mjs';
 import {planError,preparePlan,seriesOptions,terms,type Article} from './content-plan';
 import {geoAPI} from './geo.mjs';
@@ -25,7 +25,7 @@ import {revisionRange,replaceRange} from './text-revision.mjs';
 import {brandSettings,brandIndex,readBrand} from './brands.mjs';
 import {insightsAPI} from './insights-api.mjs';
 import {SEO_RULES,GEO_VERSION,reviewFormat,writingContext,CONTENT_PLATFORMS} from './content-rules.mjs';
-import {executionPlan,briefInstructions} from './seo-execution.mjs';
+import {executionPlan,briefInstructions,writingReferences} from './seo-execution.mjs';
 import {hasReviewData} from './seo-review.mjs';
 import {boardOpportunities} from './seo-measures.mjs';
 import {ctaCandidates,appendCTAs,validateArticleLinks} from './content-cta.mjs';
@@ -405,22 +405,30 @@ export async function api(req:Request,env:any){try{
   if(!campaign?.clusters?.length||!article||article.geo)return focus;
   const names=new Set(article.groups.flatMap(i=>saved.report.keywordClusters?.[i]?.clusterNames||[]));
   const scope=clusterScope(campaign.topic,campaign.clusters);
-  const selected=new Set(terms(article.keywords).map(queryKey));
+  const seeds=terms(article.keywords).filter((t:string)=>planningTerm(saved.report,t));
+  const selected=new Set(seeds.map(queryKey));
   for(const row of saved.report.demand?.keywords||[]){
    if(selected.has(queryKey(row.keyword)))for(const name of scope.names(row))names.add(name);
   }
-  const clusters=campaign.clusters.filter((c:R)=>names.has(c.name)||c.terms.some((t:string)=>selected.has(queryKey(t))));
-  const seeds=[...new Set(clusters.flatMap((c:R)=>c.terms))];
-  return {...focus,campaign:{...campaign,clusters,seeds}};
+  const clusters=campaign.clusters.filter((c:R)=>names.has(c.name)||c.terms.some((t:string)=>selected.has(queryKey(t))))
+   .map((c:R)=>({name:c.name,scenario:c.scenario,flow:c.flow,product:c.product,url:c.url,
+    terms:c.terms.filter((t:string)=>selected.has(queryKey(t)))}));
+  return {...focus,campaign:{...campaign,clusters,seeds,writingReferences:writingReferences(saved.report,seeds)}};
  }
  async function briefContext(keyword:string){
   const ref=b.briefResearch;
   if(!ref||typeof ref.id!=='string'||!keyword||keyword.length>200)fail('缺少研究记录');
+  const checkKeywords=(report:R,article?:Article)=>{
+   if(!article||article.geo||!report.campaign?.clusters?.length)return;
+   const blocked=terms(article.keywords).find((t:string)=>!planningTerm(report,t));
+   if(blocked)fail('「'+blocked+'」未纳入本篇规划，请先调整选题关键词。',409);
+  };
   if(ref.boardId){
    const board=await get(ref.boardId,'seoBoard');
    const work:Work|undefined=board.items.find((w:Work)=>w.article.id===ref.articleId);
    if(!board.confirmed||board.revision!==ref.revision||board.keyword!==keyword||!work||!actionable(work)||!work.date)fail('请重新核对排期和选题',409);
    if(work.published)fail('这篇内容已经发布。',409);
+   checkKeywords(board.report,work.article);
    if(JSON.stringify(board.support)!==JSON.stringify(b.supportSnapshots))fail('写作依据已变化，请重新核对',409);
    if(action==='createTask'&&(!work.brief||JSON.stringify(readBrief(b.confirmedBrief))!==JSON.stringify(work.brief)))fail('请先保存当前Brief');
    return {saved:board,group:board.report.keywordClusters?.[work.article.groups[0]],notes:board.report.learningNotes||'',article:work.article,work};
@@ -433,6 +441,7 @@ export async function api(req:Request,env:any){try{
   const plan=saved.contentPlan;
   const article:Article|undefined=ref.articleId?plan?.items.find((a:Article)=>a.included&&a.id===ref.articleId):undefined;
   if(ref.articleId&&(!article||article.groups[0]!==ref.cluster||saved.planVersion!==ref.version||plan.current!==article.id))fail('规划已更新，请重新确认选题',409);
+  checkKeywords(saved.report,article);
   return {saved,notes,group,article,work:undefined};
  }
  function readBrief(value:R,generated=false){
@@ -456,7 +465,9 @@ export async function api(req:Request,env:any){try{
    return json({brief,revision:updated.revision});
   }
   const relevant=(word:string)=>!invalidCore(word,keyword);
-  const focusTerms=article?terms(article.keywords).filter(relevant):[group?.coreKeyword,...(group?.relatedKeywords||[])].filter(Boolean).filter(relevant);
+  const focusTerms=(article?terms(article.keywords):[group?.coreKeyword,...(group?.relatedKeywords||[])])
+   .filter(Boolean).filter((w:string)=>relevant(w)&&planningTerm(saved.report,w));
+  if(saved.report.campaign?.clusters?.length&&!focusTerms.length)fail('请先选择可规划的业务关键词。',409);
   if(article&&(!focusTerms.length||invalidCore(article.title,keyword)))fail('请先在内容规划中调整核心词和选题，再生成Brief。',409);
   const {campaign,audience,persona}=articleFocus(saved,article);
   const seo=work?executionPlan(saved,work,await planningInventory()):undefined;
