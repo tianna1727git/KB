@@ -1,4 +1,4 @@
-import {key,invalidCore} from './campaign.mjs';
+import {key,invalidCore,seedForTopic} from './campaign.mjs';
 import {opportunities,planFit,suggestedTerms} from './plan-fit.mjs';
 import {competingPages,proposedStrategy,strategyIssue} from './seo-strategy.mjs';
 import {canonical,official} from './site-review.mjs';
@@ -129,9 +129,11 @@ export function combine(items:Article[]):Article{
 export function propose(report:Row,keyword:string,groups:number[]):Plan{
   const items:Article[]=[];
   const readers:PlanReader[]=report.campaign?.readers||[];
+  const campaignSeeds:string[]=report.campaign?.seeds||[];
+  const nameOnly=campaignSeeds.length>0&&!campaignSeeds.some(s=>key(s)===key(keyword));
   for(const index of groups){
     const group=report.keywordClusters?.[index]||{};
-    const relevant=(term:string)=>!!term&&opportunities(report).get(key(term))?.selected!==false&&
+    const relevant=(term:string)=>!!term&&(!nameOnly||key(term)!==key(keyword))&&opportunities(report).get(key(term))?.selected!==false&&
       !(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
     const related=(group.relatedKeywords||[]).filter(relevant);
     const core=[group.coreKeyword||(!report.opportunities?keyword:''),...related,...(report.opportunities?group.seeds||[]:[])].find(relevant);
@@ -140,7 +142,8 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
     if(report.planning&&!topics.length&&!core)continue;
     const entries=topics.length?topics:[{title:'',reason:group.reason||'尚无具体选题，请核对读者需求。'}];
     entries.forEach((topic,pos)=>{
-      const focus=[topic.recommendedKeyword,core,...(group.seeds||[])].find(relevant)||(report.planning&&topic.title?keyword:'');
+      const focus=[topic.recommendedKeyword,core,...(group.seeds||[])].find(relevant)||
+        (report.planning&&topic.title?(campaignSeeds.length?seedForTopic(campaignSeeds.filter(relevant),topic.title):keyword):'');
       if(!focus)return;
       const words=terms([focus,core,...(report.planning?[...related,...(group.seeds||[])]:pos?[]:related)].filter(relevant).join('、'));
       const raw=topic.title.trim().slice(0,200);

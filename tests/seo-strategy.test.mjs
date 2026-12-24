@@ -31,6 +31,16 @@ test('card and payment terms work without a brand prefix but require local produ
     ['产品与专题','博客','产品指南','常见问题']);
 });
 
+test('a missing main term or a repeated campaign name falls back to a selected search, not the campaign label',()=>{
+  const report=campaign();
+  report.opportunities.entries[0].selected=false;
+  for(const recommendedKeyword of ['',topic]){
+    report.topics=[{title:titles[1],recommendedKeyword},{title:titles[2],recommendedKeyword}];
+    const plan=propose(report,topic,[-1]);
+    assert.deepEqual(plan.items.map(item=>item.keywords),seeds.slice(1));
+  }
+});
+
 test('same-intent ranking page can be kept, but rank alone never decides intent',()=>{
   const report=campaign(2),plan=propose(report,topic,[-1]);
   const original=preparePlan(plan,topic,report);

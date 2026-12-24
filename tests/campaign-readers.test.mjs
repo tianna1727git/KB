@@ -51,14 +51,32 @@ test('one campaign query unifies reader matches and requires evidence for card t
  assert.equal((await state.request('campaignSeeds',{personaIds})).rows.some(row=>row.word===seeds[0]),false);
 });
 
+test('a campaign name echoed by the model is never a suggested search, even when it matches an official service',async t=>{
+ const state=setup(t);
+ state.output={ideas:[{word:keyword},{word:'派安盈 ＡＩ 平台刷卡机会'},{word:'无关业务'}]};
+ const {rows}=await state.request('campaignSeeds',{personaIds});
+ assert.equal(state.calls.length,1);
+ assert.equal(state.record,undefined);
+ assert.ok(rows.length>=2);
+ assert.ok(rows.every(row=>!row.word.includes('机会')&&row.url?.endsWith('/commercial-card/subscribe-ai/')&&row.reason));
+ const empty=await state.request('campaignSeeds',{personaIds,keyword:'无关业务'});
+ assert.deepEqual(empty.rows,[]);
+ assert.equal(empty.fallback,true);
+});
+
 test('research saves trusted snapshots and uses them for feedback even after settings change',async t=>{
  const state=setup(t);
  state.personas=[{...finance,name:'陈砚'},{...studio,title:'工作室主理人'}];
- state.output={topics:[topic(studio.id),topic('unknown')]};
+ state.output={topics:[{...topic(studio.id),recommendedKeyword:keyword},topic('unknown')]};
  const report=await state.request('insightsResearch',{seeds,personaIds,audience:'不可信名称'});
  const saved=JSON.parse(state.record.payload);
  assert.equal(saved.audience,'Grace Liu｜'+finance.title+'、Daniel Wu｜工作室主理人');
  assert.deepEqual(saved.report.campaign.readers,[finance,state.personas[1]]);
+ assert.deepEqual(state.calls[0].campaign.seeds,seeds);
+ assert.equal(state.calls[0].keyword,seeds[0]);
+ assert.equal(report.topics[0].recommendedKeyword,seeds[0]);
+ assert.ok(report.topics[0].evidence[0].includes(seeds[0]));
+ assert.ok(!report.topics[0].evidenceDetails[0].text.includes(keyword));
  assert.equal(report.topics[0].readerId,studio.id);
  assert.equal(report.topics[1].readerId,undefined);
  assert.equal(report.topics[1].intentAssessment.persona,null);
