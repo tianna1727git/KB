@@ -139,7 +139,8 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
       !(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
     const related=(group.relatedKeywords||[]).filter(relevant);
     const core=[group.coreKeyword||(!report.opportunities?keyword:''),...related,...(report.opportunities?group.seeds||[]:[])].find(relevant);
-    const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim()&&!scope.rejected({keyword:t.title,seeds:group.seeds})&&
+    const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim()&&!scope.rejectText({keyword:t.title,seeds:group.seeds})&&
+      (!t.recommendedKeyword||!scope.rejected({keyword:t.recommendedKeyword}))&&
       (report.planning?!invalidCore(t.title,keyword):!isQuoteOnly(t.recommendedKeyword,keyword)&&!isQuoteOnly(t.title,keyword))&&!isQuoteOnly(t.readerProblem,keyword));
     if(report.planning&&!topics.length&&!core)continue;
     const entries=topics.length?topics:[{title:'',reason:group.reason||'尚无具体选题，请核对读者需求。'}];

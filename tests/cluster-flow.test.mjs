@@ -63,14 +63,15 @@ test('campaign suggests grounded buyer tasks, not the Campaign itself or merchan
  state.output={topics:[]};
  const report=await state.request('insightsResearch',{clusters:chosen,personaIds});
  assert.deepEqual(scope(report.campaign.clusters),scope(chosen));
- assert.deepEqual(report.campaign.seeds,[...new Set(chosen.flatMap(c=>c.terms))]);
+ assert.deepEqual(report.campaign.seeds,['AI订阅','AI工具怎么付款','ChatGPT订阅','Claude订阅','Gemini订阅','ChatGPT Plus订阅']);
+ assert.ok(report.campaign.clusters.some(c=>c.terms.includes('海外软件')));
 });
 
 test('edited clusters survive research and feedback with nine distinct searches and trusted services',async t=>{
  const state=setup(t);
  const topic={title:'AI工具订阅支付如何核对扣款记录？',angle:'订阅付款',reason:'核对账单',
   recommendedKeyword:seeds[0],evidence:['keyword.input']};
- state.output={topics:[topic,{...topic,title:reverse,recommendedKeyword:reverse}],expansionIdeas:[reverse]};
+ state.output={topics:[topic,{...topic,title:reverse,recommendedKeyword:reverse}],expansionIdeas:[reverse,'富友随心付还能用吗','随心付POS机','随心付客服电话人工','AI平台跨境支付政策']};
  const report=await state.request('insightsResearch',{clusters:clusters.map(c=>({...c,...forged})),personaIds});
  const saved=JSON.parse(state.record.payload).report;
  assert.deepEqual(report.campaign,saved.campaign);
@@ -172,14 +173,15 @@ test('discovery keeps unqueried candidates; measured traffic and product fit gov
  assert.deepEqual(state.calls.at(-1).campaign.seeds,report.campaign.seeds);
  const words=new Set(result.clusters.flatMap(c=>c.terms));
  assert.equal(opportunityRows(report).length,words.size);
- const volumes={'ChatGPT订阅':997,'Claude订阅':380,'Cursor订阅':215,'AI应用开发':715,'随心付':94,
+ const volumes={'ChatGPT订阅':997,'Claude订阅':380,'Cursor订阅':215,'AI应用开发':715,'随心付':94,'派安盈随心付':94,
   'AI订阅手续费':'<5','AI工具订阅换汇成本':0,'GitHub Copilot订阅':12};
  report.opportunities=normalizeOpportunities({entries:Object.entries(volumes).map(([keyword,volume])=>({
   keyword,volume,source:'百度',period:'2026-12',currentUV:0,averageRank:15
  }))},report);
  const rows=opportunityRows(report);
  const by=word=>rows.find(r=>r.keyword===word);
- assert.deepEqual(new Set(rows.filter(r=>r.selected).map(r=>r.keyword)),new Set(['ChatGPT订阅','Claude订阅','Cursor订阅','随心付']));
+ assert.deepEqual(new Set(rows.filter(r=>r.selected).map(r=>r.keyword)),new Set(['ChatGPT订阅','Claude订阅','Cursor订阅','派安盈随心付']));
+ assert.equal(by('随心付').tier,'需复核');
  assert.equal(by('AI订阅手续费').gain,null);
  assert.equal(by('AI工具订阅换汇成本').volume,0);
  assert.equal(by('GitHub Copilot订阅').tier,'长尾');

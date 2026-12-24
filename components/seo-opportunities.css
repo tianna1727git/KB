@@ -120,7 +120,10 @@
 .seo-launch .seo-ops .seo-cluster-table td:nth-child(2) button {
   font-weight:600; text-align:left; justify-content:flex-start;
 }
-.seo-launch .seo-ops .seo-cluster-table .seo-filtered { font-size:12px; color:#656565; }
+.seo-launch .seo-ops .seo-cluster-table .seo-filtered {
+  display:block; margin-top:2px; font-size:12px; line-height:18px; color:#656565;
+  white-space:normal; overflow-wrap:anywhere;
+}
 @container(max-width:710px){
   .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:34px minmax(0,1fr) 78px 86px 89px 70px; }
   .seo-launch .seo-ops .seo-cluster-table :is(.seo-est,.seo-gain) { display:none; }
