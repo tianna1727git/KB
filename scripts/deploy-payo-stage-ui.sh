@@ -30,7 +30,9 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 0822ddc1ddde8eae498cbe2cfdb829cb7a90231c ||
+[[ "$previous" == 731003a4c8f9bd0ffa12617b1d8ff9c50cd7e6bc ||
+   "$previous" == 212ea2d3f68ff78a3289a04f6ecaad54c8fca479 ||
+   "$previous" == 0822ddc1ddde8eae498cbe2cfdb829cb7a90231c ||
    "$previous" == 1ce83e7d248c937f81ad2684e2c1c13460518260 ||
    "$previous" == e3ea28b8e210933a8a6d120cb73cf9ad3da5ded5 ||
    "$previous" == 9f2dd9b35979ab8493434e2bf6f96c67c58183eb ||
