@@ -63,7 +63,7 @@ export function ContentCalendar({entries,date,move,open,reschedule,preview,anima
  }
  function eventButton(e:Entry,kind:'marker'|'card'|'row'){
   const i=order.get(e)!,canMove=!!reschedule&&!e.locked&&mode!=='列表'&&mode!=='日';
-  const marker=kind==='marker',warning=conflict.has(e.date);
+  const marker=kind==='marker',warning=!(e.mode==="复盘"||e.mode==="内链")&&conflict.has(e.date);
   const type=e.taskType||'SEO';
   const title=[type,e.date,e.keyword,e.mode,e.channel,e.title,e.status,warning?'当天另有发布任务':''].filter(Boolean).join(' · ');
   return <button key={entryKey(e)} type="button" aria-label={marker?'第'+(i+1)+'篇 · '+title:title} title={title}
@@ -96,14 +96,14 @@ export function ContentCalendar({entries,date,move,open,reschedule,preview,anima
     onDragEnter={ev=>over(ev,d)} onDragOver={ev=>over(ev,d)} onDragLeave={ev=>{if(!ev.currentTarget.contains(ev.relatedTarget as Node|null))aim('')}}
     onDrop={ev=>drop(ev,d)}>
     <button type="button" className="schedule-date" aria-current={d===now?'date':undefined}
-     disabled={!day(d)} aria-label={d+'，'+events.length+'篇'} title={d} onClick={()=>inspect(d)}>
+     disabled={!day(d)} aria-label={d+'，'+events.length+'项'} title={d} onClick={()=>inspect(d)}>
      {mode==='周'&&<span className="schedule-weekday">周{weekdays[dayIndex(d)]} </span>}
      {d.endsWith('-01')?Number(d.slice(5,7))+'/1':Number(d.slice(-2))}
     </button>
     <div className="schedule-slots">{shown.map(e=>eventButton(e,markers?'marker':'card'))}
      {events.length>shown.length&&<button type="button" className="schedule-more" onClick={()=>inspect(d)}>+{events.length-shown.length}</button>}
     </div>
-    {mode==='月'&&events.length>0&&<button type="button" className="schedule-count" aria-label={'查看'+d+'的'+types.map(t=>t.kind+' '+t.count+'篇').join('、')+(conflict.has(d)?'，同日有其他任务':'')} onClick={()=>inspect(d)}>
+    {mode==='月'&&events.length>0&&<button type="button" className="schedule-count" aria-label={'查看'+d+'的'+types.map(t=>t.kind+' '+t.count+'项').join('、')+(conflict.has(d)?'，同日有其他任务':'')} onClick={()=>inspect(d)}>
      {types.map(t=><span key={t.kind} className="inna-task-kind" data-kind={t.kind}>{t.kind}{t.count>1&&<span>{t.count}</span>}</span>)}
      {conflict.has(d)&&<TriangleAlert size={11} aria-hidden="true"/>}
     </button>}
@@ -119,7 +119,7 @@ export function ContentCalendar({entries,date,move,open,reschedule,preview,anima
      <button type="button" disabled={mode==='系列'?finish>=last:!day(adjacent(1))} aria-label={mode==='系列'?'后六周':'下一'+mode} onClick={()=>move(adjacent(1))}><ChevronRight size={16}/></button>
     </div>}
     <span aria-live="polite">{heading}</span>
-   </>:<span>全部排期 · {sorted.length} 篇</span>}
+   </>:<span>全部排期 · {sorted.length} 项</span>}
    <div className="schedule-modes" role="group" aria-label="日历视图">{modes.map(m=>
     <button key={m} type="button" aria-pressed={mode===m} onClick={()=>setMode(m)}>{m}</button>
    )}</div>

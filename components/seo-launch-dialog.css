@@ -585,3 +585,24 @@ dialog.seo-launch.plan-merge { width:min(580px,calc(100vw - 32px)); background:#
 .seo-plan .plan-estimate small {display:block}
 .seo-plan .plan-estimate summary {font-size:14px;line-height:22px;width:100%;justify-content:space-between}
 .seo-plan .plan-inventory small {font-size:13px;line-height:20px;flex:1 1 260px}
+
+.inna-main > .research-workspace:is([data-step=analysis],[data-step=intent],[data-step=sources],[data-step=plan]) {width:min(100%,68rem)}
+.research-workspace .seo-extra form.research-reply {position:static;margin-top:12px;box-shadow:none;border:1px solid var(--hairline,#eee)}
+.research-workspace .seo-summary {overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+.research-workspace .intent-group .intent-info dd {line-height:1.6;overflow-wrap:anywhere}
+.research-workspace .rank-status {position:sticky;top:8px;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#f5f5f5;box-shadow:0 2px 8px #0001;font-size:14px}
+.research-workspace .rank-status button {margin-inline-start:auto}
+@media (prefers-reduced-motion:no-preference){.rank-status svg{animation:seo-busy 1s linear infinite}}
+@keyframes seo-busy{to{transform:rotate(360deg)}}
+
+.research-workspace details.research-evidence>summary {display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;cursor:pointer;line-height:1.6}
+.research-workspace details.research-evidence>summary::-webkit-details-marker {display:none}
+.research-workspace details.research-evidence>summary svg {flex:none}
+.research-workspace details.research-evidence[open]>summary {margin-bottom:12px}
+.research-workspace details.research-evidence[open]>summary svg {transform:rotate(180deg)}
+.research-workspace details.research-evidence>small {display:block;line-height:1.65;overflow-wrap:anywhere}
+
+.research-workspace .seed-details summary {display:flex;align-items:center;gap:4px;list-style:none;width:fit-content;font-size:13px;color:#616161;line-height:1.6;cursor:pointer;margin-top:4px}
+.research-workspace .seed-details summary::-webkit-details-marker {display:none}
+.research-workspace .seed-details[open] summary svg {transform:rotate(180deg)}
+.research-workspace .seed-details summary:hover {color:#151515}

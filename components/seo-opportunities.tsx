@@ -1,0 +1,261 @@
+'use client';
+import {Fragment,useRef,useState,useMemo} from 'react';
+import {ArrowDown,ArrowUp,ArrowUpDown,ChevronDown,ChevronLeft,ChevronRight,CircleHelp,Download,LoaderCircle,Search,Settings2,Upload} from 'lucide-react';
+import {categoryLabels,defaultSettings,normalizeOpportunities,opportunityRows} from '../lib/studio/seo-opportunities.mjs';
+import {UIFeedback} from './ui-feedback';
+import './seo-opportunities.css';
+
+type Row=Record<string,any>;
+type Props={report:Row;onSave:(changes:Row)=>Promise<void>;onRanks:(keywords:string[])=>Promise<void>;busy:boolean};
+const labels:Record<string,string>=categoryLabels;
+const fit:Record<string,string>={A:'核心业务',B:'场景相关',C:'间接相关',D:'泛词',E:'无关词'};
+const num=(n:number|null|undefined)=>n==null?'—':n.toLocaleString('zh-CN',{maximumFractionDigits:2});
+const rankText=(r:Row)=>r.state==='outside'?'前50外':r.state==='ranked'?num(r.rank):r.state==='failed'?'查询失败':'未查询';
+const rankValue=(r:Row)=>r.state==='outside'?51:r.rank??r.averageRank;
+const message=(e:unknown)=>e instanceof Error?e.message:'操作失败，请稍后重试';
+
+export function ForecastSettings({value,onSave}:{value?:Row|null;onSave:(settings:Row)=>Promise<void>}){
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
+  const [saved,setSaved]=useState(false);
+  const [reset,setReset]=useState(false);
+  return <form className="seo-parameters" onChange={()=>setSaved(false)} onSubmit={async e=>{
+    e.preventDefault();
+    const data=new FormData(e.currentTarget);
+    const settings=Object.fromEntries(Object.keys(labels).map(id=>[id,{ctr:Number(data.get(id+'ctr')),uv:Number(data.get(id+'uv'))}]));
+    setSaving(true);setError('');setSaved(false);
+    try{await onSave(settings);setSaved(true);}
+    catch(err){setError(message(err));}finally{setSaving(false);}
+  }}>
+    <div className="seo-rates" key={reset?'default':JSON.stringify(value)}>
+      <span>关键词分类</span><span>目标</span><span>CTR (%)</span><span>UV / 点击 (%)</span>
+      {Object.keys(labels).map(id=><Fragment key={id}>
+        <strong>{labels[id]}</strong><span>{id==='scenario'?'4–10':id==='brand'||id==='product'?'1–3':'10+'}</span>
+        {['ctr','uv'].map(field=><input key={field} name={id+field} aria-label={labels[id]+(field==='ctr'?'点击率':'访客比例')} type="number" required min="0" max="100" step="any"
+          defaultValue={(!reset&&value?.[id]|| (defaultSettings as Row)[id])[field]}/>)}
+      </Fragment>)}
+    </div>
+    <div className="seo-actions">
+      <button type="submit" disabled={saving} className="launch-primary">{saving?'保存中…':'保存参数'}</button>
+      <button type="button" disabled={saving} onClick={e=>{e.currentTarget.form?.reset();setReset(true);setSaved(false);}}>恢复默认值</button>
+      {saved&&<span role="status">已保存</span>}
+    </div>
+    {error&&<UIFeedback tone="error">{error}</UIFeedback>}
+  </form>;
+}
+
+function Evidence({row:r,save}:{row:Row;save:(changes:Row)=>Promise<void>}){
+  const latest=r.history[0];
+  const snapshots:Row[]=r.history.filter((s:Row)=>s.rank!=null&&s.state==='ranked');
+  const traffic=r.metrics?.baidutrafficwords,long=r.metrics?.longkeyword;
+  const [edit,setEdit]=useState(false);
+  return <div className="seo-evidence">
+    <strong>{r.keyword}</strong>
+    <div className="seo-actions">
+      <label>关键词分类<select value={r.entry.category||''} onChange={e=>save({category:e.target.value||undefined}).catch(()=>{})}>
+        <option value="">自动 · {r.entry.category?'恢复分类':labels[r.category]}</option>
+        {Object.entries(labels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select></label>
+      <span>{fit[r.fit.grade]} · {r.fit.reason}</span>
+      {r.product&&<span>{r.product.url?<a href={r.product.url} target="_blank" rel="noreferrer">{r.product.title} ↗</a>:r.product.title}</span>}
+    </div>
+    <div>官网排名 · {rankText(r)} {r.url&&<a href={r.url} target="_blank" rel="noreferrer">{r.url} ↗</a>}</div>
+    <div>PC 预估 {num(traffic?.pcSearchVolume??long?.pcSearchVolume)}　移动预估 {num(traffic?.mobileSearchVolume??long?.mobileSearchVolume)}　月均排名 {num(r.averageRank)}</div>
+    <div>CTR {r.ctr}% · UV / 点击 {r.uv}% · 难度 {num(r.difficulty)} · 达标月 UV {num(r.targetUV)} · 预估月点击 {num(r.forecastClicks)}</div>
+    <div>月均搜索量 {num(r.volume)} · 新增 UV 机会 {num(r.gain)}{r.achieved?' · 已达标，建议维护':''}</div>
+    <div>当前月 UV {num(r.currentUV)}{r.derivedUV?'（按点击折算）':''} · 月自然点击 {num(r.clicks)}{r.entry.period?' · '+r.entry.period+' · '+r.entry.source:''}</div>
+    {r.difficulty==null&&<small>{r.target==='10+'?'目标为 10+，仅展示达标潜力。':'补充排名后可计算预估月 UV。'}</small>}
+    <div className="seo-actions">
+      <button type="button" aria-expanded={edit} onClick={()=>setEdit(!edit)}>{edit?'取消编辑':'填写月度数据'}</button>
+      {!!latest&&<details><summary>排名记录 · {r.history.length}</summary>
+        {snapshots.length>1&&<small>进入前 50 的 {snapshots.length} 次均值：{num(snapshots.reduce((n,s)=>n+s.rank,0)/snapshots.length)}</small>}
+        {r.history.map((s:Row,i:number)=><div key={i}>{s.queriedAt?.slice(0,10)} · {rankText(s)}</div>)}
+      </details>}
+      {!!latest?.results?.length&&<details><summary>百度 PC 前 10</summary>
+        {latest.results.map((site:Row,i:number)=><div key={i}>{site.rank} · {site.url?<a target="_blank" rel="noreferrer" href={site.url}>{site.title||site.url} ↗</a>:site.title}</div>)}
+      </details>}
+    </div>
+    {edit&&<form className="seo-edit" onSubmit={async e=>{
+      e.preventDefault();
+      const data=new FormData(e.currentTarget);
+      const changes:Row={source:data.get('source'),period:data.get('period')};
+      for(const field of ['volume','currentUV','clicks','averageRank'])changes[field]=data.get(field)===''?undefined:Number(data.get(field));
+      try{await save(changes);setEdit(false);}catch{/* The parent keeps the editor open on failure. */}
+    }}>
+      <label>月份<input type="month" name="period" defaultValue={r.entry.period} required/></label>
+      <label>数据来源<input name="source" defaultValue={r.entry.source} required maxLength={100}/></label>
+      {Object.entries({volume:'月均搜索量',averageRank:'平均排名',clicks:'月自然点击',currentUV:'当前月 UV'}).map(([id,label])=>
+        <label key={id}>{label}<input name={id} type="number" min={id==='averageRank'?1:0} step={id==='averageRank'?'any':1} defaultValue={r.entry[id]}/></label>)}
+      <button type="submit" className="launch-primary">保存数据</button>
+    </form>}
+  </div>;
+}
+
+export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
+  const rows:Row[]=useMemo(()=>opportunityRows(report),[report]);
+  const [view,setView]=useState('全部');
+  const [category,setCategory]=useState('');
+  const [query,setQuery]=useState('');
+  const [page,setPage]=useState(0);
+  const [size,setSize]=useState(10);
+  const [sort,setSort]=useState({field:'gain',asc:false});
+  const [expanded,setExpanded]=useState('');
+  const [tool,setTool]=useState('');
+  const [error,setError]=useState('');
+  const [imported,setImported]=useState<Row|null>(null);
+  const [working,setWorking]=useState(false);
+  const file=useRef<HTMLInputElement>(null);
+  const locked=busy||working;
+  const selected=rows.filter(r=>r.selected);
+  const pending=(r:Row)=>r.state==='missing'||r.state==='failed';
+  const active=selected.filter(pending);
+  const found=selected.filter(r=>r.state==='ranked');
+  const estimates=selected.filter(r=>r.forecastUV!=null);
+  const months=new Set(estimates.map(r=>r.entry.period));
+  const total=estimates.length&&months.size===1?num(estimates.reduce((a,r)=>a+r.forecastUV,0)):'—';
+  const groups:Record<string,Row[]>={'全部':rows,'已选':selected,'待查排名':rows.filter(pending),'缺搜索量':rows.filter(r=>r.volume==null),'已达标':rows.filter(r=>r.achieved)};
+  const value=(row:Row)=>sort.field==='rank'?rankValue(row):row[sort.field];
+  const filtered=groups[view].filter(r=>(!category||r.category===category)&&r.keyword.toLowerCase().includes(query.toLowerCase().trim())).sort((a,b)=>{
+    const va=value(a),vb=value(b);
+    if(va==null||vb==null)return Number(va==null)-Number(vb==null);
+    return (sort.asc?1:-1)*(va-vb);
+  });
+  const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/size)-1));
+  const start=current*size;
+  const visible=filtered.slice(start,start+size);
+  const selectable=visible.filter(r=>!r.filtered);
+  const checked=selectable.filter(r=>r.selected).length;
+  const toggle=(name:string)=>{setTool(tool===name?'':name);setError('');setImported(null)};
+  async function run(action:()=>Promise<void>){
+    if(locked)return false;
+    setWorking(true);setError('');
+    try{await action();return true;}
+    catch(err){setError(message(err));return false;}
+    finally{setWorking(false);}
+  }
+  async function patch(items:Row[],changes:Row){
+    const ok=await run(async()=>{
+      const entries=new Map<string,Row>((report.opportunities?.entries||[]).map((e:Row)=>[e.keyword,e]));
+      for(const r of items)entries.set(r.keyword,{...r.entry,keyword:r.keyword,...changes});
+      await onSave(normalizeOpportunities({entries:[...entries.values()]},report));
+    });
+    if(!ok)return false;
+    return true;
+  }
+  async function download(format:string){
+    await run(async()=>{
+      const {opportunitySheet}=await import('../lib/studio/seo-opportunity-sheet.mjs');
+      const bytes=opportunitySheet(rows,format);
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+      link.download='百度PC关键词机会.'+format;link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    });
+  }
+  const heading=(id:string,title:string,cls='')=>{
+    const active=id===sort.field;
+    const Icon=active?(sort.asc?ArrowUp:ArrowDown):ArrowUpDown;
+    return <th className={cls} aria-sort={active?(sort.asc?'ascending':'descending'):'none'}>
+      <button type="button" onClick={()=>{setPage(0);setSort({field:id,asc:active?!sort.asc:id==='rank'})}}>{title}<Icon size={13}/></button>
+    </th>;
+  };
+  return <section className="term-panel seo-ops" aria-label="关键词机会" aria-busy={locked}>
+    <div className="term-heading">
+      <div className="seo-actions"><strong>关键词机会</strong><button type="button" className="seo-icon" aria-label="数据口径说明" aria-expanded={tool==='help'} onClick={()=>toggle('help')}><CircleHelp size={16}/></button></div>
+      <div className="seo-actions">
+        <button type="button" aria-expanded={tool==='data'} onClick={()=>toggle('data')}><Upload size={15}/>导入 / 导出</button>
+        <button type="button" aria-expanded={tool==='settings'} onClick={()=>toggle('settings')}><Settings2 size={15}/>参数</button>
+        <button type="button" disabled={!selected.length||locked} aria-expanded={tool==='ranks'} onClick={()=>toggle('ranks')}>
+          {locked?<LoaderCircle size={15} className="seo-spin"/>:<Search size={15}/>}查询排名</button>
+      </div>
+    </div>
+    {tool==='help'&&<div className="seo-info">
+      <div>勾选关键词用于后续规划。点击词名查看依据、修改分类或填写数据。</div>
+      <div>百度 PC 排名优先用最新快照；未查询或失败时参考导入的月均排名。前 50 外不代表没有对应页面。</div>
+      <div>预估月 UV = 月均搜索量 × CTR × 访客比例 ÷ 难度。新增机会 =（达标月 UV − 当前月 UV）÷ 难度，最低为 0。</div>
+      <div>「—」表示数据不足。PC 和移动预估不当作搜索量。各词 UV 相加未跨词去重，不能视作全站独立访客。</div>
+    </div>}
+    {tool==='settings'&&<div className="seo-info"><strong>本次研究的预测参数</strong><ForecastSettings value={report.opportunities?.settings} onSave={settings=>onSave({settings})}/></div>}
+    {tool==='data'&&<div className="seo-info">
+      <div>导出全部关键词，填写月份和百度 PC 月度数据，再导入。仅更新匹配词。</div>
+      <div className="seo-actions">
+        <button type="button" disabled={locked} onClick={()=>download('xlsx')}><Download size={15}/>Excel</button>
+        <button type="button" disabled={locked} onClick={()=>download('csv')}><Download size={15}/>CSV</button>
+        <button type="button" disabled={locked} onClick={()=>file.current?.click()}><Upload size={15}/>选择文件</button>
+        <input hidden type="file" ref={file} accept=".xlsx,.csv" onChange={e=>{
+          const source=e.target.files?.[0];e.target.value='';setImported(null);
+          if(source)run(async()=>{
+            const {parseOpportunityImport}=await import('../lib/studio/seo-opportunity-sheet.mjs');
+            setImported(await parseOpportunityImport(source,report));
+          });
+        }}/>
+      </div>
+      {imported&&<div className="seo-actions" role="status">匹配 {imported.matched} 个 · 含已有数据 {imported.replaced} 个 · 未匹配 {imported.skipped} 个
+        <button type="button" disabled={locked} className="launch-primary" onClick={async()=>{
+          if(await run(()=>onSave({entries:imported.entries}))){setImported(null);setTool('');}
+        }}>确认导入</button>
+        <button type="button" onClick={()=>setImported(null)}>取消</button>
+      </div>}
+      {imported&&imported.replaced>0&&<small>月份或来源改变时，将替换该词整行月度数据。</small>}
+    </div>}
+    {tool==='ranks'&&<div className="seo-info">
+      <div>按词调用百度 PC 前 50 接口，可能产生费用。</div>
+      <div className="seo-actions">{[active,selected].map((group,i)=>
+        <button type="button" key={i} disabled={locked||!group.length} onClick={async()=>{
+          if(await run(()=>onRanks(group.map(r=>r.keyword))))setTool('');
+        }}>{i?'刷新全部已选':'只查缺失与失败'} · {group.length}</button>)}</div>
+    </div>}
+    {error&&<UIFeedback tone="error" onDismiss={()=>setError('')}>{error}</UIFeedback>}
+    <dl className="seo-stats">
+      <div><dt>已选关键词</dt><dd>{selected.length} <small>/ {rows.length}</small></dd></div>
+      <div><dt>官网进前 50</dt><dd>{found.length} <small>/ {selected.length-active.length}</small></dd></div>
+      <div><dt>已选可预测</dt><dd>{estimates.length} <small>/ {selected.length}</small></dd></div>
+      <div><dt>预估月 UV 合计</dt><dd>{total} <small>{months.size>1?'跨月未合计':estimates.length?'未去重':''}</small></dd></div>
+    </dl>
+    <div className="term-heading">
+      <div className="term-filters">{Object.keys(groups).map(name=><button type="button" key={name} aria-pressed={name===view} onClick={()=>{setView(name);setPage(0);}}>{name}</button>)}</div>
+      <div className="seo-actions">
+        <select aria-label="筛选关键词分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(0)}}>
+          <option value="">全部分类</option>{Object.entries(labels).map(([id,text])=><option key={id} value={id}>{text}</option>)}
+        </select>
+        <label className="term-search"><Search size={14}/><input type="search" aria-label="搜索关键词" value={query} placeholder="搜索关键词" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
+      </div>
+    </div>
+    <div className="candidate-scroll">
+      <table className="inna-records seo-table" aria-label="百度 PC 关键词机会">
+        <thead><tr>
+          <th><input type="checkbox" aria-label="选择本页" disabled={!selectable.length||locked||!!imported} ref={el=>{if(el)el.indeterminate=checked>0&&checked<selectable.length}}
+            checked={!!selectable.length&&checked===selectable.length} onChange={e=>patch(selectable,{selected:e.target.checked})}/></th>
+          <th>关键词</th><th className="seo-cat">分类</th>{heading('volume','月搜索量','seo-vol')}
+          {heading('rank','排名')}<th className="seo-target">目标</th>{heading('forecastUV','月 UV','seo-est')}{heading('gain','新增机会','seo-gain')}
+        </tr></thead>
+        <tbody>{visible.map(r=>{
+          const open=expanded===r.keyword;
+          return <Fragment key={r.keyword}>
+            <tr data-open={open}>
+              <td><input type="checkbox" aria-label={'纳入 '+r.keyword} title={r.filtered?'已过滤 · '+r.fit.reason:undefined} checked={r.selected} disabled={r.filtered||locked||!!imported} onChange={e=>patch([r],{selected:e.target.checked})}/></td>
+              <td><button type="button" aria-expanded={open} title={r.keyword} onClick={()=>setExpanded(open?'':r.keyword)}>
+                <span>{r.keyword}</span><ChevronDown size={14}/></button><small>{r.filtered?'已过滤':labels[r.category]} · 目标 {r.target}</small></td>
+              <td className="seo-cat">{r.filtered?'已过滤':labels[r.category]}</td><td className="seo-vol">{num(r.volume)}</td>
+              <td title={rankText(r)}>{pending(r)&&r.averageRank!=null?'均 '+num(r.averageRank):rankText(r)}</td>
+              <td className="seo-target">{r.target}</td><td className="seo-est">{num(r.forecastUV)}</td><td className="seo-gain">{num(r.gain)}</td>
+            </tr>
+            {open&&<tr><td colSpan={8}><fieldset disabled={locked||!!imported}><Evidence row={r} save={async changes=>{
+              if(!await patch([r],changes))throw Error('保存失败');
+            }}/></fieldset></td></tr>}
+          </Fragment>;
+        })}</tbody>
+      </table>
+    </div>
+    {!visible.length?<small>没有符合条件的关键词</small>:<nav className="candidate-pages" aria-label="关键词分页">
+      <div className="page-info">{start+1}–{start+visible.length} / {filtered.length}
+        <select aria-label="每页条数" value={size} onChange={e=>{setSize(+e.target.value);setPage(0)}}>{[5,10,20,50].map(n=><option value={n} key={n}>{n} 条/页</option>)}</select>
+      </div>
+      <div className="page-links">
+        <button type="button" disabled={!current} aria-label="上一页" onClick={()=>setPage(current-1)}><ChevronLeft size={16}/></button>
+        {current+1} / {Math.ceil(filtered.length/size)}
+        <button type="button" disabled={start+size>=filtered.length} aria-label="下一页" onClick={()=>setPage(current+1)}><ChevronRight size={16}/></button>
+      </div>
+    </nav>}
+  </section>;
+}

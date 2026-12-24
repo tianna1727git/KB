@@ -1,3 +1,4 @@
+import {reviewIssue} from './seo-review.mjs';
 import {publicReferenceURL} from './usage-scope.mjs';
 import {invalidCore} from './campaign.mjs';
 import {day,plus,actionable} from './schedule-dates.mjs';
@@ -8,7 +9,7 @@ import type {Article,Plan} from './content-plan';
 type Row=Record<string,any>;
 export type Page={title:string;url:string;excerpt:string};
 export type Mode='待核对'|'新增'|'优化'|'保留';
-export type Work={article:Article;mode:Mode;url:string;date:string;published:string;live:string;pv:string;uv:string;brief?:Record<string,string>};
+export type Work={article:Article;mode:Mode;url:string;date:string;published:string;live:string;pv:string;uv:string;reviews?:Record<string,Record<string,string>>;brief?:Record<string,string>};
 export type Settings={factor:string;depth:string;start:string;interval:string;rule?:import('./schedule').ScheduleRule};
 export type Board={taskType?:'SEO'|'GEO';id:string;researchId:string;revision:number;keyword:string;items:Work[];config:Settings;confirmed:boolean;report:Row;support:Row[];audience:string;updated:string};
 const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！？、,.!?]/g,'');
@@ -57,6 +58,10 @@ export function issue(items:Work[],config:Settings,confirmed:boolean){
   const urls=new Set<string>();
   for(const w of items){
     if(!['待核对','新增','优化','保留'].includes(w.mode)||confirmed&&w.mode==='待核对')return '请逐篇确认新增、优化或保留';
+    if(!w.article.geo){
+      const invalid=reviewIssue(w,today());
+      if(invalid)return invalid;
+    }
     const link=w.article.geo?publishedURL:official;
     if(w.url&&!link(w.url)||w.live&&!link(w.live))return w.article.geo?'请填写公开文章的 HTTPS 地址':'请填写payoneer.cn官网的HTTPS地址';
     if(['优化','保留'].includes(w.mode)&&!w.url)return '优化或保留需要填写原页面链接';

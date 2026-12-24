@@ -1,8 +1,8 @@
 'use client';
 import './writing-task.css';
-import {geoFocus} from '../lib/studio/content-rules.mjs';
+import {geoFocus,seoAudit} from '../lib/studio/content-rules.mjs';
 import {PencilSave} from './pencil-save';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {ArrowLeft,LoaderCircle,Check,RefreshCw,Sparkles,AlertCircle,BookOpen,ShieldCheck,Download,} from 'lucide-react';
 import {TitleSelection,ArticleBatch} from './title-selection';
 import {PublishingDialog} from './publishing';
@@ -16,6 +16,9 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
  const ready=['check','review','done'].includes(task.stage)&&!!task.markdown,review=task.stage==='review',done=task.stage==='done',changed=title!==task.title||body!==task.markdown;
  const choosing=task.stage==='titles',batch=task.stage==='batch';
  const geo=task.taskType==='GEO'?geoFocus(task):null;
+ const seo=task.writingBrief?.seo;
+ const checks=useMemo(()=>!geo&&review?seoAudit({...task,title,seoTitle:seo?title:task.seoTitle},body).warnings:[],[geo,review,task,title,seo,body]);
+ const pending=Array.from(new Set<string>([...task.missing||[],...(geo?task.geoMissing:task.seoMissing)||[]]));
  const position=done?5:review?4:choosing?2:['sources','research','outline'].includes(task.stage)?1:3,stages=[geo?'确认提示词':'输入关键词','组织素材','选择标题','生成文稿','人工审核','导出'];
  const phases=geo?[
   ['sources','匹配知识切片与引用素材'],['research','组织回答逻辑与内容结构'],
@@ -42,7 +45,7 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
    <dt>本篇子问题</dt><dd>{geo.question===geo.prompt?'直接回答主问题':geo.question}</dd>
    <dt>决策阶段</dt><dd>{geo.stage||'未设置'}</dd>
    <dt>发文渠道</dt><dd>{geo.channel}</dd>
-  </dl>:<div className="writing-summary"><span>关键词 <b>{task.keyword}</b></span><span>发文平台 <b>官网</b></span><span>输出 <b>排版文稿 / HTML / Markdown</b></span></div>}
+  </dl>:<div className="writing-summary"><span>核心词 <b>{seo?.coreKeyword||task.keyword}</b></span>{seo&&<><span>系列 <b>{task.keyword}</b></span><span>{seo.mode}</span></>}<span>发文平台 <b>官网</b></span><span>输出 <b>排版文稿 / HTML / Markdown</b></span></div>}
   {localError&&<p className="banner error" role="alert">{localError}</p>}
   {choosing?<TitleSelection task={task} onUpdate={onUpdate}/>:batch?<ArticleBatch task={task} autoRun={false} modelReady={modelReady} onOpen={onOpenTask}/>:!ready?<section className="panel writing-generation" aria-label="生成文稿">{blocked?<div className="writing-generation-title"><h2>生成暂未完成</h2></div>:<h2>生成进度</h2>}
    <ol className="writing-phases">{phases.map(([key,label],i)=><li key={key} className={i<phase?'finished':i===phase?'current':''}><span>{i<phase?<Check size={15}/>:i+1}</span><div><b>{label}</b><small>{i<phase?'已完成':i===phase?blocked?'等待处理':running?'正在执行':'等待执行':'待执行'}</small></div>{i===phase&&running&&<LoaderCircle className="writing-wait" aria-hidden size={16}/>}</li>)}</ol>
@@ -53,8 +56,15 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
    {task.error&&<p className="banner error" role="alert">{task.error}</p>}{task.stale?.length>0&&<p className="banner error" role="alert">参考来源已变化：{task.stale.join('、')}。请重新生成。</p>}
    {editing&&!done&&<div className="writing-editor"><label className="field"><span>文章标题</span><input aria-label="文章标题" value={title} maxLength={200} onChange={e=>{onTitle(e.target.value);setConfirmed(false);}}/></label><label className="field"><span>文章正文（Markdown）</span><textarea aria-label="文章正文" className="body-editor" value={body} onChange={e=>{onBody(e.target.value);setConfirmed(false);}}/></label><button className="primary" disabled={busy||!changed} onClick={()=>action(onSave)}><PencilSave/>保存修改并重新检查</button></div>}
    {body?.trim()&&(done?<ArticleOutput task={task} markdown={body} title={title} allowExport={true}/>:<ArticleCanvas task={{...task,markdown:body,title}} disabled={busy||!modelReady||changed} onUpdate={onUpdate}/>)}
-   {done&&<div className="human-review"><button className="primary" disabled={busy||changed||!!task.stale?.length} onClick={goPublish}>去发布</button></div>}{review&&<div className="human-review"><h3><ShieldCheck size={18}/>确认审核</h3><label className="check-label"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={changed||busy}/>我已核对正文、公开引用及适用条件，并处理待补充项</label><div className="actions">{(!!task.issues?.length||!!(geo&&task.geoMissing?.length))&&<button disabled={busy||changed||task.round>=2} onClick={()=>action(onRevision)}><RefreshCw size={15}/>按检查意见修改</button>}<button className="primary" disabled={busy||changed||!confirmed||!!task.stale?.length} onClick={()=>action(()=>onComplete(confirmed))}><Check size={15}/>确认审核，进入导出</button><button disabled={busy||changed||!confirmed||!!task.stale?.length} onClick={goPublish}>去发布</button></div></div>}
-  </section><aside className="writing-review-aside canvas-checks"><details className="panel"><summary>{geo?'GEO 检查结果':'检查结果'}{task.issues?.length?' · '+task.issues.length+' 项':''}</summary><p style={{whiteSpace:'pre-line'}}>{geo&&task.stage==='check'?'检查中…':task.checkSummary||'检查中…'}</p>{(task.issues||[]).map((issue:R,i:number)=><div className="writing-review-issue" key={i}><b>{issue.reason}</b><p>{issue.suggestion}</p></div>)}{(geo&&review?Array.from(new Set<string>([...task.missing||[],...task.geoMissing||[]])):task.missing||[]).map((line:string,i:number)=><p className="risk-note" key={i}>{line}</p>)}</details></aside></div>}
+   {done&&<div className="human-review"><button className="primary" disabled={busy||changed||!!task.stale?.length} onClick={goPublish}>去发布</button></div>}{review&&<div className="human-review"><h3><ShieldCheck size={18}/>确认审核</h3><label className="check-label"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={changed||busy}/>我已核对正文、公开引用及适用条件，并处理待补充项</label><div className="actions">{(!!task.issues?.length||!!pending.length)&&<button disabled={busy||changed||task.round>=2} onClick={()=>action(onRevision)}><RefreshCw size={15}/>按检查意见修改</button>}<button className="primary" disabled={busy||changed||!confirmed||!!task.stale?.length} onClick={()=>action(()=>onComplete(confirmed))}><Check size={15}/>确认审核，进入导出</button><button disabled={busy||changed||!confirmed||!!task.stale?.length} onClick={goPublish}>去发布</button></div></div>}
+  </section><aside className="writing-review-aside canvas-checks">
+    {seo&&<details className="panel"><summary>{seo.mode}要点 · {seo.coreKeyword}</summary>
+      {seo.original?.url&&<a href={seo.original.url} target="_blank" rel="noreferrer">核对原页 ↗</a>}
+      <p style={{whiteSpace:'pre-line'}}>{seo.actions}</p>
+      {seo.links.map((l:R)=><p key={l.anchor+l.url}>{l.position} · <a target="_blank" rel="noreferrer" href={l.url}>{l.anchor} ↗</a></p>)}
+    </details>}
+    {!geo&&review&&<details className="panel"><summary>页面自检 · {checks.length?checks.length+' 项待核对':'已检查'}</summary>{checks.map((text:string,i:number)=><p key={i}>{text}</p>)}</details>}
+    <details className="panel"><summary>{geo?'GEO 检查结果':'SEO 检查结果'}{task.issues?.length?' · '+task.issues.length+' 项':''}</summary><p style={{whiteSpace:'pre-line'}}>{geo&&task.stage==='check'?'检查中…':task.checkSummary||'检查中…'}</p>{(task.issues||[]).map((issue:R,i:number)=><div className="writing-review-issue" key={i}><b>{issue.reason}</b><p>{issue.suggestion}</p></div>)}{(review?pending:task.missing||[]).map((line:string,i:number)=><p className="risk-note" key={i}>{line}</p>)}</details></aside></div>}
   <details className="panel writing-details"><summary>生成记录与历史版本</summary><div>{(task.events||[]).map((e:R,i:number)=><p key={i}><b>{e.name}</b> · {e.detail||'结果已保存'} {e.time&&new Date(e.time).toLocaleString('zh-CN')}</p>)}{task.parentTaskId&&<button onClick={()=>onOpenTask(task.parentTaskId)}>返回本次文稿</button>}{task.outline&&<details><summary>生成的大纲</summary><pre>{task.outline}</pre></details>}<button disabled={busy||!!task.demoFlow} onClick={()=>{if(window.confirm('重新生成会保留历史版本，是否继续？'))action(onRestart);}}><RefreshCw size={14}/>重新生成</button></div><DraftHistory task={task}/></details>
  </>;
 }

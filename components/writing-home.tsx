@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {ChevronDown,ChevronLeft,Plus,CalendarDays} from 'lucide-react';
 import './writing-home.css';
+import {reviewEvents} from '../lib/studio/seo-review.mjs';
+import {today} from '../lib/studio/seo-board';
 import {sidebarMotion} from './sidebar-springs';
 
 type Event={id:string;title:string;audience?:string;date:string;taskId?:string;status:string;overdue:boolean;locked:boolean;updated:string;channel?:string};
@@ -19,7 +21,8 @@ function combineTasks(tasks:Task[],boards:Series[]){
  const scheduled=new Map<string,Task>();
  for(const b of boards){
   if(!b.confirmed)continue;
-  for(const e of b.events){
+  const followUps=reviewEvents(b,today()).map(e=>({...e,locked:e.completed}));
+  for(const e of [...b.events,...followUps] as Event[]){
    const key=b.id+':'+e.id;
    const writing=e.taskId&&byId.get(e.taskId);
    const state=e.locked?'done':e.overdue||e.status==='需处理'?'failed':'waiting';

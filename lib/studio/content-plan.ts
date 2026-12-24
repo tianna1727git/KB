@@ -1,5 +1,6 @@
 import {key,invalidCore} from './campaign.mjs';
-import {planFit,suggestedTerms} from './plan-fit.mjs';
+import {opportunities,planFit,suggestedTerms} from './plan-fit.mjs';
+import {competingPages,proposedStrategy,strategyIssue} from './seo-strategy.mjs';
 import {canonical,official} from './site-review.mjs';
 import {isQuoteOnly} from './campaign-intent.mjs';
 import {coverage,gaps,sourcing} from './sourcing-editorial.mjs';
@@ -7,6 +8,8 @@ type Row=Record<string,any>;
 export const kinds=['主题指南','专题文章','常见问题'] as const;
 export const priorities=['高','中','低'] as const;
 export type Placement={mode:'新增'|'优化'|'保留';url:string};
+export type PlanLink={anchor:string;url:string;targetId?:string;position:string;reverse:boolean};
+export type Strategy={actions:string;links:PlanLink[];mergeFrom?:string[]};
 export type PlanReader={id:string;name:string;title:string};
 export type GeoTopic={
   id:string; cluster:string; question:string; relation:string; dependsOn:string[]; type:string;
@@ -18,6 +21,7 @@ export type GeoTopic={
 export type Article={
   geo?:GeoTopic;
   placement?:Placement;
+  strategy?:Strategy;
   readerId?:string;
   id:string; groups:number[]; title:string; keywords:string; reason:string; intent?:string;
   kind:typeof kinds[number]; priority:typeof priorities[number]; included:boolean;
@@ -118,7 +122,7 @@ export function combine(items:Article[]):Article{
     const key=normalize(word);
     if(key&&!unique.has(key))unique.set(key,word);
   }
-  return {...items[0],placement:undefined,groups:[...new Set(items.flatMap(i=>i.groups))],
+  return {...items[0],placement:undefined,strategy:undefined,groups:[...new Set(items.flatMap(i=>i.groups))],
     keywords:[...unique.values()].join('、'),
     reason:'合并相近选题：'+items.map(i=>i.title).join('、').slice(0,280)};
 }
@@ -127,9 +131,10 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
   const readers:PlanReader[]=report.campaign?.readers||[];
   for(const index of groups){
     const group=report.keywordClusters?.[index]||{};
-    const relevant=(term:string)=>!!term&&!(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
+    const relevant=(term:string)=>!!term&&opportunities(report).get(key(term))?.selected!==false&&
+      !(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
     const related=(group.relatedKeywords||[]).filter(relevant);
-    const core=[group.coreKeyword||keyword,...related].find(relevant);
+    const core=[group.coreKeyword||(!report.opportunities?keyword:''),...related,...(report.opportunities?group.seeds||[]:[])].find(relevant);
     const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim()&&
       (report.planning?!invalidCore(t.title,keyword):!isQuoteOnly(t.recommendedKeyword,keyword)&&!isQuoteOnly(t.title,keyword))&&!isQuoteOnly(t.readerProblem,keyword));
     if(report.planning&&!topics.length&&!core)continue;
@@ -154,7 +159,7 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
         else item.keywords=words.filter(w=>!invalidCore(w,keyword))[0]||'';
         const fit=planFit(item,keyword,report);
         const review=titleReview(item,items,keyword,report);
-        item.included=!!chosen.length&&fit.verified&&fit.measured&&fit.site.status!=='covered'&&
+        item.included=!!chosen.length&&fit.verified&&!!fit.measured&&
           !review.nearId&&!review.error;
         item.priority=!fit.verified||!fit.measured?'低':fit.grade==='A'?'高':'中';
       }
@@ -172,16 +177,36 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
     });
   }
   if(!report.planning)items.push(...seriesOptions(keyword,items,readers).slice(0,Math.max(0,50-items.length)));
+  if(report.opportunities&&report.planning){
+    const used=new Set<string>();
+    for(const article of items)if(article.included){
+      const options=terms(article.keywords);
+      const first=options.find(w=>!used.has(key(w)));
+      if(first){
+        article.keywords=[first,...options.filter(w=>w!==first)].join('、');
+        used.add(key(first));
+      }
+    }
+  }
   return {groups,items,current:items.find(a=>a.included)?.id||''};
 }
 // Keep the selection with the editable topic, never infer it again on the calendar.
-export function placementFor(a:Article,site:{status:string;page?:{url:string}}):Placement{
+type Review={status:string;page?:{url:string};achieved?:boolean;matches?:Record<string,any>[]};
+export function placementFor(a:Article,site:Review):Placement{
   if(a.placement)return a.placement;
-  return site.status==='covered'&&site.page?{mode:'优化',url:site.page.url}:{mode:'新增',url:''};
+  return site.status==='covered'&&site.page?{mode:site.achieved?'保留':'优化',url:site.page.url}:{mode:'新增',url:''};
+}
+export function reviewNeeded(a:Article,site:Review,report:Row){
+  return !!report.opportunities&&!a.placement&&(site.status!=='covered'||competingPages(site).length>1);
 }
 export function preparePlan(plan:Plan,topic:string,report:Row):Plan{
-  return {...plan,items:plan.items.map(a=>a.included&&!a.placement?
-    {...a,placement:placementFor(a,planFit(a,topic,report).site)}:a)};
+  const items=plan.items.map(a=>{
+    if(!a.included||a.placement)return a;
+    const {site}=planFit(a,topic,report);
+    return reviewNeeded(a,site,report)?a:{...a,placement:placementFor(a,site)};
+  });
+  return {...plan,items:items.map(a=>!a.included||!a.placement||!report.planning||a.strategy?a:
+    {...a,strategy:proposedStrategy(a,planFit(a,topic,report),a.placement,items)})};
 }
 export function planError(plan:Plan,count:number,topic="",report:Row={}){
   const valid=(n:number)=>Number.isInteger(n)&&(count?n>=0&&n<count:n===-1);
@@ -211,19 +236,36 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
     if(a.included&&titles.has(normalize(a.title)))return '已选标题重复，请修改或合并选题';
     if(a.included)titles.add(normalize(a.title));
   }
-  const targets=new Set<string>();
+  const targets=new Set<string>(),cores=new Set<string>();
+  const assigned=plan.items.map(a=>!report.planning||!a.included||a.placement?a:
+    {...a,placement:placementFor(a,planFit(a,topic,report).site)});
+  for(const a of assigned){
+    const problem=strategyIssue(a,assigned,a.placement);
+    if(problem)return '「'+a.title+'」：'+problem;
+  }
   for(const a of plan.items)if(a.included){
     if(report.planning){
       const fit=planFit(a,topic,report);
       if(!fit.verified)return '「'+a.title+'」：'+fit.reason;
       if(terms(a.keywords).some(t=>invalidCore(t,topic)))return '「'+a.title+'」：请移除与业务无关的关键词。';
       const choice=placementFor(a,fit.site);
+      if(reviewNeeded(a,fit.site,report))return '「'+a.title+'」：请确认官网页面处理方式。';
+      if(terms(a.keywords).some(t=>opportunities(report).get(key(t))?.selected===false))
+        return '「'+a.title+'」：请移除关键词研究中未选的词。';
       if(choice.mode==='新增'&&fit.site.status==='covered')return '「'+a.title+'」官网已有同题内容，请选择优化或保留。';
       if(choice.mode!=='新增'){
         const target=canonical(official(choice.url));
         if(targets.has(target))return '多个选题对应同一篇官网原文，请合并选题或仅纳入一篇。';
         targets.add(target);
       }
+      for(const url of a.strategy?.mergeFrom||[]){
+        const id=canonical(official(url));
+        if(targets.has(id))return '待合并页面不能重复分配，请核对原文。';
+        targets.add(id);
+      }
+      const core=key(fit.core);
+      if(report.opportunities&&cores.has(core))return '「'+fit.core+'」只能分配给一个主页面，请改词或合并选题。';
+      cores.add(core);
     }
     if(terms(a.keywords).some(t=>isQuoteOnly(t,topic)))return '「'+a.title+'」：请移除仅查询汇率行情的关键词。';
     const {error}=titleReview(a,plan.items,topic,report);

@@ -2,11 +2,13 @@
 import {coverage,hub,product,sourcing} from '../lib/studio/sourcing-editorial.mjs';
 import {useState} from 'react';
 import {MergePreview,KeywordFields,ReaderChoice} from './seo-merge-preview';
-import {invalidCore} from '../lib/studio/campaign.mjs';
-import {planFit,suggestedTerms} from '../lib/studio/plan-fit.mjs';
+import {invalidCore,key} from '../lib/studio/campaign.mjs';
+import {opportunities,planFit,suggestedTerms} from '../lib/studio/plan-fit.mjs';
+import {competingPages,proposedStrategy,strategyIssue} from '../lib/studio/seo-strategy.mjs';
+import {canonical,official,pageType} from '../lib/studio/site-review.mjs';
 import {ArrowUpRight,ChevronDown,Ellipsis,Plus} from 'lucide-react';
-import {PlanForecast,PlacementChoice} from './plan-placement';
-import {titleReview,seriesOptions,placementFor,kinds,priorities,terms,type Article,type Plan,type PlanReader} from '../lib/studio/content-plan';
+import {PlanForecast,PlacementChoice,StrategyFields} from './plan-placement';
+import {titleReview,seriesOptions,placementFor,reviewNeeded,kinds,priorities,terms,type Article,type Plan,type PlanReader} from '../lib/studio/content-plan';
 import {UIFeedback} from './ui-feedback';
 
 function Choice({label,value,options,change}:{label:string;value:string;options:readonly string[];change:(v:string)=>void}){
@@ -35,27 +37,44 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
   const [mergeIds,setMergeIds]=useState<string[]|null>(null);
   const selected=plan.items.filter(a=>a.included);
   const readers:PlanReader[]=report.campaign?.readers||[];
-  const coverageCount=new Set(selected.flatMap(a=>terms(a.keywords).filter(w=>!invalidCore(w,keyword)))).size;
+  const eligible=(w:string)=>!invalidCore(w,keyword)&&opportunities(report).get(key(w))?.selected!==false;
+  const coverageCount=new Set(selected.flatMap(a=>terms(a.keywords).filter(eligible).map(key))).size;
   const reviews=plan.items.map(a=>titleReview(a,selected,keyword,report));
   const fits=new Map(plan.items.map(a=>[a,planFit(a,keyword,report)]));
   const suggestions=seriesOptions(keyword,plan.items,readers).map(a=>{
     const terms=suggestedTerms(a,keyword,report);
     return terms.length?{...a,keywords:terms.join('、')}:a;
   }).filter(a=>planFit(a,keyword,report).verified);
-  const count=selected.filter(a=>placementFor(a,fits.get(a)!.site).mode!=='保留').length;
-  const flagged=selected.filter(a=>reviews[plan.items.indexOf(a)].error);
+  const choice=(a:Article)=>placementFor(a,fits.get(a)!.site);
+  const pending=(a:Article)=>reviewNeeded(a,fits.get(a)!.site,report);
+  const assigned=selected.map(a=>({...a,placement:pending(a)?undefined:choice(a)}));
+  const count=(mode:string)=>selected.filter(a=>!pending(a)&&choice(a).mode===mode).length;
   const pairs=selected.flatMap(a=>{
-    const near=selected.find(b=>b.id===reviews[plan.items.indexOf(a)].nearId);
-    return near&&selected.indexOf(a)<selected.indexOf(near)?[[a,near]]:[];
+    const url=canonical(official(choice(a).url));
+    const near=selected.slice(selected.indexOf(a)+1).find(b=>b.id===reviews[plan.items.indexOf(a)].nearId||
+      url&&url===canonical(official(choice(b).url))||report.opportunities&&fits.get(a)?.core&&key(fits.get(a)?.core)===key(fits.get(b)?.core));
+    return near?[[a,near]]:[];
   });
   function update(items:Article[],id=plan.current,remember=false){
+    const active=new Set(items.filter(i=>i.included).map(i=>i.id));
+    const revised=items.map(a=>{
+      if(!a.included&&(a.placement&&a.placement.mode!=='新增'&&!official(a.placement.url)||strategyIssue(a,items,a.placement))){
+        remember=true;
+        return {...a,placement:undefined,strategy:undefined};
+      }
+      if(!a.strategy)return a;
+      const links=a.strategy.links.filter(l=>!l.targetId||active.has(l.targetId));
+      if(links.length===a.strategy.links.length)return a;
+      remember=true;
+      return {...a,strategy:{...a.strategy,links}};
+    });
     setUndo(remember?plan:null);
-    change({...plan,items,current:items.find(a=>a.included&&a.id===id)?.id||items.find(a=>a.included)?.id||''});
+    change({...plan,items:revised,current:items.find(a=>a.included&&a.id===id)?.id||items.find(a=>a.included)?.id||''});
   }
   function patch(a:Article,fields:Partial<Article>){
     if(fields.title!==undefined||fields.keywords!==undefined)fields.placement=undefined;
-    if(fields.included===false)fields.placement=undefined;
-    update(plan.items.map(i=>i===a?{...a,...fields}:i));
+    if('placement' in fields&&a.strategy&&(!fields.placement||fields.placement.mode!==choice(a).mode))fields.strategy=undefined;
+    update(plan.items.map(i=>i===a?{...a,...fields}:i),plan.current,!!a.strategy&&'strategy' in fields&&!fields.strategy);
   }
   function merge(joined:Article,ids:string[]){
     update(plan.items.flatMap(a=>a.id===joined.id?[joined]:ids.includes(a.id)?[]:[a]),joined.id,true);
@@ -63,20 +82,22 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
     setMergeIds(null);
   }
   return <div className="seo-plan">
-    <div className="plan-row"><span>候选{plan.items.length}篇 · 已纳入{selected.length}篇 · 待排期{count}篇 · 覆盖{coverageCount}个关键词{flagged.length>0&&" · "+flagged.length+" 个标题需修改"}</span>
+    <div className="plan-row"><span aria-live="polite">已选 {selected.length}/{plan.items.length} 篇 · 覆盖 {coverageCount} 词</span>
       <div className="plan-tools">{undo&&<button type="button" onClick={()=>{change(undo);setUndo(null);}}>撤销上次操作</button>}
         {selected.length>=2&&<button type="button" onClick={()=>setMergeIds(selected.map(a=>a.id))}>合并选题</button>}
       </div>
     </div>
-    {readers.length>1&&<small>主读者分布 · {readers.map(r=>r.title+' '+selected.filter(a=>a.readerId===r.id).length+' 篇').join(' · ')}</small>}
+    <div className="plan-totals">
+      {['新增','优化','保留','待核对'].map(v=><span key={v}>{v} <b>{v==='待核对'?selected.filter(pending).length:count(v)}</b></span>)}
+    </div>
     <div className="plan-row plan-inventory">
-      <small>已核对 {report.planning?.pages.length||0} 个官网页面{sourcing(keyword)&&'及 1688 专题目录'}。只为新增和优化的文章排期。</small>
+      <small>官网索引 {report.planning?.pages.length||0} 页{sourcing(keyword)&&' · 另查 1688 专题'} · 排期 {count('优化')+count('新增')} 篇</small>
       {refresh&&<div className="plan-tools"><button type="button" onClick={()=>refresh(false)}>重新读取</button>
         {!!report.planning?.sources?.length&&<button type="button" onClick={()=>refresh(true)}>更新官网索引</button>}</div>}
     </div>
     <PlanForecast plan={plan} report={report} keyword={keyword} change={change}/>
     {pairs.map(([a,b])=><div key={a.id} className="plan-row title-alternative">
-      <span>选题相近：「{a.title}」和「{b.title}」</span>
+      <span>核对重叠选题：「{a.title}」和「{b.title}」</span>
       <button type="button" onClick={()=>setMergeIds([a.id,b.id])}>预览合并</button>
     </div>)}
     {mergeIds&&<MergePreview selected={selected} initial={mergeIds} keyword={keyword} report={report} names={names}
@@ -108,7 +129,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
       if(!list.length&&invalidCore(names[n],keyword)&&!plan.items.some(a=>a.groups.includes(n)))return null;
       const recommended=list.filter(a=>{
         const fit=fits.get(a)!;
-        return fit.verified&&fit.measured&&fit.site.status!=='covered'&&!reviews[plan.items.indexOf(a)].nearId;
+        return fit.verified&&fit.measured&&!reviews[plan.items.indexOf(a)].nearId;
       });
       const all=recommended.every(a=>a.included);
       return <section key={n} className="term-panel plan-group">
@@ -116,7 +137,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
             {names[n]} · {list.filter(a=>a.included).length}/{list.length}篇<ChevronDown size={15}/>
           </button>
           <div className="plan-tools">
-            {list.length>1&&recommended.length>0&&<button type="button" onClick={()=>update(plan.items.map(a=>recommended.includes(a)?{...a,included:!all,placement:all?undefined:a.placement}:a))}>{all?'取消推荐项':'选择推荐项'}</button>}
+            {list.length>1&&recommended.length>0&&<button type="button" onClick={()=>update(plan.items.map(a=>recommended.includes(a)?{...a,included:!all}:a))}>{all?'取消推荐项':'选择推荐项'}</button>}
             <button type="button" disabled={plan.items.length>=50} onClick={()=>{
               setCollapsed(collapsed.filter(i=>i!==n));
               let serial=1;
@@ -131,63 +152,73 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
         {!collapsed.includes(n)&&!list.length&&<small>{plan.items.some(a=>a.groups.includes(n))?'本组已合并到其他选题。':'本组暂无选题，可手动新增。'}</small>}
         {!collapsed.includes(n)&&list.map(a=>{
           const {error:issue,tips,suggestion}=reviews[plan.items.indexOf(a)];
-          const words=terms(a.keywords),clean=words.filter(t=>!invalidCore(t,keyword));
+          const words=terms(a.keywords),clean=words.filter(eligible);
           const fit=fits.get(a)!;
           const reader=readers.find(r=>r.id===a.readerId);
-          const {core,product:service,site}=fit;
+          const {core,product:service,site,metric}=fit;
+          const placement=choice(a),needsCheck=pending(a);
+          const strategy=a.strategy||proposedStrategy(a,fit,placement,assigned);
+          const overlap=competingPages(site).length>1;
           const alternative=!fit.verified?suggestedTerms(a,keyword,report)[0]:'';
           return <div key={a.id} className="plan-item">
           <div className="plan-row">
             <label className="intent-choice"><input type="checkbox" checked={a.included} onChange={()=>patch(a,{included:!a.included})}/>{a.title||'待填写标题'}</label>
-            <div className="plan-tools"><small>{a.kind} · {site.status==='covered'?'官网已覆盖':!fit.verified||!fit.measured?'待验证':a.priority+'优先级'}</small>
+            <div className="plan-tools"><small>{!fit.verified||!fit.measured?'待验证':a.priority+'优先级'}{overlap?' · 核对合并':site.achieved?' · 已达标':site.status==='covered'?' · 已覆盖':''}</small>
               <TopicActions article={a} remove={()=>update(plan.items.filter(i=>i!==a),plan.current,true)}/>
             </div>
           </div>
-          <dl className="intent-info plan-info">
-            {readers.length>1&&<><dt>主读者</dt><dd>{reader?reader.name+'｜'+reader.title:'请在「编辑选题」中选择主读者'}</dd></>}
-            <dt>核心词</dt><dd>{core||'待填写'}</dd>
-            {a.intent&&<><dt>搜索意图</dt><dd>{a.intent}</dd></>}
-            <dt>关联产品</dt><dd>{service?.url?<a className="intent-official" href={service.url} target="_blank" rel="noopener noreferrer">{service.title}<ArrowUpRight className="plan-external" size={14} aria-hidden="true"/></a>:
-              service?service.title+' · 知识切片：'+service.source:'暂无匹配'}{!fit.verified&&' · 待核实'}</dd>
-            <dt>推荐理由</dt><dd>{fit.reason}</dd>
-            <dt>官网核对</dt><dd>{site.status==='covered'?'优先优化':site.status==='similar'?'相近内容':'索引内未命中，请核对后再新增'}
-              {site.page&&<> · <a className="intent-official" href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title}<ArrowUpRight className="plan-external" size={14} aria-hidden="true"/></a></>}
-              {site.page&&<small>{site.reason}</small>}</dd>
-          </dl>
-          {a.included&&<PlacementChoice article={a} keyword={keyword} pages={report.planning?.pages||[]} site={site} change={placement=>patch(a,{placement})}/>}
-          {alternative&&<div className="plan-row title-alternative">
-            <span>建议核心词：{alternative}</span><button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,placement:undefined,keywords:suggestedTerms(a,keyword,report).join('、')}:i),plan.current,true)}>采用建议词</button>
-          </div>}
-          {words.length>clean.length&&<div className="plan-row title-alternative">
-            <span>有 {words.length-clean.length} 个平台入口、起批设置或行情词，不计入预估。{!clean.length&&'请改为具体业务词。'}</span>
-            {!!clean.length&&<button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,placement:undefined,keywords:clean.join('、')}:i),plan.current,true)}>移除无关词</button>}
-          </div>}
-          {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}
-          {suggestion&&<div className="plan-row title-alternative"><span>{suggestion}</span>
-            <button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...i,placement:undefined,title:suggestion}:i),plan.current,true)}>采用建议</button>
-          </div>}
-          {tips.length>0?<details className="title-review">
-            <summary>标题建议 · {tips.length}<ChevronDown size={15} aria-hidden="true"/></summary>
-            <ul>{tips.map(tip=><li key={tip}>{tip}</li>)}</ul>
-          </details>:!issue&&<small>标题基础检查通过</small>}
-
-          {a.groups.length>1&&<small>同时覆盖：{a.groups.slice(1).map(i=>names[i]).join('、')}</small>}
+          <div className="plan-at-glance">
+            <span>核心词 · {core||'待填写'}</span>
+            {metric?.rank&&<span>第 {metric.rank} 名 → {metric.target}</span>}
+            {service?.url?<a href={service.url} target="_blank" rel="noopener noreferrer">{service.title} <ArrowUpRight size={13}/></a>:
+              <span>{service?.title||'未匹配产品'}</span>}
+            {reader&&<span>{reader.title}</span>}
+          </div>
+          {site.page&&<small className="plan-source">{site.status==='covered'?'同题':'相近'} · {pageType(site.page.url)} · <a href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title===a.title?'查看原文':site.page.title} <ArrowUpRight size={13}/></a></small>}
+          {a.included&&<PlacementChoice article={a} keyword={keyword} pages={report.planning?.pages||[]} site={site} choice={needsCheck?null:placement} change={placement=>patch(a,{placement})}/>}
+          <div className="plan-sections">
+          <details>
+            <summary>推荐依据{tips.length>0?' · '+tips.length+' 条标题建议':''}<ChevronDown size={15}/></summary>
+            <dl className="intent-info plan-info">
+              <dt>推荐理由</dt><dd>{fit.reason}</dd>
+              <dt>官网核对</dt><dd>{site.reason}</dd>
+              {service?.source&&<><dt>知识切片</dt><dd>{service.source}</dd></>}
+              {site.page?.excerpt&&<><dt>原文摘要</dt><dd>{site.page.excerpt.slice(0,180)}{site.page.excerpt.length>180?'…':''}</dd></>}
+              <dt>内容方向</dt><dd>{a.kind} · {a.intent||a.reason}</dd>
+              {tips.length>0&&<><dt>标题建议</dt><dd>{tips.join(' ')}</dd></>}
+            </dl>
+          </details>
+          {a.included&&!needsCheck&&placement.mode!=='保留'&&<StrategyFields article={a} selected={assigned} site={site} value={strategy} choice={placement}
+            change={strategy=>patch(a,{strategy})} reset={()=>patch(a,{strategy:undefined})}/>}
           <details key="edit-topic" open={a.id===newTopic}>
             <summary>编辑选题 · {terms(a.keywords).length}个关键词<ChevronDown size={15}/></summary>
             <div className="plan-fields">
               <label>文章标题<input aria-invalid={!!issue} maxLength={200} value={a.title} placeholder="请输入" onChange={e=>patch(a,{title:e.target.value})}/></label>
               <ReaderChoice readers={readers} value={a.readerId} change={readerId=>patch(a,{readerId})}/>
               <KeywordFields value={a.keywords} change={keywords=>patch(a,{keywords})}/>
-              {a.intent!==undefined&&<label>搜索意图<textarea rows={2} maxLength={300} value={a.intent} onChange={e=>patch(a,{intent:e.target.value})}/></label>}
+              <label>搜索意图<textarea rows={2} maxLength={300} value={a.intent||''} placeholder={names[n]} onChange={e=>patch(a,{intent:e.target.value||undefined})}/></label>
               <div className="plan-options">
                 <Choice label="文章类型" value={a.kind} options={kinds} change={kind=>patch(a,{kind:kind as Article['kind']})}/>
                 <Choice label="优先级" value={a.priority} options={priorities} change={priority=>patch(a,{priority:priority as Article['priority']})}/>
               </div>
             </div>
           </details>
+          </div>
+          {alternative&&<div className="plan-row title-alternative">
+            <span>建议核心词：{alternative}</span><button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,strategy:undefined,placement:undefined,keywords:suggestedTerms(a,keyword,report).join('、')}:i),plan.current,true)}>采用建议词</button>
+          </div>}
+          {words.length>clean.length&&<div className="plan-row title-alternative">
+            <span>{words.length-clean.length} 个词未选或不适用。{!clean.length&&'请调整核心词。'}</span>
+            {!!clean.length&&<button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,strategy:undefined,placement:undefined,keywords:clean.join('、')}:i),plan.current,true)}>移除这些词</button>}
+          </div>}
+          {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}
+          {suggestion&&<div className="plan-row title-alternative"><span>{suggestion}</span>
+            <button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...i,strategy:undefined,placement:undefined,title:suggestion}:i),plan.current,true)}>采用建议</button>
+          </div>}
+          {a.groups.length>1&&<small>同时覆盖：{a.groups.slice(1).map(i=>names[i]).join('、')}</small>}
         </div>})}
       </section>;
     })}
-    {error&&<UIFeedback tone="error">{error}</UIFeedback>}
+    {error&&(error.includes('请确认官网页面处理方式')?<small role="status">还需确认 {selected.filter(pending).length} 篇的页面处理方式。</small>:<UIFeedback tone="error">{error}</UIFeedback>)}
   </div>;
 }
