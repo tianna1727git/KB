@@ -21,13 +21,13 @@ import {UIFeedback} from './ui-feedback';
 function TopicHelp(){
   const [open,setOpen]=useState(false);
   return <div className="topic-help">
-    <div className="prompt-question">想为哪个主题规划系列内容？
+    <div className="prompt-question">想为哪个Campaign规划系列内容？
       <button type="button" className="topic-help-toggle" aria-label="核心词推荐说明"
         aria-expanded={open} aria-controls="topic-help-text" onClick={()=>setOpen(!open)}>
         <CircleHelp size={16} aria-hidden="true"/>
       </button>
     </div>
-    <div className="topic-help-text" id="topic-help-text" hidden={!open}>可选择多类读者。系统会根据主题和不同读者的需求推荐核心词，合并相同的搜索意图。选好词并开始研究后，才会查询百度数据。</div>
+    <div className="topic-help-text" id="topic-help-text" hidden={!open}>可选择多类读者。系统会根据Campaign和不同读者的需求推荐核心词，合并相同的搜索意图。选好词并开始研究后，才会查询百度数据。</div>
   </div>;
 }
 
@@ -367,7 +367,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   }
   function recommend(){
     if(lock.current)return;
-    const invalid={...(!keyword.trim()?{keyword:'请输入主题'}:{}),...(!personaIds.length?{persona:'请至少选择一类目标读者'}:{})};
+    const invalid={...(!keyword.trim()?{keyword:'请输入Campaign名称'}:{}),...(!personaIds.length?{persona:'请至少选择一类目标读者'}:{})};
     setFieldErrors(invalid);
     if(invalid.keyword||invalid.persona){(invalid.keyword?keywordInput.current:personaInput.current)?.focus();return;}
     if(context===identity){go('seeds');return}
@@ -561,7 +561,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       {step==='origin'&&<LaunchChoices options={[
         {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
-        {name:'新的SEO任务',description:'从主题开始规划',icon:Plus,onChoose:()=>begin(false)}
+        {name:'新的SEO任务',description:'从Campaign开始规划',icon:Plus,onChoose:()=>begin(false)}
       ]}/>}
       {step==='saved'&&(saved?.length?<div className="launch-saved-list">{saved.map(s=>{
         const timestamp=Date.parse(s.savedAt);
@@ -576,7 +576,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         <form noValidate className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();recommend();}}>
           <div className="prompt-field">
             <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
-            <textarea ref={keywordInput} autoFocus rows={1} aria-label="Campaign主题" aria-invalid={!!fieldErrors.keyword} aria-describedby={fieldErrors.keyword?'keyword-error':undefined} required placeholder="请输入" maxLength={200}
+            <textarea ref={keywordInput} autoFocus rows={1} aria-label="Campaign名称" aria-invalid={!!fieldErrors.keyword} aria-describedby={fieldErrors.keyword?'keyword-error':undefined} required placeholder="请输入" maxLength={200}
               value={keyword} disabled={!!busy} style={{height:fieldHeight+16}} onChange={e=>{const value=e.currentTarget.value;setKeyword(value);if(value.trim())setFieldErrors(current=>({...current,keyword:undefined}));}}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!busy)e.currentTarget.form?.requestSubmit();}}}/>
           </div>
