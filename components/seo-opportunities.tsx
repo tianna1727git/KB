@@ -1,7 +1,7 @@
 'use client';
 import {noData,seoMetric as num,seoText} from './seo-display';
 import {Fragment,useRef,useState,useMemo} from 'react';
-import {ArrowDown,ArrowUp,ArrowUpDown,ChevronDown,ChevronLeft,ChevronRight,CircleHelp,Download,LoaderCircle,Search,Settings2,Upload} from 'lucide-react';
+import {ArrowDown,ArrowUp,ArrowUpDown,ChevronDown,ChevronLeft,ChevronRight,CircleHelp,Download,LoaderCircle,Pencil,Search,Settings2,Upload} from 'lucide-react';
 import {categoryLabels,defaultSettings,normalizeOpportunities,opportunityRows} from '../lib/studio/seo-opportunities.mjs';
 import {flowLabels} from '../lib/studio/cluster-selection.mjs';
 import {UIFeedback} from './ui-feedback';
@@ -50,6 +50,25 @@ export function ForecastSettings({value,onSave}:{value?:Row|null;onSave:(setting
   </form>;
 }
 
+function VolumeEditor({row,save,cancel}:{row:Row;save:(changes:Row)=>Promise<boolean>;cancel:()=>void}){
+  const entry=row.entry;
+  const shared=[entry.clicks,entry.currentUV,entry.averageRank].some(value=>value!=null);
+  return <div className="seo-evidence">
+    <form className="seo-edit" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();cancel();}}}
+      onSubmit={async e=>{
+        e.preventDefault();
+        const data=new FormData(e.currentTarget);
+        if(await save({volume:Number(data.get('volume')),period:data.get('period'),source:data.get('source')}))cancel();
+      }}>
+      <label>月搜索量<input autoFocus required name="volume" type="number" min="0" max="1000000000000" step="1" defaultValue={row.volume??''}/></label>
+      <label>数据月份<input required name="period" type="month" readOnly={shared} defaultValue={entry.period}/></label>
+      <label>数据来源<input required name="source" readOnly={shared} maxLength={100} defaultValue={entry.source}/></label>
+      <div className="seo-actions"><button type="button" onClick={cancel}>取消</button><button type="submit" className="launch-primary">保存</button></div>
+    </form>
+    {shared&&<small>沿用本词已有月度数据的月份和来源。如需更改，请展开关键词编辑月度数据。</small>}
+  </div>;
+}
+
 function Evidence({row:r,save,clusters}:{row:Row;save:(changes:Row)=>Promise<void>;clusters:Row[]}){
   const latest=r.history[0];
   const origins=clusters.filter(c=>r.clusters?.includes(c.name)).map(c=>{
@@ -69,7 +88,8 @@ function Evidence({row:r,save,clusters}:{row:Row;save:(changes:Row)=>Promise<voi
       <span>{fit[r.fit.grade]} · {seoText(r.fit.reason)}</span>
       {r.product&&<span>{r.product.url?<a href={r.product.url} target="_blank" rel="noreferrer">{seoText(r.product.title)} ↗</a>:seoText(r.product.title)}</span>}
     </div>
-    <div>官网排名 · {rankText(r)} {r.url&&<a href={r.url} target="_blank" rel="noreferrer">{r.url} ↗</a>}</div>
+    <div>百度PC排名 · {rankText(r)} {r.url&&<a href={r.url} target="_blank" rel="noreferrer">{r.url} ↗</a>}</div>
+    <div>站长之家·百度PC前50名 · payoneer.cn{latest?.queriedAt&&' · '+latest.queriedAt.slice(0,10)}</div>
     <div>PC预估{num(estimate(r,'pc'))}　移动预估{num(estimate(r,'mobile'))}　月均排名{num(r.averageRank)}</div>
     {!!clusters.length&&<div>排名目标{r.target}　关键词分类：{labels[r.category]}</div>}
     <div>CTR{r.ctr}% · UV/点击{r.uv}% · 难度{num(r.difficulty)} · 达标月UV{num(r.targetUV)} · 预估月点击{num(r.forecastClicks)}</div>
@@ -114,6 +134,7 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
   const [size,setSize]=useState(10);
   const [sort,setSort]=useState({field:clustered?'':'gain',asc:false});
   const [expanded,setExpanded]=useState('');
+  const [editingVolume,setEditingVolume]=useState('');
   const [tool,setTool]=useState('');
   const [error,setError]=useState('');
   const [imported,setImported]=useState<Row|null>(null);
@@ -202,8 +223,8 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
     </div>
     {tool==='help'&&<div className="seo-info">
       {clustered&&<div>种子词用于发起查询，拓展词来自查询结果。一个词可属于多个簇，勾选和统计只算一次。连续点击同一表头3次可恢复推荐顺序。</div>}
-      <div>勾选关键词用于后续规划。点击词名查看依据、修改分类或填写数据。</div>
-      <div>百度PC排名优先用最新快照；未查询或失败时参考导入的月均排名。前50外不代表没有对应页面。</div>
+      <div>勾选关键词用于后续规划。点击月搜索量可手动填写，也可批量导入。</div>
+      <div>站长之家提供百度PC前50名结果，取payoneer.cn官网最高排名；未查询或失败时参考导入的月均排名。前50外不代表没有对应页面。</div>
       <div>预估月UV=月均搜索量×CTR×访客比例÷难度。新增机会=（达标月UV−当前月UV）÷难度，最低为0。</div>
       <div>「/」表示暂无数据。PC和移动预估不当作搜索量。各词UV相加未跨词去重，不能视作全站独立访客。</div>
     </div>}
@@ -250,7 +271,7 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
       <div className="seo-actions">
         <label className="term-search"><Search size={14}/><input type="search" aria-label="搜索关键词" value={query} placeholder="搜索关键词" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
         {clustered&&<span className="launch-select">
-          <select aria-label="筛选关键词簇" value={scope} onChange={e=>{setScope(e.target.value);setPage(0);setExpanded('')}}>
+          <select aria-label="筛选关键词簇" value={scope} onChange={e=>{setScope(e.target.value);setPage(0);setExpanded('');setEditingVolume('')}}>
             <option value="">全部关键词簇</option>
             {clusters.map(({name})=><option key={name} value={name}>{seoText(name)}（{counts.get(name)||0}）</option>)}
             {(counts.has('')||scope==='-')&&<option value="-">未分簇（{counts.get('')||0}）</option>}
@@ -278,18 +299,25 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
         </tr></thead>
         <tbody>{visible.map(r=>{
           const open=expanded===r.keyword;
+          const editing=editingVolume===r.keyword;
           return <Fragment key={r.keyword}>
-            <tr data-open={open}>
+            <tr data-open={open||editing}>
               <td><input type="checkbox" aria-label={'纳入'+seoText(r.keyword)} title={r.filtered?'已过滤 · '+r.fit.reason:undefined} checked={r.selected} disabled={r.filtered||locked||!!imported} onChange={e=>patch([r],{selected:e.target.checked})}/></td>
-              <td><button type="button" aria-expanded={open} title={seoText(r.keyword)} onClick={()=>setExpanded(open?'':r.keyword)}>
+              <td><button type="button" aria-expanded={open} title={seoText(r.keyword)} onClick={()=>{setEditingVolume('');setExpanded(open?'':r.keyword)}}>
                 <span>{seoText(r.keyword)}</span><ChevronDown size={14}/></button>
                 {clustered?(r.filtered&&<span className="seo-filtered">已过滤</span>):<small>{r.filtered?'已过滤':labels[r.category]} · 目标{r.target}</small>}</td>
               {clustered?<><td className="seo-pc">{num(estimate(r,'pc'))}</td><td className="seo-mobile">{num(estimate(r,'mobile'))}</td></>:<td className="seo-cat">{r.filtered?'已过滤':labels[r.category]}</td>}
-              <td className="seo-vol">{num(r.volume)}</td>
-              <td className="seo-rank" title={rankText(r)}>{pending(r)&&r.averageRank!=null?'均'+num(r.averageRank):rankText(r)}</td>
+              <td className="seo-vol"><button type="button" className="seo-volume-button" disabled={locked||!!imported}
+                title="编辑月搜索量" aria-label={seoText(r.keyword)+'：编辑月搜索量，'+(r.volume??'暂无数据')} aria-expanded={editing}
+                onClick={()=>{setExpanded('');setEditingVolume(editing?'':r.keyword)}}>
+                <Pencil size={12} aria-hidden="true"/><span>{num(r.volume)}</span></button></td>
+              <td className="seo-rank" title={"站长之家·百度PC前50名 · payoneer.cn · "+rankText(r)}>{pending(r)&&r.averageRank!=null?'均'+num(r.averageRank):rankText(r)}</td>
               {!clustered&&<td className="seo-target">{r.target}</td>}
               <td className="seo-est">{num(r.forecastUV)}</td><td className="seo-gain">{num(r.gain)}</td>
             </tr>
+            {editing&&<tr><td colSpan={8}><fieldset disabled={locked||!!imported}>
+              <VolumeEditor row={r} cancel={()=>setEditingVolume('')} save={changes=>patch([r],changes)}/>
+            </fieldset></td></tr>}
             {open&&<tr><td colSpan={8}><fieldset disabled={locked||!!imported}><Evidence row={r} clusters={clusters} save={async changes=>{
               if(!await patch([r],changes))throw Error('保存失败');
             }}/></fieldset></td></tr>}

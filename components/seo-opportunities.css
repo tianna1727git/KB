@@ -46,7 +46,7 @@
   color:inherit; gap:3px; font:inherit; text-align:inherit; max-width:100%; vertical-align:middle;
 }
 .seo-launch .seo-ops .seo-table button svg { flex:none; }
-.seo-launch .seo-ops .seo-table button[aria-expanded=true] svg { transform:rotate(180deg); }
+.seo-launch .seo-ops .seo-table td:nth-child(2) button[aria-expanded=true] svg { transform:rotate(180deg); }
 .seo-launch .seo-ops .seo-table button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .seo-launch .seo-ops .seo-table th[aria-sort=none] svg { color:#999; }
 .seo-launch .seo-ops .seo-table input[type=checkbox] { width:16px; height:16px; min-height:0; vertical-align:middle; margin:0; accent-color:#212121; }
@@ -138,3 +138,10 @@
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; overflow-wrap:anywhere;
   }
 }
+
+.seo-launch .seo-ops .seo-table .seo-volume-button {
+  display:inline-flex; align-items:center; justify-content:flex-end; gap:6px; min-width:42px; min-height:30px;
+}
+.seo-launch .seo-ops .seo-table .seo-volume-button svg { color:#737373; }
+.seo-launch .seo-ops .seo-table .seo-volume-button:is(:hover:enabled,:focus-visible,[aria-expanded=true]) { background:#ebebe9; }
+.seo-launch .seo-ops .seo-table .seo-evidence button.launch-primary:hover:enabled { background:#333; color:white; }
