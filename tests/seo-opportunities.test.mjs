@@ -108,6 +108,11 @@ test('Roundtrip Excel and UTF-8 CSV; skip unrelated rows and preserve the select
   assert.equal(result.entries[0].volume,3000);
   assert.equal(result.entries[0].source,'站点,流量');
   assert.equal(result.skipped,1);
+  for(const missing of ['/','—']){
+    const partial=await parseOpportunityImport(csv(query+','+missing+',2026-11,PC,0,百度'),report);
+    assert.equal(partial.entries[0].clicks,0);
+    assert.equal(partial.entries[0].volume,observed.volume);
+  }
   await assert.rejects(parseOpportunityImport(csv(query+',69,2026-11,移动,,'),base),/PC/);
   await assert.rejects(parseOpportunityImport(csv(query+',0,2026-11,PC,,\n'+query+',20,2026-11,PC,,'),base),/重复/);
   await assert.rejects(parseOpportunityImport(csv(query+',0,,PC,,'),base),/月份/);

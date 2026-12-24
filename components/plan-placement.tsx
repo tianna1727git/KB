@@ -1,3 +1,4 @@
+import {seoMetric as fmt,seoText,noData} from './seo-display';
 import {ArrowUpRight,ChevronDown,Plus,Trash2} from 'lucide-react';
 import {placementFor,propose,type Article,type Placement,type Plan,type PlanLink,type Strategy} from '../lib/studio/content-plan';
 import {opportunities,planFit} from '../lib/studio/plan-fit.mjs';
@@ -8,7 +9,6 @@ import {forecast,match,seed,today,type Page} from '../lib/studio/seo-board';
 import './seo-planning.css';
 
 type Row=Record<string,any>;
-const fmt=(v:number|null)=>v==null?'—':v.toLocaleString('zh-CN');
 export function SiteAudit({report,indices,keyword}:{report:Row;indices:number[];keyword:string}){
  if(!report.planning)return null;
  const plan=propose(report,keyword,indices);
@@ -23,11 +23,11 @@ export function SiteAudit({report,indices,keyword}:{report:Row;indices:number[];
  const similar=results.filter(r=>r.site.status==='similar').length;
  return <section className="term-panel site-audit">
    <details>
-     <summary>官网核对 · 同题 {exact} · 相近 {similar} · 待查 {results.length-exact-similar}<ChevronDown size={15}/></summary>
-     <small>{pages.length?'已启用信源收录 '+pages.length+' 页 · '+[...types].map(([name,count])=>name+' '+count).join(' · ')+' · 比对标题与正文前 4000 字':
-       report.planning.sources?.length?'尚无官网索引，请更新或人工查重。':'未启用 .cn 官网信源，请人工查重。'}</small>
+     <summary>官网核对 · 同题{exact} · 相近{similar} · 待查{results.length-exact-similar}<ChevronDown size={15}/></summary>
+     <small>{pages.length?'已启用信源收录'+pages.length+'页 · '+[...types].map(([name,count])=>name+count).join(' · ')+' · 比对标题与正文前4000字':
+       report.planning.sources?.length?'尚无官网索引，请更新或人工查重。':'未启用 .cn官网信源，请人工查重。'}</small>
      {results.map(({site,core},i)=><div className="audit-row" key={plan.items[i].id}>
-       <span>{core||plan.items[i].title}</span>
+       <span>{seoText(core||plan.items[i].title)}</span>
        {site.page?<a href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title} ↗</a>:<span>未匹配</span>}
        <small>{competingPages(site).length>1?'检查重叠':site.status==='covered'?site.achieved?'已达标':'建议优化':'待核对'}</small>
      </div>)}
@@ -48,14 +48,14 @@ export function PlanForecast({plan,report,keyword,change}:{plan:Plan;report:Row;
    const pv=uv!=null&&Number.isFinite(+depth)&&+depth>=1?Math.round(uv*+depth):null;
    const measured=results.reduce((n,r)=>n+r.measured,0);
    return <details className="term-panel plan-estimate">
-     <summary>预估月 UV {fmt(uv)}{pv!=null?' · PV '+fmt(pv):''} · 新增机会 {fmt(sum('gain'))} · {mixed?'跨月未合计':measured+' 词可估算'}<ChevronDown size={15}/></summary>
+     <summary>预估月UV{fmt(uv)}{pv!=null?' · PV'+fmt(pv):''} · 新增机会{fmt(sum('gain'))} · {mixed?'跨月未合计':measured+'词可估算'}<ChevronDown size={15}/></summary>
      <div className="site-audit">
        <small>同词只计主页面，访客未去重。缺数据的词不计入，保留页不计新增机会。</small>
-       <div className="plan-options"><label>人均浏览量（可选）<input inputMode="decimal" value={depth} placeholder="填写后估算月 PV" maxLength={16}
+       <div className="plan-options"><label>人均浏览量（可选）<input inputMode="decimal" value={depth} placeholder="填写后估算月PV" maxLength={16}
          onChange={e=>change({...plan,estimates:{factor:plan.estimates?.factor||'',depth:e.target.value}})}/></label></div>
        {results.map((r,i)=><div key={selected[i].id} className="audit-row">
-         <span>{selected[i].title}</span><span>预估 {fmt(r.forecastUV)} · {selected[i].placement?.mode==='保留'?'保留':'新增 '+fmt(r.gain)}</span>
-         <small>缺数据 {r.missing} · 重叠 {r.shared}</small>
+         <span>{seoText(selected[i].title)}</span><span>预估{fmt(r.forecastUV)} · {selected[i].placement?.mode==='保留'?'保留':'新增'+fmt(r.gain)}</span>
+         <small>缺数据{r.missing} · 重叠{r.shared}</small>
        </div>)}
      </div>
    </details>;
@@ -65,17 +65,17 @@ export function PlanForecast({plan,report,keyword,change}:{plan:Plan;report:Row;
  const stats=forecast(items,report,config,keyword);
  const estimates={factor:config.factor,depth:config.depth};
  return <details className="term-panel plan-estimate">
-   <summary>上线后 30 天预估 · PV {fmt(stats.pv)} · UV {fmt(stats.uv)} <ChevronDown size={15}/></summary>
+   <summary>上线后30天预估 · PV{fmt(stats.pv)} · UV{fmt(stats.uv)} <ChevronDown size={15}/></summary>
    <div className="plan-fields">
-    <small>同一关键词只计入首篇。{stats.total} 个词中，{stats.missing} 个缺少双端数据，未计入。以下为已选页面估算，非新增流量。</small>
-    <small>用同类页面的历史数据校准：系数 = 上线后 30 天百度自然搜索 PV ÷ 同口径 PC 与移动预估值之和。UV = PV ÷ 人均浏览量。无依据请留空。</small>
+    <small>同一关键词只计入首篇。{stats.total}个词中，{stats.missing}个缺少双端数据，未计入。以下为已选页面估算，非新增流量。</small>
+    <small>用同类页面的历史数据校准：系数 = 上线后30天百度自然搜索PV÷同口径PC与移动预估值之和。UV=PV÷人均浏览量。无依据请留空。</small>
     <div className="plan-options">
-     {(['factor','depth'] as const).map(k=><label key={k}>{k==='factor'?'PV 换算系数':'人均浏览量'}<input inputMode="decimal" value={estimates[k]} placeholder="请输入" maxLength={16}
+     {(['factor','depth'] as const).map(k=><label key={k}>{k==='factor'?'PV换算系数':'人均浏览量'}<input inputMode="decimal" value={estimates[k]} placeholder="请输入" maxLength={16}
        onChange={e=>change({...plan,estimates:{...estimates,[k]:e.target.value}})}/></label>)}
     </div>
     {items.map(({article},i)=>{
       const r=stats.rows[i];
-      return <div key={article.id}>{article.title}<small>PC {r.count?fmt(r.pc):'—'} · 移动 {r.count?fmt(r.mobile):'—'} · 重叠 {r.shared} 词 · PV {fmt(r.pv)} · UV {fmt(r.uv)}</small></div>;
+      return <div key={article.id}>{seoText(article.title)}<small>PC{r.count?fmt(r.pc):noData} · 移动{r.count?fmt(r.mobile):noData} · 重叠{r.shared}词 · PV{fmt(r.pv)} · UV{fmt(r.uv)}</small></div>;
     })}
    </div>
  </details>;
@@ -94,12 +94,12 @@ export function PlacementChoice({article,site,keyword,pages,choice,change}:{
     <small>{mode==='待核对'?'请核对后选择':mode==='保留'?'不排期':mode==='优化'?'更新原文':'新建页面'}</small>
    </div>
    <details key={mode} ref={el=>{if(el&&!url&&(mode==='保留'||mode==='优化'))el.open=true;}}>
-    <summary>{(mode==='保留'||mode==='优化')?'查看或修改主页面':'核对官网原文'}{matches.length>0&&' · '+matches.length+' 页'}<ChevronDown size={15}/></summary>
+    <summary>{(mode==='保留'||mode==='优化')?'查看或修改主页面':'核对官网原文'}{matches.length>0&&' · '+matches.length+'页'}<ChevronDown size={15}/></summary>
     {(mode==='保留'||mode==='优化')&&<label>官网原文链接<input type="url" placeholder="https://www.payoneer.cn/" value={url} maxLength={2048}
       onChange={e=>change({mode,url:e.target.value})}/></label>}
     {!matches.length&&<small>当前索引未命中。如已有对应页面，选择「优化」或「保留」并填写原文链接。</small>}
     {matches.map(p=><div className="plan-row" key={p.url}>
-      <a href={p.url} target="_blank" rel="noopener noreferrer">{p.title}<ArrowUpRight size={14}/></a>
+      <a href={p.url} target="_blank" rel="noopener noreferrer">{seoText(p.title)}<ArrowUpRight size={14}/></a>
       <button type="button" aria-pressed={p.url===url} onClick={()=>change({mode:mode==='保留'?mode:'优化',url:p.url})}>{p.url===url?'已选':'选用原文'}</button>
     </div>)}
    </details>
@@ -119,7 +119,7 @@ export function StrategyFields({article,selected,site,value,choice,change,reset}
  }
  const issue=strategyIssue({...article,strategy:value},selected,choice);
  return <details className="plan-strategy">
-   <summary>执行建议与内链 · {links.length} 条{mergeFrom.length>0&&' · 合并 '+mergeFrom.length+' 页'}{issue&&' · 待完善'}<ChevronDown size={15}/></summary>
+   <summary>执行建议与内链 · {links.length}条{mergeFrom.length>0&&' · 合并'+mergeFrom.length+'页'}{issue&&' · 待完善'}<ChevronDown size={15}/></summary>
    <div className="plan-fields">
      <label>执行建议<textarea rows={3} maxLength={1200} value={actions} onChange={e=>change({...value,actions:e.target.value})}/></label>
      {choice.mode==='优化'&&candidates.size>0&&<div className="link-edit">
@@ -133,7 +133,7 @@ export function StrategyFields({article,selected,site,value,choice,change,reset}
        </label>)}
      </div>}
      {links.map((item,i)=><div className="link-edit" key={i}>
-       <div className="plan-row"><span>从本页链接至</span><button type="button" aria-label={'删除第 '+(i+1)+' 条内链'} onClick={()=>change({...value,links:links.filter((_,j)=>i!==j)})}><Trash2 size={14}/>移除</button></div>
+       <div className="plan-row"><span>从本页链接至</span><button type="button" aria-label={'删除第'+(i+1)+'条内链'} onClick={()=>change({...value,links:links.filter((_,j)=>i!==j)})}><Trash2 size={14}/>移除</button></div>
        <label>目标页面<span className="launch-select">
          <select value={item.targetId||''} onChange={e=>update(i,{targetId:e.target.value||undefined,url:''})}>
            <option value="">官网网址</option>

@@ -7,11 +7,11 @@ import {UIFeedback} from './ui-feedback';
 
 const week=['日','一','二','三','四','五','六'];
 export const sortedWork=(items:Work[])=>items.filter(actionable).sort((a,b)=>a.date.localeCompare(b.date));
-export const shortDay=(date:string)=>date.slice(5).replace('-','/')+' 周'+week[new Date(date).getUTCDay()];
+export const shortDay=(date:string)=>date.slice(5).replace('-','/')+'周'+week[new Date(date).getUTCDay()];
 export const dayRange=(dates:string[])=>{
  if(!dates.length)return '';
  const a=dates[0],b=dates[dates.length-1];
- return a===b?a:a+' 至 '+b;
+ return a===b?a:a+'至'+b;
 };
 function defaultRule(board:Board):ScheduleRule{
  const now=today();
@@ -66,25 +66,25 @@ export function ScheduleSetup({board,initial,onGenerate,onCancel}:{
   </div>
   {geo&&<small>按已选子问题的顺序排期，先发布前置文章。可在预览中拖动改期。</small>}
   {weekly?<div className="sb-days" role="group" aria-label="每周发布日">
-   <div className="sb-line"><span>发布日</span><small>每周 {rule.weekdays.length} 篇 · 可多选</small></div>
+   <div className="sb-line"><span>发布日</span><small>每周{rule.weekdays.length}篇 · 可多选</small></div>
    <div>{[1,2,3,4,5,6,0].map(d=><button key={d} type="button" aria-pressed={rule.weekdays.includes(d)}
      onClick={()=>update({weekdays:rule.weekdays.includes(d)?rule.weekdays.filter(n=>n!==d):[...rule.weekdays,d]})}>周{week[d]}</button>)}</div>
-  </div>:<label>间隔天数（1 至 30）<input type="number" min="1" max="30" step="1" value={rule.interval||''} onChange={e=>update({interval:Number(e.target.value)})}/></label>}
+  </div>:<label>间隔天数（1至30）<input type="number" min="1" max="30" step="1" value={rule.interval||''} onChange={e=>update({interval:Number(e.target.value)})}/></label>}
   <div className="sb-line">
    <label className="intent-choice"><input type="checkbox" checked={!!rule.skip} onChange={e=>update({skip:e.target.checked})}/>避开中国大陆节假日</label>
-   <button type="button" className="sb-text" aria-expanded={showMore} onClick={()=>expand(!showMore)}>排期规则{blocked.length?' · 另避开 '+blocked.length+' 天':''}<ChevronDown size={15}/></button>
+   <button type="button" className="sb-text" aria-expanded={showMore} onClick={()=>expand(!showMore)}>排期规则{blocked.length?' · 另避开'+blocked.length+'天':''}<ChevronDown size={15}/></button>
   </div>
   {showMore&&<div className="sb-rules">
-   {rule.order==='recommended'&&<small>先排主题指南，再排专题文章和常见问题。同类按优先级、业务相关性和 PC 预估流量排序。</small>}
-   <small>采用 2026、2027 年公布的放假安排。{weekly?'遇到假期，顺延至下一个选中的发布日。':'遇到假期，顺延至下一可用日期，再按间隔天数安排。'}已发布的文章不改期。</small>
+   {rule.order==='recommended'&&<small>先排主题指南，再排专题文章和常见问题。同类按优先级、业务相关性和PC预估流量排序。</small>}
+   <small>采用2026、2027年公布的放假安排。{weekly?'遇到假期，顺延至下一个选中的发布日。':'遇到假期，顺延至下一可用日期，再按间隔天数安排。'}已发布的文章不改期。</small>
    <div className="sb-line"><label>另外避开的日期<input type="date" value={custom} onChange={e=>setCustom(e.target.value)}/></label>
     <button type="button" disabled={!day(custom)||blocked.includes(custom)||blocked.length>=120} onClick={()=>{update({excluded:[...blocked,custom].sort()});setCustom('')}}>添加日期</button>
    </div>
-   {!!blocked.length&&<div className="sb-line">{blocked.map(d=><button type="button" key={d} aria-label={'移除 '+d} onClick={()=>update({excluded:blocked.filter(s=>s!==d)})}>{d} ×</button>)}</div>}
+   {!!blocked.length&&<div className="sb-line">{blocked.map(d=><button type="button" key={d} aria-label={'移除'+d} onClick={()=>update({excluded:blocked.filter(s=>s!==d)})}>{d} ×</button>)}</div>}
   </div>}
   {unknown&&<small>部分日期超出已公布的假期范围，请手动核对。</small>}
   <div className="sb-line sb-summary">
-   <span role="status">{error?<UIFeedback tone="error">{error}</UIFeedback>:<>预计 {dayRange(dates)}<small>{queue.length} 篇 · 共 {duration} 周 · 确认后写入日历，不会自动发布</small></>}</span>
+   <span role="status">{error?<UIFeedback tone="error">{error}</UIFeedback>:<>预计{dayRange(dates)}<small>{queue.length}篇 · 共{duration}周 · 确认后写入日历，不会自动发布</small></>}</span>
    {onCancel&&<button type="button" onClick={onCancel}>取消</button>}
    <button type="button" className="launch-primary" disabled={!!error||!queue.length} onClick={generate}>
     {initial?<RotateCcw size={16}/>:<CalendarDays size={16}/>}{initial?'重新生成排期':'生成排期'}

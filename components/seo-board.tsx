@@ -21,7 +21,7 @@ const fields=[['title','文章标题',200],['intent','搜索意图',300],['angle
 const views=['任务','日历','复盘'];
 const scrollTop=()=>document.querySelector('.inna-main')?.scrollTo(0,0);
 const stateFor=(w:Work,t?:Row)=>w.published?'已发布':(w.date&&w.date<today()?'已逾期 · ':'')+
- (t?.status||(w.brief?'Brief 待确认':'待生成 Brief'));
+ (t?.status||(w.brief?'Brief待确认':'待生成Brief'));
 function eventList(list:Row[]):Entry[]{
  return list.filter(b=>b.confirmed).flatMap(b=>(b.events||[]).map((v:Row)=>({...v,board:b.id,keyword:b.keyword,taskType:b.taskType||'SEO',
   status:(v.overdue?'已逾期 · ':'')+(v.status||'')})));
@@ -38,7 +38,7 @@ function GenerationCount({count}:{count:number}){
    const id=window.setInterval(()=>show(n=>{if(n+1>=count)window.clearInterval(id);return Math.min(n+1,count)}),Math.min(120,1100/count));
    return ()=>window.clearInterval(id);
  },[count]);
- return <span>{shown<count?'正在安排 '+shown+' / '+count+' 篇':'已安排 '+count+' 篇'}</span>;
+ return <span>{shown<count?'正在安排'+shown+'/'+count+'篇':'已安排'+count+'篇'}</span>;
 }
 export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onScheduleChange,request,onTask,modelReady,busy,dirty,stop}:Props){
  const [board,set]=useState(initial),[list,setList]=useState<Row[]>([]);
@@ -107,7 +107,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
    onScheduleChange?.();
    browse(next);
    const all=await fetchList();
-   msg('已改至 '+next+(all.filter(x=>x.date===next).length>1?' · 当天另有发布任务':''));
+   msg('已改至'+next+(all.filter(x=>x.date===next).length>1?' · 当天另有发布任务':''));
   });
  }
  const visible=filter==='全部'?list:list.filter(b=>(b.taskType||'SEO')===filter);
@@ -120,11 +120,11 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
     <div className="term-filters" role="group" aria-label="内容类型">{['全部','SEO','GEO'].map(type=>
      <button type="button" key={type} aria-pressed={type===filter} onClick={()=>setFilter(type)}>{type}</button>)}</div>
     {!!pending.length&&<button className="sb-text" onClick={()=>document.querySelector('.sb-plans')?.scrollIntoView({block:'center'})}>
-     {pending.length} 个系列待确认<ChevronRight size={14}/></button>}
+     {pending.length}个系列待确认<ChevronRight size={14}/></button>}
    </div>
    <ContentCalendar entries={[...filtered,...visible.flatMap(b=>reviewEvents(b,today()))]} conflicts={overlaps(events)} reschedule={dragGlobal} date={overview} move={browse} open={v=>run('正在打开…',()=>open(v.board,v.id))}/>
    {!progress&&<div className="sb-line"><span>内容系列 · {visible.length}个</span>
-    <small>{filtered.length?'拖动文章可改期，点击查看任务及 Brief。':'暂无已排期文章'}</small></div>}
+    <small>{filtered.length?'拖动文章可改期，点击查看任务及Brief。':'暂无已排期文章'}</small></div>}
    <div className="inna-list-panel sb-plans"><div className="table-wrap">
     <table className="inna-records" aria-label="内容规划列表">
      <thead><tr><th scope="col">主题</th><th scope="col">文章数</th><th scope="col">状态</th><th scope="col">更新日期</th><th scope="col">操作</th></tr></thead>
@@ -134,7 +134,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
        <td><time dateTime={b.updated}>{b.updated.slice(0,10)}</time></td>
        <td><button type="button" aria-label={'查看：'+b.keyword} disabled={!!progress}>{b.confirmed?'查看':'继续'}<ChevronRight aria-hidden="true" size={14}/></button></td>
      </tr>)}
-     {!visible.length&&!progress&&!err&&<tr><td colSpan={5}>暂无{filter==='全部'?'':' '+filter+' '}系列。完成内容规划并确认排期后，文章将显示在日历中。</td></tr>}
+     {!visible.length&&!progress&&!err&&<tr><td colSpan={5}>暂无{filter==='全部'?'':filter}系列。完成内容规划并确认排期后，文章将显示在日历中。</td></tr>}
      </tbody>
     </table>
    </div></div>
@@ -213,7 +213,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
      if(initial)onConfirmed?.(updated);
      show(undefined);configure(false);remember(undefined);animate(0);
      welcomeSet(!confirmed&&!!ordered.length);view(1);scrollTop();
-     msg(ordered.length?'已同步至 Calendar 和任务列表 · '+ordered.length+' 篇':'已保留原文，无需新增任务。');
+     msg(ordered.length?'已同步至Calendar和任务列表 · '+ordered.length+'篇':'已保留原文，无需新增任务。');
    });
  }
  function changeDates(next:Work[],undoing=false){
@@ -252,15 +252,15 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
      await fetchList();set(undefined);inspect('');scrollTop();
    })}><ArrowLeft size={15}/>全部系列</button>}
    <span><span className="inna-task-kind" data-kind={geo?'GEO':'SEO'}>{geo?'GEO':'SEO'}</span><b>{b.keyword}</b>
-    <small>{geo?[items.length+' 个子问题','新增 '+count('新增')+' 篇','优化 '+count('优化')+' 篇',b.audience,b.report.geo?.stage].filter(Boolean).join(' · '):
-     <>{items.length} 篇内容{b.report.campaign?.readers?.length>1?' · '+b.report.campaign.readers.length+' 类读者':''} · 新增 {count('新增')} · 优化 {count('优化')}{count('保留')?' · 保留 '+count('保留'):''}</>}</small></span>
+    <small>{geo?[items.length+'个子问题','新增'+count('新增')+'篇','优化'+count('优化')+'篇',b.audience,b.report.geo?.stage].filter(Boolean).join(' · '):
+     <>{items.length}篇内容{b.report.campaign?.readers?.length>1?' · '+b.report.campaign.readers.length+'类读者':''} · 新增{count('新增')} · 优化{count('优化')}{count('保留')?' · 保留'+count('保留'):''}</>}</small></span>
    {confirmed&&!showSetup&&!preview&&<div className="term-filters">{[1,0,2].map(i=>
      <button key={i} aria-pressed={tab===i} onClick={()=>{view(i);remember(undefined);welcomeSet(false);msg('')}}>{geo&&i===2?'发布记录':views[i]}</button>)}</div>}
    {changed&&!preview&&!reviewing&&!legacy&&<button className="launch-primary" disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();msg('修改已保存')})}>保存修改</button>}
   </div>
   <div className="sb-feedback">{feedback}</div>
   {validation&&<UIFeedback tone="error">{validation}</UIFeedback>}
-  {reviewing&&<small>此系列尚未确认官网页面。请先在下方完成剩余 {count('待核对')} 篇的核对。</small>}
+  {reviewing&&<small>此系列尚未确认官网页面。请先在下方完成剩余{count('待核对')}篇的核对。</small>}
   {legacy&&!confirmed&&!preview&&<>
     {items.map(w=>{
       const fit=planFit(w.article,b.keyword,{...b.report,planning:legacy});
@@ -275,7 +275,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
     {changed&&<button disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();if(!reviewing)setLegacy(undefined)})}>保存页面分配</button>}
   </>}
   {reviewing&&!legacy&&err&&<button onClick={()=>run('正在核对官网…',()=>fetchLegacy(b))}>重试</button>}
-  {!reviewing&&!legacy&&!queue.length&&<div className="sb-note">所选内容均保留原文，无需排期或生成 Brief。
+  {!reviewing&&!legacy&&!queue.length&&<div className="sb-note">所选内容均保留原文，无需排期或生成Brief。
    {!confirmed&&<button className="launch-primary" onClick={()=>confirm(b)}>确认保留</button>}</div>}
   {legacy&&!reviewing&&!changed&&!confirmed&&<button onClick={()=>setLegacy(undefined)}>继续排期</button>}
   {!reviewing&&!legacy&&!!queue.length&&showSetup&&
@@ -283,9 +283,9 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
     onCancel={preview||confirmed?()=>configure(false):undefined}/>}
   {!showSetup&&!!queue.length&&tab===1&&<>
    {welcome&&pendingBrief.length>0&&<section className="sb-line sb-note sb-welcome">
-    <span><Check size={16}/>排期已确认<small>{modelReady?'按发布顺序生成，每篇会调用一次模型。':'配置模型后可生成 Brief。'}</small></span>
-    <button className="launch-primary" disabled={!modelReady} onClick={()=>startBrief(pendingBrief.slice(0,1))}>生成首篇 Brief</button>
-    {pendingBrief.length>1&&<button disabled={!modelReady} onClick={()=>startBrief(pendingBrief)}>生成全部 Brief · {pendingBrief.length}</button>}
+    <span><Check size={16}/>排期已确认<small>{modelReady?'按发布顺序生成，每篇会调用一次模型。':'配置模型后可生成Brief。'}</small></span>
+    <button className="launch-primary" disabled={!modelReady} onClick={()=>startBrief(pendingBrief.slice(0,1))}>生成首篇Brief</button>
+    {pendingBrief.length>1&&<button disabled={!modelReady} onClick={()=>startBrief(pendingBrief)}>生成全部Brief · {pendingBrief.length}</button>}
     <button className="sb-text" onClick={()=>welcomeSet(false)}>稍后生成</button>
    </section>}
    <div className="sb-line sb-calendar-header">
@@ -296,16 +296,16 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
     {canAdjust&&<button disabled={changed&&!preview} onClick={()=>{configure(true);msg('');error('');scrollTop()}}><RotateCcw size={14}/>重新排期</button>}
    </div>
    {conflicts.length>0&&<details className="sb-note" open={!!preview}>
-    <summary>{conflicts.length} 个日期有多篇文章，确认将保留同日安排<ChevronDown size={16}/></summary>
+    <summary>{conflicts.length}个日期有多篇文章，确认将保留同日安排<ChevronDown size={16}/></summary>
     {conflicts.map(d=><div key={d}><small>{d} · {[...entries,...events.filter(e=>e.board!==b.id)].filter(e=>e.date===d).map(e=>e.taskType+' · '+e.title).join('；')}</small></div>)}
    </details>}
-   {!!manualDates.length&&<small>手动调整的日期中有 {manualDates.length} 篇落在避开日期，请核对。</small>}
+   {!!manualDates.length&&<small>手动调整的日期中有{manualDates.length}篇落在避开日期，请核对。</small>}
    {blocked&&<UIFeedback tone="error">{blocked}</UIFeedback>}
    <ContentCalendar key={b.id+':'+(preview?'preview':'saved')+':'+generation} date={date} move={move}
     entries={preview?entries:[...entries,...reviewEvents(b,today())]} preview={!!preview} initialMode="系列" animate={!!preview&&generation>0} conflicts={conflicts}
     reschedule={changed&&!preview?undefined:drag} open={e=>{if(changed&&!preview){msg('请先保存修改');return}error('');if(parseReviewId(e.id)){view(2);highlight(e.id);inspect('')}else inspect(e.id)}}/>
    {preview&&<div className="sb-line sb-confirm">
-     <span>{dayRange(dates)}<small>{conflicts.length?'有 '+conflicts.length+' 个日期需要核对':'暂无排期冲突'} · 确认后同步至 Calendar 和任务列表</small></span>
+     <span>{dayRange(dates)}<small>{conflicts.length?'有'+conflicts.length+'个日期需要核对':'暂无排期冲突'} · 确认后同步至Calendar和任务列表</small></span>
      <button className="sb-text" onClick={leavePreview}>取消预览</button>
      <button className="launch-primary" disabled={!!blocked} onClick={()=>confirm(preview)}>{confirmed?'确认更新排期':'确认并加入日历'}</button>
    </div>}
@@ -341,8 +341,8 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
        {!w.published&&<button disabled={changed} onClick={()=>{view(1);move(w.date);inspect(id)}}>调整日期</button>}
        {t&&onOpenTask&&<button disabled={changed} className="launch-primary" onClick={()=>onOpenTask(t.id)}>打开写作任务</button>}
        {w.url&&<a href={topic?publishedURL(w.url):official(w.url)} target="_blank" rel="noopener noreferrer">查看原文↗</a>}
-       {pendingBrief.includes(w)&&<button disabled={!modelReady||!!validation} onClick={()=>run('准备生成…',()=>batch([w]))}>{failed.includes(id)?'重试':geo?'生成 Brief':w.mode==='优化'?'生成优化 Brief':'生成新稿 Brief'}</button>}</div>
-      {w.brief&&<details open={focus===id}><summary>{(t||w.published?'查看':'编辑')+(geo?'':w.mode==='优化'?'优化':'新稿')+' Brief'}<ChevronDown size={16}/></summary>
+       {pendingBrief.includes(w)&&<button disabled={!modelReady||!!validation} onClick={()=>run('准备生成…',()=>batch([w]))}>{failed.includes(id)?'重试':geo?'生成Brief':w.mode==='优化'?'生成优化Brief':'生成新稿Brief'}</button>}</div>
+      {w.brief&&<details open={focus===id}><summary>{(t||w.published?'查看':'编辑')+(geo?'':w.mode==='优化'?'优化':'新稿')+'Brief'}<ChevronDown size={16}/></summary>
        <div className="sb-stack">{fields.map(([key,label,max])=><label key={key}>{!geo&&w.mode==='优化'&&key==='outline'?'原页调整清单':geo&&key==='intent'?'读者意图':geo&&key==='secondaryKeywords'?'相关概念':label}
         <textarea readOnly={!!t||!!w.published} rows={key==='outline'?6:2} value={w.brief![key]||''} maxLength={max} onChange={e=>patch(w,{brief:{...w.brief,[key]:e.target.value}})}/></label>)}
         <div className="sb-line"><button disabled={!changed} onClick={()=>run('正在保存…',async()=>{await save()})}>保存修改</button>
@@ -353,10 +353,10 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
    </>}
    {tab===2&&!geo&&<SeoReview board={b} onChange={patch} focus={focus} onSave={changed&&!validation?()=>run('正在保存…',async()=>{await save();msg('复盘已保存')}):undefined}/>}
    {tab===2&&geo&&<>
-    <small>{'已发布 '+queue.filter(w=>w.published).length+' / '+queue.length+' 篇。填写实际发布日期和公开的 HTTPS 链接后，该篇排期将锁定。'}</small>
+    <small>{'已发布'+queue.filter(w=>w.published).length+'/'+queue.length+'篇。填写实际发布日期和公开的HTTPS链接后，该篇排期将锁定。'}</small>
     {queue.map(w=>{
       return <section className="term-panel" key={w.article.id}>
-       <span>{w.article.title}{w.article.geo&&<small>{w.article.geo.channel} · 计划发布 {w.date}</small>}</span>
+       <span>{w.article.title}{w.article.geo&&<small>{w.article.geo.channel} · 计划发布{w.date}</small>}</span>
        {field('上线链接',w.live,live=>patch(w,{live}),'url')}
        {field('实际发布日期',w.published,published=>patch(w,{published}),'date')}
       </section>;

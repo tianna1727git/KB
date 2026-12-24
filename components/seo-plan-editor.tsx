@@ -1,4 +1,5 @@
 'use client';
+import {seoText} from './seo-display';
 import {coverage,hub,product,sourcing} from '../lib/studio/sourcing-editorial.mjs';
 import {useState} from 'react';
 import {MergePreview,KeywordFields,ReaderChoice} from './seo-merge-preview';
@@ -82,7 +83,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
     setMergeIds(null);
   }
   return <div className="seo-plan">
-    <div className="plan-row"><span aria-live="polite">已选 {selected.length}/{plan.items.length} 篇 · 覆盖 {coverageCount} 词</span>
+    <div className="plan-row"><span aria-live="polite">已选{selected.length}/{plan.items.length}篇 · 覆盖{coverageCount}词</span>
       <div className="plan-tools">{undo&&<button type="button" onClick={()=>{change(undo);setUndo(null);}}>撤销上次操作</button>}
         {selected.length>=2&&<button type="button" onClick={()=>setMergeIds(selected.map(a=>a.id))}>合并选题</button>}
       </div>
@@ -91,7 +92,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
       {['新增','优化','保留','待核对'].map(v=><span key={v}>{v} <b>{v==='待核对'?selected.filter(pending).length:count(v)}</b></span>)}
     </div>
     <div className="plan-row plan-inventory">
-      <small>官网索引 {report.planning?.pages.length||0} 页{sourcing(keyword)&&' · 另查 1688 专题'} · 排期 {count('优化')+count('新增')} 篇</small>
+      <small>官网索引{report.planning?.pages.length||0}页{sourcing(keyword)&&' · 另查1688专题'} · 排期{count('优化')+count('新增')}篇</small>
       {refresh&&<div className="plan-tools"><button type="button" onClick={()=>refresh(false)}>重新读取</button>
         {!!report.planning?.sources?.length&&<button type="button" onClick={()=>refresh(true)}>更新官网索引</button>}</div>}
     </div>
@@ -112,10 +113,10 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
             <a href={product} target="_blank" rel="noopener noreferrer">核对产品条件↗</a></div>
         </div>
       </details>
-      {!!suggestions.length&&<details><summary>补充系列选题 · {suggestions.length} 个建议<ChevronDown size={15}/></summary>
+      {!!suggestions.length&&<details><summary>补充系列选题 · {suggestions.length}个建议<ChevronDown size={15}/></summary>
         <div className="plan-fields">
           {suggestions.map(a=><div className="plan-item" key={a.id}>
-            <span>{a.title}</span><small>{a.reason}</small>
+            <span>{seoText(a.title)}</span><small>{seoText(a.reason)}</small>
             <div className="plan-tools"><button type="button" disabled={plan.items.length>=50} onClick={()=>{
               setCollapsed(collapsed.filter(n=>n!==a.groups[0]));
               update([...plan.items,{...a,included:true}],a.id,true);
@@ -162,29 +163,29 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
           const alternative=!fit.verified?suggestedTerms(a,keyword,report)[0]:'';
           return <div key={a.id} className="plan-item">
           <div className="plan-row">
-            <label className="intent-choice"><input type="checkbox" checked={a.included} onChange={()=>patch(a,{included:!a.included})}/>{a.title||'待填写标题'}</label>
+            <label className="intent-choice"><input type="checkbox" checked={a.included} onChange={()=>patch(a,{included:!a.included})}/>{seoText(a.title||'待填写标题')}</label>
             <div className="plan-tools"><small>{!fit.verified||!fit.measured?'待验证':a.priority+'优先级'}{overlap?' · 核对合并':site.achieved?' · 已达标':site.status==='covered'?' · 已覆盖':''}</small>
               <TopicActions article={a} remove={()=>update(plan.items.filter(i=>i!==a),plan.current,true)}/>
             </div>
           </div>
           <div className="plan-at-glance">
-            <span>核心词 · {core||'待填写'}</span>
-            {metric?.rank&&<span>第 {metric.rank} 名 → {metric.target}</span>}
-            {service?.url?<a href={service.url} target="_blank" rel="noopener noreferrer">{service.title} <ArrowUpRight size={13}/></a>:
-              <span>{service?.title||'未匹配产品'}</span>}
+            <span>核心词 · {seoText(core||'待填写')}</span>
+            {metric?.rank&&<span>第{metric.rank}名 → {metric.target}</span>}
+            {service?.url?<a href={service.url} target="_blank" rel="noopener noreferrer">{seoText(service.title)} <ArrowUpRight size={13}/></a>:
+              <span>{seoText(service?.title||'未匹配产品')}</span>}
             {reader&&<span>{reader.title}</span>}
           </div>
-          {site.page&&<small className="plan-source">{site.status==='covered'?'同题':'相近'} · {pageType(site.page.url)} · <a href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title===a.title?'查看原文':site.page.title} <ArrowUpRight size={13}/></a></small>}
+          {site.page&&<small className="plan-source">{site.status==='covered'?'同题':'相近'} · {pageType(site.page.url)} · <a href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title===a.title?'查看原文':seoText(site.page.title)} <ArrowUpRight size={13}/></a></small>}
           {a.included&&<PlacementChoice article={a} keyword={keyword} pages={report.planning?.pages||[]} site={site} choice={needsCheck?null:placement} change={placement=>patch(a,{placement})}/>}
           <div className="plan-sections">
           <details>
-            <summary>推荐依据{tips.length>0?' · '+tips.length+' 条标题建议':''}<ChevronDown size={15}/></summary>
+            <summary>推荐依据{tips.length>0?' · '+tips.length+'条标题建议':''}<ChevronDown size={15}/></summary>
             <dl className="intent-info plan-info">
-              <dt>推荐理由</dt><dd>{fit.reason}</dd>
-              <dt>官网核对</dt><dd>{site.reason}</dd>
-              {service?.source&&<><dt>知识切片</dt><dd>{service.source}</dd></>}
+              <dt>推荐理由</dt><dd>{seoText(fit.reason)}</dd>
+              <dt>官网核对</dt><dd>{seoText(site.reason)}</dd>
+              {service?.source&&<><dt>知识切片</dt><dd>{seoText(service.source)}</dd></>}
               {site.page?.excerpt&&<><dt>原文摘要</dt><dd>{site.page.excerpt.slice(0,180)}{site.page.excerpt.length>180?'…':''}</dd></>}
-              <dt>内容方向</dt><dd>{a.kind} · {a.intent||a.reason}</dd>
+              <dt>内容方向</dt><dd>{a.kind} · {seoText(a.intent||a.reason)}</dd>
               {tips.length>0&&<><dt>标题建议</dt><dd>{tips.join(' ')}</dd></>}
             </dl>
           </details>
@@ -208,7 +209,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
             <span>建议核心词：{alternative}</span><button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,strategy:undefined,placement:undefined,keywords:suggestedTerms(a,keyword,report).join('、')}:i),plan.current,true)}>采用建议词</button>
           </div>}
           {words.length>clean.length&&<div className="plan-row title-alternative">
-            <span>{words.length-clean.length} 个词未选或不适用。{!clean.length&&'请调整核心词。'}</span>
+            <span>{words.length-clean.length}个词未选或不适用。{!clean.length&&'请调整核心词。'}</span>
             {!!clean.length&&<button type="button" onClick={()=>update(plan.items.map(i=>i===a?{...a,strategy:undefined,placement:undefined,keywords:clean.join('、')}:i),plan.current,true)}>移除这些词</button>}
           </div>}
           {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}
@@ -219,6 +220,6 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
         </div>})}
       </section>;
     })}
-    {error&&(error.includes('请确认官网页面处理方式')?<small role="status">还需确认 {selected.filter(pending).length} 篇的页面处理方式。</small>:<UIFeedback tone="error">{error}</UIFeedback>)}
+    {error&&(error.includes('请确认官网页面处理方式')?<small role="status">还需确认{selected.filter(pending).length}篇的页面处理方式。</small>:<UIFeedback tone="error">{error}</UIFeedback>)}
   </div>;
 }

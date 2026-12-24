@@ -1,4 +1,5 @@
 'use client';
+import {noData,seoMetric,seoText} from './seo-display';
 import {useEffect,useId,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {CircleHelp, ArrowUp, ArrowLeft, Bookmark, Plus, LoaderCircle, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
@@ -69,10 +70,10 @@ function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
     if(e.relatedTarget&&!(e.relatedTarget instanceof HTMLDialogElement)&&!e.currentTarget.contains(e.relatedTarget))panel.current?.hidePopover();
   }}>
     <button type="button" className="reader-trigger" ref={trigger} popoverTarget={id}
-      aria-label={'目标读者（可多选）'+(labels?'，已选 '+selected.length+' 类：'+labels:'')} title={labels||undefined}
+      aria-label={'目标读者（可多选）'+(labels?'，已选'+selected.length+'类：'+labels:'')} title={labels||undefined}
       aria-invalid={invalid} aria-describedby={invalid?'persona-error':undefined} disabled={disabled||!options.length}>
       <span>{selected.length>1?selected.map(p=>p.title).join('、'):labels||'选择目标读者（可多选）'}</span>
-      {selected.length>1&&<small>已选 {selected.length} 类</small>}<ChevronDown size={16} aria-hidden="true"/>
+      {selected.length>1&&<small>已选{selected.length}类</small>}<ChevronDown size={16} aria-hidden="true"/>
     </button>
     <div id={id} ref={panel} popover="auto" className="reader-options" role="group" aria-label="目标读者（可多选）"
       onKeyDown={e=>{
@@ -177,33 +178,33 @@ const fitLabels:Record<string,string>={A:'核心业务词',B:'场景相关词',C
 function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()=>void}){
   const {group,score,product,reason,label,breakdown,source,gap}=result;
   const evidence:Row[]=result.evidence;
-  const fmt=(v:number|null)=>v==null?'—':v.toLocaleString('zh-CN',{maximumFractionDigits:1});
+  const fmt=(v:number|null)=>seoMetric(v,1);
   return <section className="term-panel intent-group">
     <div className="intent-head">
-      <label className="intent-choice"><input type="checkbox" name="seo-intent" disabled={result.excluded} checked={active} onChange={choose}/><span>{group.name||group.coreKeyword}</span></label>
+      <label className="intent-choice"><input type="checkbox" name="seo-intent" disabled={result.excluded} checked={active} onChange={choose}/><span>{seoText(group.name||group.coreKeyword)}</span></label>
       <span className="intent-badge" data-top={label==='优先推荐'}>{label}{score!=null&&' · '+fmt(score)+'分'}</span>
     </div>
-    <div className="intent-metrics"><span>PC预估 <b>{fmt(result.pc)}</b></span><span>预测月 UV <b>{fmt(result.forecastUV)}</b></span><span>增量机会 <b>{fmt(result.gain)}</b></span><span>计入关键词 <b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
+    <div className="intent-metrics"><span>PC预估<b>{fmt(result.pc)}</b></span><span>预测月UV<b>{fmt(result.forecastUV)}</b></span><span>增量机会<b>{fmt(result.gain)}</b></span><span>计入关键词<b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
     <dl className="intent-info">
-      <dt>产品或服务</dt><dd>{result.match?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={result.match.url}>{product} · {result.match.priority===0?'品牌主站':'补充站'} ↗</a>:product||(result.excluded?'无匹配':'暂无已验证匹配')}{result.match&&!result.qualified&&'（候选）'}</dd>
-      <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{result.shortReason}</dd>
+      <dt>产品或服务</dt><dd>{result.match?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={result.match.url}>{seoText(product)} · {result.match.priority===0?'品牌主站':'补充站'} ↗</a>:seoText(product)||(result.excluded?'无匹配':'暂无已验证匹配')}{result.match&&!result.qualified&&'（候选）'}</dd>
+      <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{seoText(result.shortReason)}</dd>
     </dl>
     <details>
       <summary>查看评分与关键词依据<ChevronDown size={15} aria-hidden="true"/></summary>
       {result.mixed&&<small>关键词跨月，暂不合计。</small>}
-      {result.qualified&&<small>{reason}</small>}
-      {!!group.seeds?.length&&<small>核心词 · {group.seeds.join("、")}</small>}
+      {result.qualified&&<small>{seoText(reason)}</small>}
+      {!!group.seeds?.length&&<small>核心词 · {seoText(group.seeds.join("、"))}</small>}
       <dl className="intent-info">
       {result.match&&<><dt>匹配依据</dt><dd>{result.match.terms.length?'关键词「'+result.match.terms.join('、')+'」':'意图标题「'+group.name+'」'}{!result.qualified&&result.match.source&&' · 知识切片：'+result.match.source}</dd></>}
-      {result.qualified&&gap&&<><dt>内容机会</dt><dd>{gap}</dd></>}
+      {result.qualified&&gap&&<><dt>内容机会</dt><dd>{seoText(gap)}</dd></>}
       </dl>
       {score!=null&&<small className="intent-detail">业务相关性{fmt(breakdown.business)}/35 · PC流量{fmt(breakdown.traffic)}/30 · 转化潜力{fmt(breakdown.conversion)}/15 · 读者匹配{fmt(breakdown.persona)}/10 · SEO机会{fmt(breakdown.seo)}/10{source&&<span>知识切片：{source}</span>}<span>PC按本轮通过验证的最高值对数折算。缺失项不加分，移动预估仅供参考。</span></small>}
       <div className="candidate-scroll"><table className="inna-records candidate-table" aria-label={group.coreKeyword+'分组依据'}>
         <thead><tr><th>关键词</th><th>业务相关性</th><th>PC预估</th><th>移动预估</th></tr></thead>
-        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{r.keyword}</td><td>{r.reason||fitLabels[r.grade]||'—'}{r.ignored&&' · 未计入'}</td>
-          <td>{r.pc==null||r.pc===''?'—':r.pc}</td><td>{r.mobile==null||r.mobile===''?'—':r.mobile}</td></tr>)}</tbody>
+        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{seoText(r.keyword)}</td><td>{seoText(r.reason)||fitLabels[r.grade]||noData}{r.ignored&&' · 未计入'}</td>
+          <td>{seoMetric(r.pc)}</td><td>{seoMetric(r.mobile)}</td></tr>)}</tbody>
       </table></div>
-      <small>PC和移动预估仅汇总与当前产品匹配的核心业务词和场景词，组内去重，不等于月搜索量。0为实际返回值，—为缺失，不加分。</small>
+      <small>PC和移动预估仅汇总与当前产品匹配的核心业务词和场景词，组内去重，不等于月搜索量。0为实际返回值，「/」表示暂无数据。</small>
     </details>
   </section>;
 }
@@ -361,7 +362,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       if(!existing)rows.unshift({word,label:'自定义',reason:'手动添加，待查询验证。'});
       if(!next.includes(existing?.word||word))next.push(existing?.word||word);
     }
-    if(next.length>6||words.some(s=>s.length>80)){setError('最多选择 6 个核心词，每词不超过 80 字。');return}
+    if(next.length>6||words.some(s=>s.length>80)){setError('最多选择6个核心词，每词不超过80字。');return}
     setIdeas(rows);setSeeds(next);setCustom('');setError('');
   }
   function recommend(){
@@ -388,7 +389,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     if(!seeds.length||lock.current)return;
     if(reuse){go('analysis');return}
     go('pending');
-    void run('正在研究 '+seeds.length+' 个核心词，合并候选词并分析意图…',async()=>{
+    void run('正在研究'+seeds.length+'个核心词，合并候选词并分析意图…',async()=>{
       const controller=new AbortController();
       analysisRequest.current=controller;
       try{
@@ -443,7 +444,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     let latest=report;
     try{
       for(let i=0;i<(words?.length??1)&&!stopRanks.current;i+=6){
-        setBusy(words?'查询百度排名 · 已完成 '+i+' / '+words.length:'正在保存关键词…');
+        setBusy(words?'查询百度排名 · 已完成'+i+'/'+words.length:'正在保存关键词…');
         const patch=await request(words?'seoRanks':'seoMeasures',{
           savedId:report.savedId,savedAt:report.savedAt,version:latest.opportunities?.version||0,
           ...(words?{keywords:words.slice(i,i+6)}:{changes})
@@ -491,7 +492,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   }
   const uncovered:string[]=report.campaign?.seeds.filter((s:string)=>!groups.some(g=>g.seeds?.includes(s)))||[];
   const ranked:Row[]=step==='intent'?rankIntents(report,keyword).filter((r:Row)=>!r.skipped):[];
-  const matchingIntents=ranked.filter(r=>!intentQuery.trim()||[r.group.name,r.product,...r.evidence.map((e:Row)=>e.keyword)].join(' ').toLowerCase().includes(intentQuery.trim().toLowerCase()));
+  const searchTerm=seoText(intentQuery).trim().toLowerCase();
+  const matchingIntents=ranked.filter(r=>!searchTerm||[r.group.name,r.product,...r.evidence.map((e:Row)=>e.keyword)].some(value=>seoText(value).toLowerCase().includes(searchTerm)));
   const plan=plans[key]||(step==='plan'?propose(report,keyword,indices):undefined);
   const problem=step==='plan'?planError(plan,groups.length,keyword,report):'';
   const clean=!!version&&savedPlan===JSON.stringify(plan);
@@ -546,10 +548,10 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     go('plan');
   });else if(step==='plan')schedule();};
   const content=<>
-    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{geoBoard?'GEO 发布排期':headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
+    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{geoBoard?'GEO发布排期':headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     {busy.startsWith('查询百度排名')&&<div className="rank-status" role="status"><LoaderCircle size={16}/>{busy}<button type="button" onClick={()=>{stopRanks.current=true;setBusy('查询百度排名 · 本批完成后停止')}}>停止后续查询</button></div>}
     <fieldset disabled={!!busy&&step!=='brief'}>
-      {workspace&&step!=='geo'&&step!=='board'&&keyword&&<details className="research-evidence seo-summary"><summary>{keyword}{report.campaign?.seeds&&' · '+report.campaign.seeds.length+' 个核心词'}{audience&&' · '+(readers.length||1)+' 类读者'}<ChevronDown size={16}/></summary>{stageIndex>0&&report.campaign&&<small>核心词 · {report.campaign.seeds.join("、")}</small>}{audience&&<small>目标读者 · {readers.length>1?readers.map(p=>p.title).join('、'):audience}</small>}</details>}
+      {workspace&&step!=='geo'&&step!=='board'&&keyword&&<details className="research-evidence seo-summary"><summary>{seoText(keyword)}{report.campaign?.seeds&&'·'+report.campaign.seeds.length+'个核心词'}{audience&&'·'+(readers.length||1)+'类读者'}<ChevronDown size={16}/></summary>{stageIndex>0&&report.campaign&&<small>核心词 · {seoText(report.campaign.seeds.join("、"))}</small>}{audience&&<small>目标读者 · {readers.length>1?readers.map(p=>p.title).join('、'):audience}</small>}</details>}
       {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}
       {step==='type'&&<LaunchChoices options={[
         {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
@@ -564,8 +566,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       {step==='saved'&&(saved?.length?<div className="launch-saved-list">{saved.map(s=>{
         const timestamp=Date.parse(s.savedAt);
         return <button className="launch-saved-row" key={s.id} onClick={()=>restore(s)}>
-          <span className="launch-saved-text"><strong>{s.keyword}</strong>{s.report?.campaign&&<small>{s.report.campaign.seeds.join("、")}</small>}{s.audience&&<small>{s.audience}</small>}</span>
-          <time dateTime={Number.isFinite(timestamp)?s.savedAt:undefined}>{Number.isFinite(timestamp)?savedDate.format(timestamp):'—'}</time>
+          <span className="launch-saved-text"><strong>{seoText(s.keyword)}</strong>{s.report?.campaign&&<small>{seoText(s.report.campaign.seeds.join("、"))}</small>}{s.audience&&<small>{seoText(s.audience)}</small>}</span>
+          <time dateTime={Number.isFinite(timestamp)?s.savedAt:undefined}>{Number.isFinite(timestamp)?savedDate.format(timestamp):noData}</time>
           <ArrowRight size={14} aria-hidden="true"/>
         </button>;
       })}</div>:<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
@@ -574,7 +576,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         <form noValidate className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();recommend();}}>
           <div className="prompt-field">
             <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
-            <textarea ref={keywordInput} autoFocus rows={1} aria-label="Campaign 主题" aria-invalid={!!fieldErrors.keyword} aria-describedby={fieldErrors.keyword?'keyword-error':undefined} required placeholder="请输入" maxLength={200}
+            <textarea ref={keywordInput} autoFocus rows={1} aria-label="Campaign主题" aria-invalid={!!fieldErrors.keyword} aria-describedby={fieldErrors.keyword?'keyword-error':undefined} required placeholder="请输入" maxLength={200}
               value={keyword} disabled={!!busy} style={{height:fieldHeight+16}} onChange={e=>{const value=e.currentTarget.value;setKeyword(value);if(value.trim())setFieldErrors(current=>({...current,keyword:undefined}));}}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!busy)e.currentTarget.form?.requestSubmit();}}}/>
           </div>
@@ -603,73 +605,73 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       </ol>}
       {stageIndex>0&&stageIndex<4&&(version||Object.keys(plans).length>0)&&<small>重新拓词或发送补充要求会重做研究并替换原规划。仅切换步骤不会重做研究。</small>}
       {step==='seeds'&&<section className="term-panel campaign-panel">
-        <div className="term-heading"><strong>核心关键词<span aria-live="polite">已选 {seeds.length}/6</span></strong>
+        <div className="term-heading"><strong>核心关键词<span aria-live="polite">已选{seeds.length}/6</span></strong>
           <div className="term-filters">
             {ideas.some(r=>r.label==='优先推荐')&&<button onClick={()=>setSeeds(ideas.filter(r=>r.label==='优先推荐').slice(0,6).map(r=>r.word))}>选择推荐词</button>}
             {ideas.some(r=>r.word===keyword.trim())&&<button onClick={()=>setSeeds([keyword.trim()])}>只用原词</button>}
             <button disabled={!seeds.length} onClick={()=>setSeeds([])}>清空</button>
           </div>
         </div>
-        <small>{fallback?'本次未获得模型建议，可补充核心词。':''}选择要研究的词，同一搜索意图会合并规划。流量取自历史研究，「—」表示暂无数据。</small>
+        <small>{fallback?'本次未获得模型建议，可补充核心词。':''}同一搜索意图会合并规划。流量取自历史研究，「/」表示暂无数据。</small>
         <div className="candidate-scroll"><table className="inna-records candidate-table" aria-label="核心关键词推荐">
-          <thead><tr><th>核心词</th><th>推荐理由与关联服务</th><th>PC 预估</th><th>移动预估</th></tr></thead>
+          <thead><tr><th>核心词</th><th>推荐理由与关联服务</th><th>PC预估</th><th>移动预估</th></tr></thead>
           <tbody>{ideas.map(row=>{
             const on=seeds.includes(row.word);
             const matches=readers.filter(p=>row.readerIds?.includes(p.id));
             return <tr key={row.word} data-picked={on}><td><label className="seed-choice"><input type="checkbox" checked={on} disabled={!on&&seeds.length>=6}
               onChange={()=>{setError('');setSeeds(on?seeds.filter(s=>s!==row.word):[...seeds,row.word])}}/>
-              <span>{row.word}<small>{row.label}</small></span></label></td>
+              <span>{seoText(row.word)}<small>{row.label}</small></span></label></td>
               <td>
-                {row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{row.product} ↗</a>:row.product||'暂无已验证服务'}
+                {row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{seoText(row.product)} ↗</a>:seoText(row.product)||'暂无已验证服务'}
                 <details className="seed-details"><summary>{row.coveredTitle?'已有相近内容 · 查看依据':'推荐依据'}<ChevronDown size={14}/></summary>
-                  <small>{row.reason}</small>
-                  {readers.length>1&&matches.length>0&&<small>适合读者：{matches.map(p=>p.title).join('、')}</small>}
-                  {row.source&&<small>知识切片：{row.source}</small>}
-                  {row.coveredTitle&&<small>{row.coveredURL?<a href={row.coveredURL} target="_blank" rel="noopener noreferrer">{row.coveredTitle} ↗</a>:row.coveredTitle}</small>}
+                  <small>{seoText(row.reason)}</small>
+                  {readers.length>1&&matches.length>0&&<small>适合读者：{seoText(matches.map(p=>p.title).join('、'))}</small>}
+                  {row.source&&<small>知识切片：{seoText(row.source)}</small>}
+                  {row.coveredTitle&&<small>{row.coveredURL?<a href={row.coveredURL} target="_blank" rel="noopener noreferrer">{seoText(row.coveredTitle)} ↗</a>:seoText(row.coveredTitle)}</small>}
                 </details>
               </td>
-              <td data-label="PC 预估">{row.pc?.toLocaleString('zh-CN')??'—'}</td><td data-label="移动预估">{row.mobile?.toLocaleString('zh-CN')??'—'}</td></tr>
+              <td data-label="PC预估">{seoMetric(row.pc)}</td><td data-label="移动预估">{seoMetric(row.mobile)}</td></tr>
           })}</tbody>
         </table></div>
         <form className="term-filters seed-add" onSubmit={e=>{e.preventDefault();addSeeds()}}>
           <input aria-label="补充核心词" placeholder="补充核心词，多个词用逗号分隔" value={custom} maxLength={500} onChange={e=>setCustom(e.target.value)}/>
           <button disabled={!custom.trim()}><Plus size={15}/>添加</button>
         </form>
-        <small>{reuse?'选择未变，可直接查看已有研究。':custom.trim()?'请先添加输入的词，或清空输入框。':seeds.length?'将分别查询 '+seeds.length+' 个词，最多调用 '+seeds.length*6+' 次百度数据接口，并进行一次模型分析，可能产生费用。':'请至少选择一个核心词。'}</small>
+        <small>{reuse?'选择未变，可直接查看已有研究。':custom.trim()?'请先添加输入的词，或清空输入框。':seeds.length?'将分别查询'+seeds.length+'个词，最多调用'+seeds.length*6+'次百度数据接口，并进行一次模型分析，可能产生费用。':'请至少选择一个核心词。'}</small>
       </section>}
       {step==='analysis'&&<>
         <SeoOpportunities key={report.savedAt} report={report} busy={!!busy} onSave={updateOpportunities} onRanks={words=>updateOpportunities(undefined,words)}/>
         {noneSelected&&<small>请至少选择一个关键词，再查看搜索意图。</small>}
-        {report.campaign&&<details className="research-evidence"><summary>查询结果 · {candidates.length} 个去重词{report.demand?.failures?.length?' · 部分查询异常':''}<ChevronDown size={16}/></summary>
-          {report.demand?.coverage?.map((v:Row)=><small key={v.seed}>{v.seed} · 返回 {v.count} 个词{v.partial?' · 数据不完整':''}</small>)}
-          {report.demand?.note&&<small>{report.demand.note}</small>}
+        {report.campaign&&<details className="research-evidence"><summary>查询结果 · {candidates.length}个去重词{report.demand?.failures?.length?' · 部分查询异常':''}<ChevronDown size={16}/></summary>
+          {report.demand?.coverage?.map((v:Row)=><small key={v.seed}>{v.seed} · 返回{v.count}个词{v.partial?' · 数据不完整':''}</small>)}
+          {report.demand?.note&&<small>{seoText(report.demand.note)}</small>}
         </details>}
-        {report.demand?.expansions?.map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回 {item.count} 个长尾词，已合并去重。</small>)}
-        {!!expansionIdeas.length&&(report.demand?.expansions?.length||0)<3&&<details className="research-evidence"><summary>补充业务词 · {expansionIdeas.length} 个建议<ChevronDown size={16}/></summary><ExpansionIdeas key={report.savedAt} ideas={expansionIdeas} used={report.demand?.expansions?.length||0} onQuery={expandTerm}/></details>}
+        {report.demand?.expansions?.map((item:Row)=><small key={item.keyword}>「{item.keyword}」返回{item.count}个长尾词，已合并去重。</small>)}
+        {!!expansionIdeas.length&&(report.demand?.expansions?.length||0)<3&&<details className="research-evidence"><summary>补充业务词 · {expansionIdeas.length}个建议<ChevronDown size={16}/></summary><ExpansionIdeas key={report.savedAt} ideas={expansionIdeas} used={report.demand?.expansions?.length||0} onQuery={expandTerm}/></details>}
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
         {!!report.keywordClusters?.length&&<small>已选{indices.length}/{ranked.length}个意图，可多选。按业务匹配、增量机会和综合得分排序，待验证项需人工核对。</small>}
         {!!uncovered.length&&<small>未形成独立或合并意图的核心词：{uncovered.join('、')}。可返回查看查询结果，或补充业务需求。</small>}
         {ranked.length>8&&<div className="term-heading"><label className="term-search"><Search size={14}/><input type="search" aria-label="搜索意图" placeholder="搜索意图、产品或词" value={intentQuery} onChange={e=>{searchIntents(e.target.value);showIntents(8)}}/></label>
-          <small>{matchingIntents.length} 个结果</small></div>}
+          <small>{matchingIntents.length}个结果</small></div>}
         {matchingIntents.slice(0,intentLimit).map(result=>{
           const i=result.index;
           return <IntentGroup result={result} key={i} active={chosen.includes(i)} choose={()=>setChosen(chosen.includes(i)?chosen.filter(n=>n!==i):[...chosen,i])}/>;
         })}
-        {matchingIntents.length>intentLimit&&<button type="button" onClick={()=>showIntents(n=>n+8)}>查看更多意图 · 余 {matchingIntents.length-intentLimit} 个<ChevronDown size={14}/></button>}
+        {matchingIntents.length>intentLimit&&<button type="button" onClick={()=>showIntents(n=>n+8)}>查看更多意图 · 余{matchingIntents.length-intentLimit}个<ChevronDown size={14}/></button>}
         {!!ranked.length&&!indices.length&&<small>请选择需要规划的意图，或在下方补充业务需求重新分析。</small>}
         {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
       </>}
       {step==='sources'&&<>
-        <div className="term-heading"><strong>官网索引 · {report.planning?.pages?.length||0} 页</strong>
+        <div className="term-heading"><strong>官网索引 · {report.planning?.pages?.length||0}页</strong>
           <button type="button" onClick={()=>refreshPlanning(!!report.planning?.sources?.length)}>{report.planning?.sources?.length?'更新索引':'重新读取'}</button>
         </div>
         <SiteAudit report={report} indices={indices} keyword={keyword}/>
         <ChunkPicker chunks={chunks} selected={selected} change={setSelected} recheck={checkSupport}/>
       </>}
       {(step==='intent'||step==='sources')&&<>
-        {step==='intent'&&<details className="research-evidence"><summary>参考文章 · 已选 {picked.length} 篇<ChevronDown size={16}/></summary><section className="term-panel evidence-picker">
+        {step==='intent'&&<details className="research-evidence"><summary>参考文章 · 已选{picked.length}篇<ChevronDown size={16}/></summary><section className="term-panel evidence-picker">
           <div ref={pickerRef} className="term-heading"><strong>选择参考文章<span>可选</span></strong><small>按发布时间或更新时间筛选</small></div>
           <div className="launch-controls">
             <label>1. 选择信源<SelectFrame><select value={sourceId} onChange={e=>{setSourceId(e.target.value);setPeriod(0);setScope('related');setArticles(null);setGuides(false);setSiteNotice('');}}>
@@ -712,7 +714,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
           {picked.map(a=><div className="picked-source" key={a.id}><span>{a.title}</span><button type="button" disabled={!!suggestion} aria-label={'移除'+a.title} onClick={()=>setPicked(picked.filter(item=>item.id!==a.id))}><X size={14}/></button></div>)}
         </section></details>}
         {step==='sources'&&<section className="term-panel evidence-picker">
-          <div className="term-heading"><strong>已选参考文章<span>{picked.length} 篇</span></strong>
+          <div className="term-heading"><strong>已选参考文章<span>{picked.length}篇</span></strong>
             <button type="button" onClick={()=>{setEditRefs(true);go('intent')}}><ArrowLeft size={15}/>修改选择</button></div>
           {picked.map(a=><div className="reference-item" key={a.id}>
             <small>{a.sourceName||'参考文章'}</small>
@@ -724,7 +726,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         <section className="term-panel evidence-picker">
           <div className="term-heading"><strong>内容学习成果</strong>
             {step==='sources'&&!!picked.length&&<button disabled={!modelReady||!!suggestion} onClick={learn}><Sparkles size={15}/>重新学习</button>}</div>
-          {step==='sources'&&!!picked.length&&<small>仅在点击重新学习时调用模型，消耗 API 额度。</small>}
+          {step==='sources'&&!!picked.length&&<small>仅在点击重新学习时调用模型，消耗API额度。</small>}
           {notes&&different&&<small role="status">参考文章已变更，现有笔记尚未按新选择更新。可重新学习或手动编辑。</small>}
           {suggestion&&<div className="research-evidence"><strong>新建议</strong><p>{suggestion}</p><div className="evidence-tools"><button onClick={()=>{setNotes(suggestion);setLearnedIds(pickedIds);setSuggestion('');}}>替换现有笔记</button><button onClick={()=>setSuggestion('')}>保留原笔记</button></div></div>}
           <label><textarea aria-label="学习成果" rows={notes?8:3} value={notes} maxLength={2400} onChange={e=>{setNotes(e.target.value);if(different)setLearnedIds([])}} placeholder="学习后可在这里修改文章结构、关键词布局和表达建议，也可直接填写。"/></label>
@@ -733,7 +735,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         </section></details>
         {!modelReady&&<p>请先在设置中配置文稿生成服务。</p>}
         </>}
-      {step==='plan'&&<details className="research-evidence match-history"><summary>已确认依据 · {selected.length} 条切片 · {picked.length} 篇参考文章{notes?' · 含学习成果':''}<ChevronDown size={15}/></summary>
+      {step==='plan'&&<details className="research-evidence match-history"><summary>已确认依据 · {selected.length}条切片 · {picked.length}篇参考文章{notes?' · 含学习成果':''}<ChevronDown size={15}/></summary>
           {chunks.filter(t=>selected.includes(t.id)).map(t=><p key={t.id}>{t.title}</p>)}
           {picked.map(a=><div className="reference-item" key={a.id}>
             <small>{a.sourceName||'参考文章'}</small>
@@ -746,7 +748,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         error={problem}/>}
       {step==='board'&&<SeoBoard key={calendarTarget?JSON.stringify(calendarTarget):board?.id} calendarTarget={calendarTarget} onScheduleChange={onScheduleChange} onOpenTask={onOpenTask} onConfirmed={setBoard} initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}
       {stageIndex>0&&step!=='board'&&<>
-        {!!report.dialogue?.length&&<details className="research-evidence"><summary>补充要求 · {report.dialogue.length} 条<ChevronDown size={16}/></summary><section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section></details>}
+        {!!report.dialogue?.length&&<details className="research-evidence"><summary>补充要求 · {report.dialogue.length}条<ChevronDown size={16}/></summary><section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section></details>}
         {stageIndex>1&&<div className="brief-actions">
           {step==='plan'&&<button type="button" disabled={clean||!!problem} onClick={()=>void run('正在保存规划…',async()=>{await saveNotes();await persist();})}>{clean?'规划已保存':'保存规划'}</button>}
           <button className="launch-primary" disabled={!!suggestion||!!feedback.trim()||!indices.length||(stageIndex>=3&&(!selected.length||!!suggestion))||(step==='plan'&&!!problem)} onClick={nextStep}>

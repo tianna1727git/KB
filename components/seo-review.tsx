@@ -3,6 +3,7 @@ import {useMemo,useState,useEffect,useRef} from 'react';
 import {Check,ChevronDown,ArrowUpRight} from 'lucide-react';
 import {today,official,type Board,type Work} from '../lib/studio/seo-board';
 import {opportunityRows,categoryLabels} from '../lib/studio/seo-opportunities.mjs';
+import {noData,seoMetric,seoText} from './seo-display';
 import {backlinkTasks,hasReviewData,parseReviewId,reviewCalibration,reviewEvents,reviewIssue,reviewOutcome,reviewTargets,reviewWindows} from '../lib/studio/seo-review.mjs';
 import './seo-review.css';
 
@@ -13,8 +14,8 @@ type Props={
   onSave?:()=>void;
 };
 type Target=ReturnType<typeof reviewTargets>[number];
-const metrics=[['rank','主词平均排名'],['clicks','自然点击'],['uv','自然 UV'],['conversions','转化数'],['pv','自然 PV']] as const;
-const format=(value?:string|number|null)=>value==null||value===''?'—':Number(value).toLocaleString('zh-CN');
+const metrics=[['rank','主词平均排名'],['clicks','自然点击'],['uv','自然UV'],['conversions','转化数'],['pv','自然PV']] as const;
+const format=(value?:string|number|null)=>value==null||value===''?noData:seoMetric(Number(value));
 
 function ReviewRow({board,work,target,onChange,onSave,focus,now}:Props & {work:Work;target:Target;now:string}){
   const windows=reviewWindows(work,now);
@@ -55,11 +56,11 @@ function ReviewRow({board,work,target,onChange,onSave,focus,now}:Props & {work:W
     onChange(work,{reviews:{...work.reviews,links}});
   }
   const latest=windows.filter(w=>w.completed).at(-1);
-  const summary=!work.published?'登记发布':todo.length?'待补内链 '+todo.length:due.length?'待复盘 '+due.length:next?next.date+' 复盘':'已复盘';
+  const summary=!work.published?'登记发布':todo.length?'待补内链'+todo.length:due.length?'待复盘'+due.length:next?next.date+'复盘':'已复盘';
   return <div className="sr-article" ref={ref} data-active={open}>
     <button type="button" className="sr-toggle" aria-expanded={open} onClick={()=>toggle(!open)}>
-      <span>{work.article.title}<small>{work.published?'发布 '+work.published:'计划 '+work.date}
-        {latest&&' · 第 '+latest.period+' 天 UV '+format(latest.values.uv)}</small></span>
+      <span>{work.article.title}<small>{work.published?'发布'+work.published:'计划'+work.date}
+        {latest&&' · 第'+latest.period+'天UV'+format(latest.values.uv)}</small></span>
       <span>{summary}</span><ChevronDown aria-hidden size={16}/>
     </button>
     {open&&<div className="sr-content">
@@ -85,17 +86,17 @@ function ReviewRow({board,work,target,onChange,onSave,focus,now}:Props & {work:W
       {editable&&selection&&<div className="sr-performance">
         <div className="term-filters" role="group" aria-label="复盘周期">
           {windows.map(w=><button type="button" key={w.period} aria-pressed={selection.period===w.period}
-            onClick={()=>choose(w.period)}>{w.completed&&<Check size={14}/>}<span>第 {w.period} 天</span><span>{w.status}</span></button>)}
+            onClick={()=>choose(w.period)}>{w.completed&&<Check size={14}/>}<span>第{w.period}天</span><span>{w.status}</span></button>)}
         </div>
-        <small>百度自然搜索 · {selection.start} 至 {selection.end}{!selection.ready&&<span> · {selection.date} 起可录入</span>}</small>
+        <small>百度自然搜索 · {selection.start}至{selection.end}{!selection.ready&&<span> · {selection.date}起可录入</span>}</small>
         <div className="sr-target">
-          <span>主词 · {target.primary||'—'}{target.target&&'（目标 '+target.target+'）'}</span>
-          <span>预计点击 {format(target.forecastClicks)}</span>
-          <span>预计 UV {format(target.forecastUV)}</span>
-          <span>达标 UV {format(target.targetUV)}</span>
+          <span>主词 · {seoText(target.primary)||noData}{target.target&&'（目标'+target.target+'）'}</span>
+          <span>预计点击{format(target.forecastClicks)}</span>
+          <span>预计UV{format(target.forecastUV)}</span>
+          <span>达标UV{format(target.targetUV)}</span>
         </div>
         {target.months.length>1&&<small>关键词跨月，暂不合计。请按单月对照。</small>}
-        {(!!target.shared||!!target.missing)&&<small>可预测 {target.measured} 词 · 缺少数据 {target.missing} 词 · 已分配给其他页面 {target.shared} 词</small>}
+        {(!!target.shared||!!target.missing)&&<small>可预测{target.measured}词 · 缺少数据{target.missing}词 · 已分配给其他页面{target.shared}词</small>}
         {selection.ready&&<>
           <div className="sr-metrics">
             {metrics.map(([key,label])=><label key={key}>{label}
@@ -107,17 +108,17 @@ function ReviewRow({board,work,target,onChange,onSave,focus,now}:Props & {work:W
           {problem?<small role="alert">{problem}</small>:outcome&&<>
             <div className="sr-results" aria-live="polite">
               {outcome.rankMet!=null&&<span>排名{outcome.rankMet?'已达标':'未达标'}</span>}
-              {outcome.delta!=null&&<span>UV 较预估 {outcome.delta>0?'+':''}{format(outcome.delta)}</span>}
-              {outcome.completion!=null&&<span>UV 达成 {outcome.completion}%</span>}
-              {outcome.conversion!=null&&<span>转化 / UV {outcome.conversion}%</span>}
-              {outcome.visitors!=null&&<span>UV / 点击 {outcome.visitors}%</span>}
+              {outcome.delta!=null&&<span>UV较预估{outcome.delta>0?'+':''}{format(outcome.delta)}</span>}
+              {outcome.completion!=null&&<span>UV达成{outcome.completion}%</span>}
+              {outcome.conversion!=null&&<span>转化/UV{outcome.conversion}%</span>}
+              {outcome.visitors!=null&&<span>UV/点击{outcome.visitors}%</span>}
             </div>
             {outcome.advice&&<small>{outcome.advice}</small>}
           </>}
         </>}
         {windows.some(w=>w.completed)&&<details><summary>查看各期表现<ChevronDown size={14}/></summary><div className="sr-history">
-          <table aria-label="每 30 天复盘对比"><thead><tr><th>周期</th><th>主词排名</th><th>点击</th><th>UV</th><th>转化</th></tr></thead>
-            <tbody>{windows.filter(w=>w.ready).map(w=><tr key={w.period}><td>{w.period} 天</td>
+          <table aria-label="每30天复盘对比"><thead><tr><th>周期</th><th>主词排名</th><th>点击</th><th>UV</th><th>转化</th></tr></thead>
+            <tbody>{windows.filter(w=>w.ready).map(w=><tr key={w.period}><td>{w.period}天</td>
               {['rank','clicks','uv','conversions'].map(k=><td key={k}>{format(w.values[k])}</td>)}
             </tr>)}</tbody></table>
         </div></details>}
@@ -138,16 +139,16 @@ export function SeoReview(props:Props){
   const published=active.filter(({work})=>work.published).length;
   const due=events.filter(e=>!e.completed&&e.date<=now).length;
   const selected=parseReviewId(focus);
-  return <section className="sr-review" aria-label="SEO 发布与复盘">
-    <div className="sb-line"><span>已发布 {published}/{active.length} 篇 · 到期任务 {due}</span>
-      <small>登记上线后，自动安排第 30、60、90 天复盘。</small>
+  return <section className="sr-review" aria-label="SEO发布与复盘">
+    <div className="sb-line"><span>已发布{published}/{active.length}篇 · 到期任务{due}</span>
+      <small>登记上线后，自动安排第30、60、90天复盘。</small>
     </div>
     {cohorts.length>0&&<details className="sr-calibration">
-      <summary>校准参考 · UV / 点击<ChevronDown size={14}/></summary>
+      <summary>校准参考 · UV/点击<ChevronDown size={14}/></summary>
       {cohorts.map(c=><div className="sb-line" key={c.category}>
-        <span>{categoryLabels[c.category as keyof typeof categoryLabels]} · {c.pages} 页 · {c.count} 个周期</span>
-        <span>预设 {c.expected}% · 实际 {c.rate}%</span>
-        <small>{c.rate>100?'请核对点击与 UV 口径':c.pages<2?'建议积累更多同类页面':'可在设置中复核参数'}</small>
+        <span>{categoryLabels[c.category as keyof typeof categoryLabels]} · {c.pages}页 · {c.count}个周期</span>
+        <span>预设{c.expected}% · 实际{c.rate}%</span>
+        <small>{c.rate>100?'请核对点击与UV口径':c.pages<2?'建议积累更多同类页面':'可在设置中复核参数'}</small>
       </div>)}
       <small>仅统计同类词、数据完整的页面，按点击量加权。历史预估保持不变。</small>
     </details>}

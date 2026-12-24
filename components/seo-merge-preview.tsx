@@ -80,7 +80,7 @@ export function MergePreview({selected,initial,keyword,report,names,cancel,confi
       <label>搜索意图<textarea rows={2} value={draft.intent} onChange={e=>edit('intent',e.target.value)}/></label>
       {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}
     </div>:<p role="status">请至少选择两篇。</p>}
-    <footer><small aria-live="polite">{joined&&sources.length+' 篇合为 1 篇 · '+words.length+' 个关键词'}</small>
+    <footer><small aria-live="polite">{joined&&sources.length+'篇合为1篇 · '+words.length+'个关键词'}</small>
       <div className="plan-tools"><button type="button" onClick={cancel}>取消</button>
         <button type="button" className="launch-primary" disabled={!joined||!!issue}
           onClick={()=>{if(joined&&!issue)confirm(joined,ids);}}>确认合并</button>

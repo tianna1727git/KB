@@ -61,7 +61,7 @@ test('selected terms, existing optimisation, action guidance and internal link t
   assert.equal(planError(saved,0,topic,report),'');
   const [first,second]=saved.items;
   assert.deepEqual(first.placement,{mode:'优化',url});
-  assert.match(first.strategy.actions,/第 12 名/);
+  assert.match(first.strategy.actions,/第12名/);
   assert.ok(!first.strategy.links.some(l=>l.url===url));
   assert.ok(second.strategy.links.some(l=>l.url===url));
   assert.ok(second.strategy.links.some(l=>l.reverse&&l.targetId));
