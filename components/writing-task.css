@@ -82,3 +82,11 @@
  .inna-task .writing-wait{animation:writing-wait-turn 1s linear infinite}
 }
 @media(prefers-reduced-motion:reduce){.inna-task .writing-wait{animation:none}}
+
+.inna-task .writing-geo-tag { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.inna-task .writing-geo-summary {
+ display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px 16px;
+ margin:16px 0; font-size:14px; line-height:22px;
+}
+.inna-task .writing-geo-summary dt { color:var(--muted); }
+.inna-task .writing-geo-summary dd { margin:0; color:var(--ink); overflow-wrap:anywhere; }
