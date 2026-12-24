@@ -30,7 +30,9 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 6c73ff567f0965472b44c7ce6a2b99556bb5e8de ||
+[[ "$previous" == 34b5fa9bda22fd86a5430709935cfe83fb53a390 ||
+   "$previous" == b109ae16e87fda5d1b0249c21a80f15f4707b20a ||
+   "$previous" == 6c73ff567f0965472b44c7ce6a2b99556bb5e8de ||
    "$previous" == 35e81bd2aed87229e568888925e809fe666c9267 ||
    "$previous" == 3f4b457993036902d4e62d5c476e90bd0a64a45e ||
    "$previous" == 52660ef7220cbe23e07aa4313d002461cd139ecd ||
@@ -115,5 +117,5 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
-echo 'SEO core keywords, related terms and pagination updated. Refresh https://stage.tianna.net.cn/ and sign in to Payo.'
+echo 'SEO keyword discovery, research and content planning updated. Refresh https://stage.tianna.net.cn/ and sign in to Payo.'
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
