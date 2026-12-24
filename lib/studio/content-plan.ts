@@ -7,6 +7,7 @@ type Row=Record<string,any>;
 export const kinds=['主题指南','专题文章','常见问题'] as const;
 export const priorities=['高','中','低'] as const;
 export type Placement={mode:'新增'|'优化'|'保留';url:string};
+export type PlanReader={id:string;name:string;title:string};
 export type GeoTopic={
   id:string; cluster:string; question:string; relation:string; dependsOn:string[]; type:string;
   title:string; priority:typeof priorities[number]; channel:string; reason:string; product:string;
@@ -17,12 +18,24 @@ export type GeoTopic={
 export type Article={
   geo?:GeoTopic;
   placement?:Placement;
+  readerId?:string;
   id:string; groups:number[]; title:string; keywords:string; reason:string; intent?:string;
   kind:typeof kinds[number]; priority:typeof priorities[number]; included:boolean;
 };
 export type Plan={estimates?:{factor:string;depth:string};groups:number[]; items:Article[]; current:string};
 export const normalize=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\s，。！？、,.!?]+/g,'');
 export const terms=(s:string)=>Array.from(new Set(s.split(/[、,，\n]/).map(t=>t.trim()).filter(Boolean)));
+
+// A campaign may address several readers, but each brief has one primary reader.
+function primaryReader(readers:PlanReader[],text:string,readerId?:string){
+  if(!readers.length)return {};
+  const assigned=readers.find(r=>r.id===readerId);
+  const match=assigned||readers.find(r=>{
+    const role=r.title.replace(/^(?:出海)?企业|(?:经营)?负责人$|主理人$/g,'');
+    return (r.name&&text.includes(r.name))||(role.length>=2&&text.includes(role));
+  });
+  return {readerId:(match||readers[0]).id};
+}
 
 // Keep topic names, search terms and publishable headlines distinct.
 const titleKey=(s:string)=>normalize(s).replace(/[\p{P}\p{S}]/gu,'');
@@ -111,6 +124,7 @@ export function combine(items:Article[]):Article{
 }
 export function propose(report:Row,keyword:string,groups:number[]):Plan{
   const items:Article[]=[];
+  const readers:PlanReader[]=report.campaign?.readers||[];
   for(const index of groups){
     const group=report.keywordClusters?.[index]||{};
     const relevant=(term:string)=>!!term&&!(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
@@ -129,6 +143,7 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
         ?draftTitle(keyword,focus,topic.readerProblem||'',group.name||''):raw;
       const grade=report.demand?.keywords?.find((r:Row)=>r.keyword===focus)?.fit?.grade;
       const item:Article={id:index+':'+pos,groups:[index],title,
+        ...primaryReader(readers,[title,topic.readerProblem].join(' '),topic.readerId),
         kind:/常见问题|FAQ|问答/i.test(title)?'常见问题':pos?'专题文章':'主题指南',
         priority:grade==='A'?'高':grade==='C'?'低':'中',
         reason:[title!==raw?'编辑建议，需核对搜索需求。':'',topic.readerProblem,topic.newContentNeeded||topic.reason||topic.angle||group.reason||'围绕该搜索意图单独展开。'].filter(Boolean).join(' · ').slice(0,300),
@@ -156,7 +171,7 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
       }
     });
   }
-  if(!report.planning)items.push(...seriesOptions(keyword,items).slice(0,Math.max(0,50-items.length)));
+  if(!report.planning)items.push(...seriesOptions(keyword,items,readers).slice(0,Math.max(0,50-items.length)));
   return {groups,items,current:items.find(a=>a.included)?.id||''};
 }
 // Keep the selection with the editable topic, never infer it again on the calendar.
@@ -178,6 +193,7 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
     if(factor!==''&&(!numeric(factor)||+factor<=0)||depth!==''&&(!numeric(depth)||+depth<1))return 'PV 换算系数需大于 0，人均浏览量不能低于 1';
   }
   const titles=new Set<string>(),ids=new Set<string>();
+  const readers:PlanReader[]=report.campaign?.readers||[];
   for(const a of plan.items){
     if(!a||typeof a.id!=='string'||!a.id||a.id.length>60||ids.has(a.id)||typeof a.included!=='boolean'||
       !Array.isArray(a.groups)||!a.groups.length||a.groups.length>plan.groups.length||!a.groups.every(n=>plan.groups.includes(n))||
@@ -189,6 +205,7 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
       if(!['新增','优化','保留'].includes(mode)||typeof url!=='string'||url.length>2048||(mode==='新增'?!!url:!official(url)))return '「'+a.title+'」：优化或保留时，请提供 payoneer.cn 官网原文链接。';
     }
     if(typeof a.title!=='string'||(a.included&&!normalize(a.title))||a.title.length>200)return '请填写文章标题，最多200字';
+    if((a.readerId!==undefined||a.included&&readers.length>1)&&!readers.some(r=>r.id===a.readerId))return '「'+a.title+'」：请从本系列的目标读者中选择一位主读者。';
     if(typeof a.keywords!=='string'||a.keywords.length>800||((!report.planning||a.included)&&!terms(a.keywords).length))return '请填写覆盖关键词，最多800字';
     if(a.included&&a.intent&&isQuoteOnly(a.intent,topic))return '请将搜索意图改为具体业务问题。';
     if(a.included&&titles.has(normalize(a.title)))return '已选标题重复，请修改或合并选题';
@@ -217,7 +234,7 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
   return '';
 }
 
-export function seriesOptions(keyword:string,items:Article[]):Article[]{
+export function seriesOptions(keyword:string,items:Article[],readers:PlanReader[]=[]):Article[]{
   if(!items.length||!sourcing(keyword)||!/支付|付款|跨境直采|采购|跨境采购/.test(keyword))return [];
   const axes=[
     ...coverage.filter(x=>['账户选型','付款方式','结算币种','换汇成本','开通资格'].includes(x.name))
@@ -228,6 +245,7 @@ export function seriesOptions(keyword:string,items:Article[]):Article[]{
   return (narrow.length&&!/^(1688)(跨境)?(支付|付款|采购|跨境直采)$/.test(normalize(keyword))?narrow:axes)
     .filter(x=>!items.some(a=>a.title===x.title||x.pattern.test(a.title)))
     .map(x=>({id:'series:'+axes.indexOf(x),groups:[items[0].groups[0]],title:x.title,keywords:x.title.split(/[：，]/)[0],
+      ...primaryReader(readers,x.title),
       reason:x.reason,kind:'专题文章' as const,priority:'中' as const,included:false}))
     .filter(x=>!items.some(a=>a.id===x.id));
 }

@@ -4,7 +4,7 @@ import {ChevronDown,ChevronLeft,Plus,CalendarDays} from 'lucide-react';
 import './writing-home.css';
 import {sidebarMotion} from './sidebar-springs';
 
-type Event={id:string;title:string;date:string;taskId?:string;status:string;overdue:boolean;locked:boolean;updated:string;channel?:string};
+type Event={id:string;title:string;audience?:string;date:string;taskId?:string;status:string;overdue:boolean;locked:boolean;updated:string;channel?:string};
 type Series={id:string;keyword:string;audience?:string;confirmed:boolean;events:Event[];taskType?:'GEO'|'SEO'};
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string;
  writingBrief?:{boardId?:string;boardItem?:string};schedule?:Event&{board:string};};
@@ -24,7 +24,7 @@ function combineTasks(tasks:Task[],boards:Series[]){
    const writing=e.taskId&&byId.get(e.taskId);
    const state=e.locked?'done':e.overdue||e.status==='需处理'?'failed':'waiting';
    scheduled.set(key,{...(writing||{}),id:e.taskId||'scheduled:'+key,state,
-    title:writing?writing.title:e.title,keyword:b.keyword,platform:e.channel||'官网',audience:b.audience,taskType:b.taskType||'SEO',
+    title:writing?writing.title:e.title,keyword:b.keyword,platform:e.channel||'官网',audience:e.audience||b.audience,taskType:b.taskType||'SEO',
     updated:e.updated,schedule:{...e,board:b.id}});
   }
  }

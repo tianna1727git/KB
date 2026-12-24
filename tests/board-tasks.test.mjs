@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {writingAudience} from '../lib/studio/article-reader.mjs';
 import {boardList,writingLinks,insertWritingTask} from '../lib/studio/board-tasks.mjs';
 
 function fixture(){
@@ -79,4 +80,27 @@ test('an owner-scoped revision check claims exactly one root task; generated chi
  assert.deepEqual((await boardList(db,'a','2026-12-24',tasks))[0].events,board.events);
  sql.exec("UPDATE studio_records SET kind='deleted-task' WHERE kind='task'");
  assert.equal(start('replacement'),1);
+});
+
+test('a scheduled article and its writing brief use only its own saved reader',async()=>{
+ const {db,add,campaign}=fixture();
+ const readers=[
+  {id:'ops',name:'Chloe',title:'运营负责人',goals:'处理订阅扣款问题'},
+  {id:'fin',name:'Grace',title:'财务负责人',goals:'核对团队账单'}
+ ];
+ const saved={...campaign,report:{campaign:{topic:campaign.keyword,readers}},audience:'运营和财务',
+  items:campaign.items.slice(0,2).map((w,i)=>({...w,article:{...w.article,readerId:readers[1-i].id}}))};
+ add('board','seoBoard',saved,'2026-12-23');
+ const [row]=await boardList(db,'a','2026-12-23');
+ assert.deepEqual(row.events.map(e=>e.audience),['Grace｜财务负责人','Chloe｜运营负责人']);
+ assert.ok(!JSON.stringify(row).includes('核对团队账单'));
+ const focus=writingAudience(saved,saved.items[0].article);
+ assert.equal(focus.audience,row.events[0].audience);
+ assert.deepEqual(focus.campaign.readers,[readers[1]]);
+ assert.equal(focus.persona.goals,'核对团队账单');
+ assert.equal(saved.report.campaign.readers.length,2);
+ assert.throws(()=>writingAudience(saved,{readerId:'other'}),/主读者/);
+ assert.throws(()=>writingAudience(saved,{}),/主读者/);
+ assert.equal(writingAudience({report:{},audience:'原读者'},{}).audience,'原读者');
+ assert.equal(writingAudience({report:{campaign:{readers:[readers[0]]}}},{}).persona.id,'ops');
 });

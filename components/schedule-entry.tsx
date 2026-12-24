@@ -6,10 +6,10 @@ import {shortDay,sortedWork} from './schedule-setup';
 import {UIFeedback} from './ui-feedback';
 
 type Props={
- item:Work;items:Work[];status:string;keyword:string;target?:string;busy:string;error:string;
+ item:Work;items:Work[];status:string;keyword:string;reader?:string;target?:string;busy:string;error:string;
  onClose:()=>void;onChange:(items:Work[])=>void;onTask?:()=>void;onBrief?:()=>void;openTask?:()=>void;
 };
-export function ScheduleEntry({item,items,status,keyword,target,busy,error,onClose,onChange,onTask,onBrief,openTask}:Props){
+export function ScheduleEntry({item,items,status,keyword,reader,target,busy,error,onClose,onChange,onTask,onBrief,openTask}:Props){
  const dialog=useRef<HTMLDialogElement>(null);
  const [date,setDate]=useState(target||item.date),[following,shift]=useState(false),[swap,exchange]=useState('');
  const [problem,warn]=useState('');
@@ -42,6 +42,7 @@ export function ScheduleEntry({item,items,status,keyword,target,busy,error,onClo
   <div className="sb-drawer-body">
    <div><h3 id="release-title">{article.title}</h3><small>{mode} · {geo?geo.type:article.kind} · {status}</small></div>
    <dl className="intent-info">
+    {reader&&<><dt>主读者</dt><dd>{reader}</dd></>}
     {geo?<><dt>主提示词</dt><dd>{keyword}</dd>
       <dt>子问题</dt><dd>{geo.question}</dd>
       <dt>发布渠道</dt><dd>{geo.channel}</dd>

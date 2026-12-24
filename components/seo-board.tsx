@@ -4,6 +4,7 @@ import {ChevronDown,ChevronRight,LoaderCircle,ArrowLeft,Check,RotateCcw} from 'l
 import {ContentCalendar,type Entry} from './content-calendar';
 import {conflictDates,moveDate} from '../lib/studio/schedule';
 import {forecast,issue,dependencyIssue,official,publishedURL,today,plus,day,type Board,type Work} from '../lib/studio/seo-board';
+import {articleReader,readerLabel} from '../lib/studio/article-reader.mjs';
 import {planFit} from '../lib/studio/plan-fit.mjs';
 import {holidays} from '../lib/studio/publication-days.mjs';
 import {PlacementChoice} from './plan-placement';
@@ -189,7 +190,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
  }
  async function write(w:Work){
   const v=changed?await save():b,article=v.items.find(i=>i.article.id===w.article.id)!;
-  const task=await request('createTask',{...ref(v,article),topic:article.brief!.title,audience:v.audience,platform:'官网',
+  const task=await request('createTask',{...ref(v,article),topic:article.brief!.title,audience:readerLabel(articleReader(v.report.campaign,article.article))||v.audience,platform:'官网',
     writingRules:[...(v.report.dialogue||[]).map((t:Row)=>t.user),article.article.geo&&
       '按'+article.article.geo.channel+'的文章体例写作，开篇回答本篇子问题。学习笔记只参考结构和表达，不作为事实依据，不复制原文。',article.brief!.requirements].filter(Boolean).join('\n'),
     confirmedBrief:article.brief,autoProduce:true,titleSelection:true});
@@ -253,7 +254,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
    })}><ArrowLeft size={15}/>全部系列</button>}
    <span><span className="inna-task-kind" data-kind={geo?'GEO':'SEO'}>{geo?'GEO':'SEO'}</span><b>{b.keyword}</b>
     <small>{geo?[items.length+' 个子问题','新增 '+count('新增')+' 篇','优化 '+count('优化')+' 篇',b.audience,b.report.geo?.stage].filter(Boolean).join(' · '):
-     <>{items.length} 篇内容 · 新增 {count('新增')} · 优化 {count('优化')}{count('保留')?' · 保留 '+count('保留'):''}</>}</small></span>
+     <>{items.length} 篇内容{b.report.campaign?.readers?.length>1?' · '+b.report.campaign.readers.length+' 类读者':''} · 新增 {count('新增')} · 优化 {count('优化')}{count('保留')?' · 保留 '+count('保留'):''}</>}</small></span>
    {confirmed&&!showSetup&&!preview&&<div className="term-filters">{[1,0,2].map(i=>
      <button key={i} aria-pressed={tab===i} onClick={()=>{view(i);remember(undefined);welcomeSet(false);msg('')}}>{geo&&i===2?'发布记录':views[i]}</button>)}</div>}
    {changed&&!preview&&!reviewing&&!legacy&&<button className="launch-primary" disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();msg('修改已保存')})}>保存修改</button>}
@@ -310,6 +311,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
      <button className="launch-primary" disabled={!!blocked} onClick={()=>confirm(preview)}>{confirmed?'确认更新排期':'确认并加入日历'}</button>
    </div>}
    {current&&<ScheduleEntry key={current.article.id} item={current} items={shown.items} keyword={b.keyword}
+     reader={readerLabel(articleReader(b.report.campaign,current.article))}
      busy={progress} error={err} status={preview?'排期预览':stateFor(current,currentTask)} onClose={()=>inspect('')}
      onChange={v=>changeDates(v)} onTask={!preview?()=>locate(current.article.id):undefined}
      openTask={!preview&&currentTask&&onOpenTask?()=>onOpenTask(currentTask.id):undefined}
@@ -325,10 +327,12 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
     <small>{modelReady?'逐篇调用模型并保存，会消耗模型额度。失败后可单独重试。':'请先配置模型服务。'}</small>
     {queue.map(w=>{
      const id=w.article.id,t=tasks.find(t=>t.item===id),topic=w.article.geo;
+     const reader=articleReader(b.report.campaign,w.article);
      return <section id={'sb-'+id} className="term-panel" key={id} data-focus={focus===id}>
       <div className="sb-line"><label className="intent-choice"><input type="checkbox" checked={picked.includes(id)&&pendingBrief.includes(w)} disabled={!pendingBrief.includes(w)}
        onChange={()=>pick(picked.includes(id)?picked.filter(k=>k!==id):[...picked,id])}/>{w.article.title}</label>
        <small>{topic&&topic.type+' · '}{w.mode} · {failed.includes(id)?'生成失败':stateFor(w,t)}</small></div>
+      {reader&&<small>主读者 · {readerLabel(reader)}</small>}
       {topic&&<dl className="intent-info">
        <dt>子问题</dt><dd>{topic.question}</dd>
        <dt>发布渠道</dt><dd>{topic.channel}</dd>

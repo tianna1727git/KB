@@ -1,12 +1,12 @@
 'use client';
 import {coverage,hub,product,sourcing} from '../lib/studio/sourcing-editorial.mjs';
 import {useState} from 'react';
-import {MergePreview,KeywordFields} from './seo-merge-preview';
+import {MergePreview,KeywordFields,ReaderChoice} from './seo-merge-preview';
 import {invalidCore} from '../lib/studio/campaign.mjs';
 import {planFit,suggestedTerms} from '../lib/studio/plan-fit.mjs';
 import {ArrowUpRight,ChevronDown,Ellipsis,Plus} from 'lucide-react';
 import {PlanForecast,PlacementChoice} from './plan-placement';
-import {titleReview,seriesOptions,placementFor,kinds,priorities,terms,type Article,type Plan} from '../lib/studio/content-plan';
+import {titleReview,seriesOptions,placementFor,kinds,priorities,terms,type Article,type Plan,type PlanReader} from '../lib/studio/content-plan';
 import {UIFeedback} from './ui-feedback';
 
 function Choice({label,value,options,change}:{label:string;value:string;options:readonly string[];change:(v:string)=>void}){
@@ -34,10 +34,11 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
   const [newTopic,setNewTopic]=useState('');
   const [mergeIds,setMergeIds]=useState<string[]|null>(null);
   const selected=plan.items.filter(a=>a.included);
+  const readers:PlanReader[]=report.campaign?.readers||[];
   const coverageCount=new Set(selected.flatMap(a=>terms(a.keywords).filter(w=>!invalidCore(w,keyword)))).size;
   const reviews=plan.items.map(a=>titleReview(a,selected,keyword,report));
   const fits=new Map(plan.items.map(a=>[a,planFit(a,keyword,report)]));
-  const suggestions=seriesOptions(keyword,plan.items).map(a=>{
+  const suggestions=seriesOptions(keyword,plan.items,readers).map(a=>{
     const terms=suggestedTerms(a,keyword,report);
     return terms.length?{...a,keywords:terms.join('、')}:a;
   }).filter(a=>planFit(a,keyword,report).verified);
@@ -67,6 +68,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
         {selected.length>=2&&<button type="button" onClick={()=>setMergeIds(selected.map(a=>a.id))}>合并选题</button>}
       </div>
     </div>
+    {readers.length>1&&<small>主读者分布 · {readers.map(r=>r.title+' '+selected.filter(a=>a.readerId===r.id).length+' 篇').join(' · ')}</small>}
     <div className="plan-row plan-inventory">
       <small>已核对 {report.planning?.pages.length||0} 个官网页面{sourcing(keyword)&&'及 1688 专题目录'}。只为新增和优化的文章排期。</small>
       {refresh&&<div className="plan-tools"><button type="button" onClick={()=>refresh(false)}>重新读取</button>
@@ -120,8 +122,9 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
               let serial=1;
               while(plan.items.some(i=>i.id==='manual:'+serial))serial++;
               const id='manual:'+serial;
+              const readerId=list.find(a=>a.included&&a.readerId)?.readerId||readers[0]?.id;
               setNewTopic(id);
-              update([...plan.items,{id,groups:[n],title:'',keywords:([report.keywordClusters?.[n]?.coreKeyword,keyword].find(w=>w&&!invalidCore(w,keyword))||'').slice(0,800),kind:'专题文章',priority:'中',reason:'手动新增',included:true}],id,true);
+              update([...plan.items,{id,readerId,groups:[n],title:'',keywords:([report.keywordClusters?.[n]?.coreKeyword,keyword].find(w=>w&&!invalidCore(w,keyword))||'').slice(0,800),kind:'专题文章',priority:'中',reason:'手动新增',included:true}],id,true);
             }}><Plus size={14}/>新增选题</button>
           </div>
         </div>
@@ -130,6 +133,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
           const {error:issue,tips,suggestion}=reviews[plan.items.indexOf(a)];
           const words=terms(a.keywords),clean=words.filter(t=>!invalidCore(t,keyword));
           const fit=fits.get(a)!;
+          const reader=readers.find(r=>r.id===a.readerId);
           const {core,product:service,site}=fit;
           const alternative=!fit.verified?suggestedTerms(a,keyword,report)[0]:'';
           return <div key={a.id} className="plan-item">
@@ -140,6 +144,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
             </div>
           </div>
           <dl className="intent-info plan-info">
+            {readers.length>1&&<><dt>主读者</dt><dd>{reader?reader.name+'｜'+reader.title:'请在「编辑选题」中选择主读者'}</dd></>}
             <dt>核心词</dt><dd>{core||'待填写'}</dd>
             {a.intent&&<><dt>搜索意图</dt><dd>{a.intent}</dd></>}
             <dt>关联产品</dt><dd>{service?.url?<a className="intent-official" href={service.url} target="_blank" rel="noopener noreferrer">{service.title}<ArrowUpRight className="plan-external" size={14} aria-hidden="true"/></a>:
@@ -171,6 +176,7 @@ export function PlanEditor({report,keyword,plan,change,names,error,refresh}:{ref
             <summary>编辑选题 · {terms(a.keywords).length}个关键词<ChevronDown size={15}/></summary>
             <div className="plan-fields">
               <label>文章标题<input aria-invalid={!!issue} maxLength={200} value={a.title} placeholder="请输入" onChange={e=>patch(a,{title:e.target.value})}/></label>
+              <ReaderChoice readers={readers} value={a.readerId} change={readerId=>patch(a,{readerId})}/>
               <KeywordFields value={a.keywords} change={keywords=>patch(a,{keywords})}/>
               {a.intent!==undefined&&<label>搜索意图<textarea rows={2} maxLength={300} value={a.intent} onChange={e=>patch(a,{intent:e.target.value})}/></label>}
               <div className="plan-options">

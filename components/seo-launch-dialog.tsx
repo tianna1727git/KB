@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {CircleHelp, ArrowUp, ArrowLeft, Bookmark, Plus, ChevronLeft, ChevronRight, ChevronDown, Square, ArrowRight, Search, Sparkles, X} from 'lucide-react';
 import './seo-launch-dialog.css';
@@ -7,6 +7,7 @@ import {SeoBoard} from './seo-board';
 import type {Board} from '../lib/studio/seo-board';
 import {PlanEditor} from './seo-plan-editor';
 import {invalidCore,screenCoreRows} from '../lib/studio/campaign.mjs';
+import {readerLabel} from '../lib/studio/article-reader.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
 import {spring} from './sidebar-springs';
@@ -22,7 +23,7 @@ function TopicHelp(){
         <CircleHelp size={16} aria-hidden="true"/>
       </button>
     </div>
-    <div className="topic-help-text" id="topic-help-text" hidden={!open}>提交后，模型会根据主题和目标读者推荐核心词。选好词并开始研究后，才会查询百度数据。</div>
+    <div className="topic-help-text" id="topic-help-text" hidden={!open}>可选择多类读者。系统会根据主题和不同读者的需求推荐核心词，合并相同的搜索意图。选好词并开始研究后，才会查询百度数据。</div>
   </div>;
 }
 
@@ -31,6 +32,57 @@ function SelectFrame({children}:{children:React.ReactNode}){
 }
 
 type Row = Record<string,any>;
+type Reader = {id:string;name:string;title:string};
+function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
+  options:Reader[];selected:Reader[];onChange:(ids:string[])=>void;
+  trigger:React.RefObject<HTMLButtonElement|null>;invalid:boolean;disabled:boolean;
+}){
+  const id=useId(),panel=useRef<HTMLDivElement>(null);
+  const labels=selected.map(readerLabel).join('、');
+  // The modal scrolls on small screens. Use the top layer and fit the list to the room above or below the trigger.
+  useEffect(()=>{
+    const menu=panel.current!,button=trigger.current!,dialog=button.closest('dialog');
+    function position(){
+      const {left,width,top,bottom}=button.getBoundingClientRect();
+      const below=window.innerHeight-bottom-16,above=top-16;
+      const up=below<300&&above>below;
+      Object.assign(menu.style,{left:left+'px',width:width+'px',maxHeight:Math.min(320,up?above:below)+'px',
+        top:up?'auto':bottom+6+'px',bottom:up?window.innerHeight-top+6+'px':'auto'});
+    }
+    const resize=new ResizeObserver(position);
+    if(dialog)resize.observe(dialog);
+    menu.addEventListener('beforetoggle',position);
+    window.addEventListener('resize',position);
+    dialog?.addEventListener('scroll',position);
+    return ()=>{
+      resize.disconnect();
+      menu.removeEventListener('beforetoggle',position);
+      window.removeEventListener('resize',position);
+      dialog?.removeEventListener('scroll',position);
+    };
+  },[trigger]);
+  return <div className="reader-picker" onBlur={e=>{
+    // Clicking a label briefly moves focus to the dialog before its checkbox.
+    if(e.relatedTarget&&!(e.relatedTarget instanceof HTMLDialogElement)&&!e.currentTarget.contains(e.relatedTarget))panel.current?.hidePopover();
+  }}>
+    <button type="button" className="reader-trigger" ref={trigger} popoverTarget={id}
+      aria-label={'目标读者（可多选）'+(labels?'，已选 '+selected.length+' 类：'+labels:'')} title={labels||undefined}
+      aria-invalid={invalid} aria-describedby={invalid?'persona-error':undefined} disabled={disabled||!options.length}>
+      <span>{selected.length>1?selected.map(p=>p.title).join('、'):labels||'选择目标读者（可多选）'}</span>
+      {selected.length>1&&<small>已选 {selected.length} 类</small>}<ChevronDown size={16} aria-hidden="true"/>
+    </button>
+    <div id={id} ref={panel} popover="auto" className="reader-options" role="group" aria-label="目标读者（可多选）"
+      onKeyDown={e=>{
+        if(e.key==='Enter'){e.preventDefault();panel.current?.hidePopover();trigger.current?.focus();}
+      }}>
+      {options.map(p=><label key={p.id}>
+        <input type="checkbox" checked={selected.includes(p)} disabled={disabled}
+          onChange={e=>onChange(options.filter(option=>option===p?e.target.checked:selected.includes(option)).map(option=>option.id))}/>
+        <span>{p.title}<small>{p.name}</small></span>
+      </label>)}
+    </div>
+  </div>;
+}
 type Props = {calendarTarget?:{board:string;item?:string};onOpenTask?:(id:string)=>void;onScheduleChange?:()=>void;calendarOnly?:boolean;leaveGuard?:{current:(()=>boolean)|null};draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
 const promptMotion = {
   '--prompt-height': spring(420,34),
@@ -222,11 +274,14 @@ function ExpansionIdeas({ideas,used,onQuery}:{ideas:string[],used:number,onQuery
 export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,calendarOnly,leaveGuard,draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
   const [step,setStep]=useState<Step>(calendarOnly?'board':draft?'geo':'type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
-  const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Row[]>([]);
+  const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Reader[]>([]);
   const [fieldErrors,setFieldErrors]=useState<{keyword?:string;persona?:string}>({});
-  const keywordInput=useRef<HTMLTextAreaElement>(null),personaInput=useRef<HTMLSelectElement>(null);
-  const [keyword,setKeyword]=useState(''),[personaId,setPersonaId]=useState(''),[audience,setAudience]=useState('');
+  const keywordInput=useRef<HTMLTextAreaElement>(null),personaInput=useRef<HTMLButtonElement>(null);
+  const [keyword,setKeyword]=useState(''),[personaIds,setPersonaIds]=useState<string[]>([]),[savedAudience,setSavedAudience]=useState('');
   const [report,setReport]=useState<Row>({}),[fromSaved,setFromSaved]=useState(false);
+  const readers:Reader[]=fromSaved?report.campaign?.readers||[]:personas.filter(p=>personaIds.includes(p.id));
+  const audience=savedAudience||readers.map(readerLabel).join('、');
+  const researchInput={keyword:keyword.trim(),audience,...(personaIds.length?{personaIds}:{})};
   const [chosen,setChosen]=useState<number[]>([]);
   const [plans,setPlans]=useState<Record<string,Plan>>({});
   const [version,setVersion]=useState(''),[savedPlan,setSavedPlan]=useState('');
@@ -319,12 +374,13 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     void run('正在加载…',async()=>{
       if(savedMode && saved===null)setSaved((await request('insightsSavedResearch')).items||[]);
       if(!savedMode)setPersonas(((await request('personaSettings')).personas||[]).filter((p:Row)=>p.enabled));
-      setFeedback('');setScope('related');setFromSaved(savedMode);setContext('');setSuggestion('');setReport({});resetLearning();setChunks([]);resetPlan();setSeeds([]);setArticles(null);setKeyword('');setPersonaId('');setAudience('');setDays(15);
+      setFeedback('');setScope('related');setFromSaved(savedMode);setContext('');setSuggestion('');setReport({});resetLearning();setChunks([]);resetPlan();setSeeds([]);setArticles(null);setKeyword('');setPersonaIds([]);setSavedAudience('');setDays(15);
       go(savedMode?'saved':'brief');
     });
   }
   function restore(item:Row){
-    setChunks([]);setSelected([]);resetLearning(item.report);setKeyword(item.keyword);setAudience(item.audience||'');setDays(item.days||15);
+    setChunks([]);setSelected([]);resetLearning(item.report);setKeyword(item.keyword);setSavedAudience(item.audience||'');setDays(item.days||15);
+    setPersonaIds(item.report?.campaign?.readers?.map((r:Reader)=>r.id)||[]);
     setReport({...item.report,savedId:item.id,savedAt:item.savedAt});
     resetPlan(item);go('analysis');
   }
@@ -341,7 +397,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const [ideas,setIdeas]=useState<Row[]>([]),[seeds,setSeeds]=useState<string[]>([]);
   const [custom,setCustom]=useState(''),[fallback,setFallback]=useState(false);
   const [context,setContext]=useState('');
-  const identity=JSON.stringify([keyword.trim(),audience]);
+  const identity=JSON.stringify(researchInput);
   const reuse=report.campaign?.topic===keyword.trim()&&same([...seeds].sort(),[...report.campaign.seeds].sort())&&context===identity;
   function addSeeds(){
     const words=custom.split(/[、,，\n]/).map(s=>s.trim()).filter(Boolean);
@@ -358,7 +414,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   }
   function recommend(){
     if(lock.current)return;
-    const invalid={...(!keyword.trim()?{keyword:'请输入主题'}:{}),...(!personaId?{persona:'请选择目标读者'}:{})};
+    const invalid={...(!keyword.trim()?{keyword:'请输入主题'}:{}),...(!personaIds.length?{persona:'请至少选择一类目标读者'}:{})};
     setFieldErrors(invalid);
     if(invalid.keyword||invalid.persona){(invalid.keyword?keywordInput.current:personaInput.current)?.focus();return;}
     if(context===identity){go('seeds');return}
@@ -366,7 +422,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       const controller=new AbortController();
       analysisRequest.current=controller;
       try{
-        const data=await request('campaignSeeds',{keyword:keyword.trim(),audience},controller.signal);
+        const data=await request('campaignSeeds',researchInput,controller.signal);
         if(controller.signal.aborted)return;
         const rows:Row[]=data.rows||[];
         setReport({});resetPlan();resetLearning();setSelected([]);setChunks([]);
@@ -384,7 +440,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       const controller=new AbortController();
       analysisRequest.current=controller;
       try{
-        const result=await request('insightsResearch',{keyword:keyword.trim(),audience,days,seeds},controller.signal);
+        const result=await request('insightsResearch',{...researchInput,days,seeds},controller.signal);
         if(controller.signal.aborted){go('seeds');return}
         setChunks([]);setSelected([]);resetLearning();setReport(result);resetPlan(undefined,result);setSaved(null);go('analysis');
       }catch(e){if(controller.signal.aborted)go('seeds');else throw e}
@@ -436,7 +492,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   function expandTerm(expand:string){
     void run('正在查询百度长尾词并更新研究…',async()=>{
       await saveNotes();
-      const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,seeds:report.campaign?.seeds,savedId:report.savedId,expand,savedAt:report.savedAt});
+      const next=await request('insightsResearch',{...researchInput,days,seeds:report.campaign?.seeds,savedId:report.savedId,expand,savedAt:report.savedAt});
       setSaved(prev=>prev?.map(item=>item.id===next.savedId?{...item,report:next,savedAt:next.savedAt,contentPlan:undefined,planVersion:undefined}:item)??null);
       setReport(next);resetPlan(undefined,next);setArticles(null);setChunks([]);setSelected([]);
     });
@@ -445,7 +501,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     if(!feedback.trim()||lock.current)return;
     void run('正在根据补充要求调整…',async()=>{
       await saveNotes();
-      const next=await request('insightsResearch',{keyword:keyword.trim(),audience,days,seeds:report.campaign?.seeds,savedId:report.savedId,feedback:feedback.trim(),savedAt:report.savedAt});
+      const next=await request('insightsResearch',{...researchInput,days,seeds:report.campaign?.seeds,savedId:report.savedId,feedback:feedback.trim(),savedAt:report.savedAt});
       setSaved(prev=>prev?.map(item=>item.id===next.savedId?{...item,report:next,savedAt:next.savedAt,contentPlan:undefined,planVersion:undefined}:item)??null);
       setReport(next);resetPlan(undefined,next);setFeedback('');setArticles(null);
       if(step==='analysis'||step==='sources')go('intent');
@@ -506,7 +562,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const content=<>
     {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{geoBoard?'GEO 发布排期':headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     <fieldset disabled={!!busy&&step!=='brief'}>
-      {workspace&&step!=='geo'&&step!=='board'&&keyword&&<div className="research-prompt"><strong>{keyword}</strong>{stageIndex>0&&report.campaign&&<small>核心词 · {report.campaign.seeds.join("、")}</small>}{audience&&<small>目标读者 · {audience}</small>}</div>}
+      {workspace&&step!=='geo'&&step!=='board'&&keyword&&<div className="research-prompt"><strong>{keyword}</strong>{stageIndex>0&&report.campaign&&<small>核心词 · {report.campaign.seeds.join("、")}</small>}{audience&&<small>目标读者 · {readers.length>1?readers.map(p=>p.title).join('、'):audience}</small>}</div>}
       {step==='pending'&&!busy&&error&&<button className="launch-primary" onClick={analyze}>重新分析</button>}
       {step==='type'&&<LaunchChoices options={[
         {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
@@ -537,8 +593,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
           </div>
           {fieldErrors.keyword&&<UIFeedback id="keyword-error" tone="error">{fieldErrors.keyword}</UIFeedback>}
           <div className="prompt-actions">
-            <SelectFrame><select ref={personaInput} aria-label="目标读者" aria-invalid={!!fieldErrors.persona} aria-describedby={fieldErrors.persona?'persona-error':undefined} required disabled={!!busy} value={personaId} onChange={e=>{setPersonaId(e.target.value);if(e.target.value)setFieldErrors(current=>({...current,persona:undefined}));const p=personas.find(x=>x.id===e.target.value);setAudience(p?p.name+'｜'+p.title:'');}}>
-              <option value="">选择目标读者</option>{personas.map(p=><option key={p.id} value={p.id}>{p.name}｜{p.title}</option>)}</select></SelectFrame>
+            <ReaderPicker options={personas} selected={readers} trigger={personaInput} invalid={!!fieldErrors.persona} disabled={!!busy}
+              onChange={ids=>{setPersonaIds(ids);if(ids.length)setFieldErrors(current=>({...current,persona:undefined}));}}/>
             <button className="launch-primary prompt-send" type={busy?'button':'submit'}
               aria-label={busy?'停止等待推荐':'推荐核心词'} title={busy?'停止等待推荐':'推荐核心词'}
               onClick={e=>{if(busy){e.preventDefault();analysisRequest.current?.abort();}}}>
@@ -572,10 +628,12 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
           <thead><tr><th>核心词</th><th>推荐理由与关联服务</th><th>PC 预估</th><th>移动预估</th></tr></thead>
           <tbody>{ideas.map(row=>{
             const on=seeds.includes(row.word);
+            const matches=readers.filter(p=>row.readerIds?.includes(p.id));
             return <tr key={row.word} data-picked={on}><td><label className="seed-choice"><input type="checkbox" checked={on} disabled={!on&&seeds.length>=6}
               onChange={()=>{setError('');setSeeds(on?seeds.filter(s=>s!==row.word):[...seeds,row.word])}}/>
               <span>{row.word}<small>{row.label}</small></span></label></td>
-              <td>{row.reason}<small>{row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{row.product} ↗</a>:row.product||'暂无已验证服务'}{row.source&&' · 知识切片：'+row.source}</small>
+              <td>{row.reason}{readers.length>1&&matches.length>0&&<small>适合读者：{matches.map(p=>p.title).join('、')}</small>}
+                <small>{row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{row.product} ↗</a>:row.product||'暂无已验证服务'}{row.source&&' · 知识切片：'+row.source}</small>
                 {row.coveredTitle&&<small>相近内容：{row.coveredURL?<a href={row.coveredURL} target="_blank" rel="noopener noreferrer">{row.coveredTitle} ↗</a>:row.coveredTitle}</small>}</td>
               <td data-label="PC 预估">{row.pc?.toLocaleString('zh-CN')??'—'}</td><td data-label="移动预估">{row.mobile?.toLocaleString('zh-CN')??'—'}</td></tr>
           })}</tbody>

@@ -1,6 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {propose,planError,combine,titleReview} from '../lib/studio/content-plan.ts';
+import {propose,planError,combine,titleReview,preparePlan,seriesOptions} from '../lib/studio/content-plan.ts';
+
+const readers=[
+ {id:'operator',name:'Chloe',title:'独立站品牌运营负责人'},
+ {id:'finance',name:'Grace',title:'出海企业财务负责人'}
+];
+test('campaign readers do not multiply topics, and each selected article has a valid editable reader',()=>{
+ const keyword='AI 平台刷卡';
+ const report={campaign:{readers},topics:[
+  {title:'AI 订阅如何核对账单？',readerId:'finance'},
+  {title:'AI 订阅如何核对账单？',readerId:'operator'},
+  {title:'海外 AI 工具扣款失败怎么办？',readerId:'unknown'},
+  {title:'团队订阅费用如何分摊？',readerProblem:'财务如何核对不同部门的订阅支出？'}
+ ]};
+ const plan=propose(report,keyword,[-1]);
+ assert.deepEqual(plan.items.map(a=>a.readerId),['finance','operator','finance']);
+ assert.equal(planError(plan,0,keyword,report),'');
+ const joined=combine(plan.items);
+ assert.equal(joined.readerId,'finance');
+ joined.readerId='operator';
+ const saved=JSON.parse(JSON.stringify(preparePlan({...plan,items:[joined]},keyword,report)));
+ assert.equal(saved.items[0].readerId,'operator');
+ assert.equal(planError(saved,0,keyword,report),'');
+ saved.items[0].readerId='another-campaign';
+ assert.match(planError(saved,0,keyword,report),/主读者/);
+ delete saved.items[0].readerId;
+ assert.match(planError(saved,0,keyword,report),/主读者/);
+ assert.equal(planError(saved,0,keyword,{campaign:{readers:[readers[0]]}}),'');
+});
+
+test('extra sourcing topics inherit a campaign reader while legacy articles need no assignment',()=>{
+ const legacy=propose({},'1688',[-1]).items;
+ assert.equal(legacy[0].readerId,undefined);
+ const suggested=seriesOptions('1688跨境直采',legacy,readers);
+ assert.ok(suggested.length);
+ assert.ok(suggested.every(a=>readers.some(r=>r.id===a.readerId)));
+});
 
 test('shared topics count once; related questions stay separate',()=>{
   const report={keywordClusters:[

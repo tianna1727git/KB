@@ -1,17 +1,27 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {X} from 'lucide-react';
-import {combine,terms,titleReview,type Article} from '../lib/studio/content-plan';
+import {ChevronDown,X} from 'lucide-react';
+import {combine,terms,titleReview,type Article,type PlanReader} from '../lib/studio/content-plan';
 import {planFit} from '../lib/studio/plan-fit.mjs';
 import {invalidCore} from '../lib/studio/campaign.mjs';
 import {isQuoteOnly} from '../lib/studio/campaign-intent.mjs';
 import {UIFeedback} from './ui-feedback';
 
-type Fields=Pick<Article,'title'|'keywords'|'intent'>;
+type Fields=Pick<Article,'title'|'keywords'|'intent'|'readerId'>;
 type Props={
   selected:Article[]; initial:string[]; keyword:string; report:Record<string,any>;
   names:Record<number,string>; cancel:()=>void; confirm:(joined:Article,ids:string[])=>void;
 };
+export function ReaderChoice({readers,value,change}:{readers:PlanReader[];value?:string;change:(v:string)=>void}){
+  if(readers.length<2)return null;
+  return <label>主读者<span className="launch-select">
+    <select value={value||''} onChange={e=>change(e.target.value)}>
+      <option value="" disabled>请选择主读者</option>
+      {readers.map(r=><option key={r.id} value={r.id}>{r.name}｜{r.title}</option>)}
+    </select>
+    <ChevronDown size={16} aria-hidden="true"/>
+  </span></label>;
+}
 export function KeywordFields({value,change}:{value:string;change:(v:string)=>void}){
   const main=value.split(/[、,，\n]/)[0],others=value.slice(main.length+1);
   return <>
@@ -33,6 +43,7 @@ export function MergePreview({selected,initial,keyword,report,names,cancel,confi
   // Changes belong to this exact combination, never to an article left out later.
   const [drafts,setDrafts]=useState<Record<string,Partial<Fields>>>({});
   const sources=selected.filter(a=>ids.includes(a.id));
+  const readers:PlanReader[]=report.campaign?.readers||[];
   const key=JSON.stringify(sources.map(a=>a.id));
   const base=sources.length>=2?combine(sources):null;
   const intents=sources.flatMap(a=>a.intent?[a.intent]:a.groups.map(n=>names[n]||keyword));
@@ -59,10 +70,11 @@ export function MergePreview({selected,initial,keyword,report,names,cancel,confi
         <input type="checkbox" checked={ids.includes(a.id)} onChange={e=>setIds(e.target.checked?[...ids,a.id]:ids.filter(id=>id!==a.id))}/>
         {a.title||'待填写标题'}
       </label>)}</div>
-      <small>未勾选的文章将单独保留。合并后沿用首篇的类型和优先级。</small>
+      <small>未勾选的文章将单独保留。合并后默认沿用首篇的{readers.length>1?'主读者、':''}类型和优先级。</small>
     </fieldset>
     {draft?<div className="plan-fields">
       <label>文章标题<input maxLength={200} value={draft.title} onChange={e=>edit('title',e.target.value)}/></label>
+      <ReaderChoice readers={readers} value={draft.readerId} change={v=>edit('readerId',v)}/>
       <KeywordFields value={draft.keywords} change={v=>edit('keywords',v)}/>
       {fit?.verified&&<small>关联产品 · {fit.product.title} · {fit.site.reason}</small>}
       <label>搜索意图<textarea rows={2} value={draft.intent} onChange={e=>edit('intent',e.target.value)}/></label>
