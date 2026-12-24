@@ -63,7 +63,7 @@ test('campaign suggests grounded buyer tasks, not the Campaign itself or merchan
  state.output={topics:[]};
  const report=await state.request('insightsResearch',{clusters:chosen,personaIds});
  assert.deepEqual(scope(report.campaign.clusters),scope(chosen));
- assert.deepEqual(report.campaign.seeds,['AI订阅','AI工具怎么付款','ChatGPT订阅','Claude订阅','Gemini订阅','ChatGPT Plus订阅']);
+ assert.deepEqual(report.campaign.seeds,['AI订阅','AI付费','ChatGPT订阅','Claude订阅','Gemini订阅','Perplexity订阅']);
  assert.ok(report.campaign.clusters.some(c=>c.terms.includes('海外软件')));
 });
 
@@ -173,6 +173,8 @@ test('discovery keeps unqueried candidates; measured traffic and product fit gov
  assert.deepEqual(state.calls.at(-1).campaign.seeds,report.campaign.seeds);
  const words=new Set(result.clusters.flatMap(c=>c.terms));
  assert.equal(opportunityRows(report).length,words.size);
+ // Cost details are returned by discovery, not prescribed as initial searches.
+ report.demand.keywords=['AI订阅手续费','AI工具订阅换汇成本'].map(keyword=>({keyword,seeds:['AI订阅']}));
  const volumes={'ChatGPT订阅':997,'Claude订阅':380,'Cursor订阅':215,'AI应用开发':715,'随心付':94,'派安盈随心付':94,
   'AI订阅手续费':'<5','AI工具订阅换汇成本':0,'GitHub Copilot订阅':12};
  report.opportunities=normalizeOpportunities({entries:Object.entries(volumes).map(([keyword,volume])=>({
@@ -184,7 +186,8 @@ test('discovery keeps unqueried candidates; measured traffic and product fit gov
  assert.equal(by('随心付').tier,'需复核');
  assert.equal(by('AI订阅手续费').gain,null);
  assert.equal(by('AI工具订阅换汇成本').volume,0);
- assert.equal(by('GitHub Copilot订阅').tier,'长尾');
+ assert.equal(by('GitHub Copilot订阅').tier,'低搜索量');
+ assert.equal(by('GitHub Copilot订阅').core,true);
  assert.equal(by('AI应用开发').tier,'需复核');
  const {opportunitySheet,parseOpportunityImport}=await import('../lib/studio/seo-opportunity-sheet.mjs');
  for(const ext of ['csv','xlsx']){
