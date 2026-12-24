@@ -11,7 +11,7 @@ import {opportunityRows} from '../lib/studio/seo-opportunities.mjs';
 import {SiteAudit} from './plan-placement';
 import {PlanEditor} from './seo-plan-editor';
 import {invalidCore} from '../lib/studio/campaign.mjs';
-import {flowLabels,maxClusters,maxResearchTerms,queryKey,selectClusters} from '../lib/studio/cluster-selection.mjs';
+import {flowLabels,maxClusters,maxCandidates,maxResearchTerms,researchSeeds,queryKey,selectClusters} from '../lib/studio/cluster-selection.mjs';
 import {readerLabel} from '../lib/studio/article-reader.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
@@ -365,8 +365,9 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const identity=JSON.stringify(researchInput);
   const chosenClusters=ideas.filter(r=>clusterNames.includes(r.name));
   const clusters=chosenClusters.map(({name,scenario,terms})=>({name,scenario,terms}));
+  const paid=researchSeeds(chosenClusters);
   const termCount=new Set(chosenClusters.flatMap(c=>c.terms.map(queryKey))).size;
-  const signature=(items:Row[])=>JSON.stringify(items.map(r=>[r.name,r.terms.map(queryKey).sort()]));
+  const signature=(items:Row[])=>JSON.stringify(items.map(r=>[r.name,r.terms.map(queryKey)]));
   const reuse=report.campaign?.topic===keyword.trim()&&!!report.campaign.clusters&&
     signature(report.campaign.clusters)===signature(chosenClusters)&&context===identity;
   const recommended=ideas.filter(r=>r.label==='优先推荐'&&!clusterNames.includes(r.name));
@@ -381,7 +382,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     const next=[...chosenClusters];
     for(const row of recommended){
       if(next.length>=maxClusters)break;
-      if(new Set([...next,row].flatMap(r=>r.terms.map(queryKey))).size<=maxResearchTerms)next.push(row);
+      if(new Set([...next,row].flatMap(r=>r.terms.map(queryKey))).size<=maxCandidates)next.push(row);
     }
     if(next.length===chosenClusters.length){setError('已达到查询上限，请先减少关键词簇或关键词。');return}
     choose(next.map(r=>r.name));
@@ -424,7 +425,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     if(!clusters.length||editing||lock.current)return;
     if(reuse){go('analysis');return}
     go('pending');
-    void run('正在研究'+clusters.length+'个关键词簇的'+termCount+'个关键词…',async()=>{
+    void run('正在研究'+clusters.length+'个关键词簇的'+paid.length+'个关键词…',async()=>{
       const controller=new AbortController();
       analysisRequest.current=controller;
       try{
@@ -487,7 +488,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         latest={...latest,...patch};
         setReport(prev=>({...prev,...patch}));
         setSaved(prev=>prev?.map(s=>s.id===report.savedId?{...s,report:{...s.report,...patch}}:s)??null);
-        if(changes?.entries){
+        if(changes?.entries||words&&latest.campaign?.clusters){
           const eligible:Row[]=rankIntents(latest,keyword).filter((r:Row)=>!r.excluded&&!r.skipped);
           setChosen(prev=>{
             const retained=prev.filter(i=>eligible.some(r=>r.index===i));
@@ -585,9 +586,9 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const clusterForm=editing&&<form className="seed-add" onSubmit={e=>{e.preventDefault();saveCluster()}}>
     {!editing.original&&<label>关键词簇名称<input autoFocus required maxLength={60} placeholder="填写具体业务场景" value={editing.name}
       onChange={e=>setEditing({...editing,name:e.target.value})}/></label>}
-    <label>关键词<input autoFocus={!!editing.original} required maxLength={340} placeholder="1至4个词，用逗号分隔" value={editing.queries}
+    <label>关键词<input autoFocus={!!editing.original} required maxLength={810} placeholder="1至10个词，用逗号分隔" value={editing.queries}
       onChange={e=>setEditing({...editing,queries:e.target.value})}/></label>
-    <small>同一问题只留一种问法，每簇1至4个词，用逗号分隔。</small>
+    <small>同一问题只留一种问法，每簇1至10个词，用逗号分隔。</small>
     <div className="term-filters">
       <button className="launch-primary" disabled={!editing.name.trim()||!editing.queries.trim()}>{editing.original?'保存关键词':'添加并选中'}</button>
       <button type="button" onClick={()=>{setEditing(null);setError('')}}>取消</button>
@@ -662,8 +663,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
             <button disabled={!!editing||!clusters.length} onClick={()=>choose([])}>清空</button>
           </div>}
         </div>
-        <small>{ideas.length?'按业务场景选择关键词簇，下一步查看具体关键词和百度数据。':'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
-        {showClusterHelp&&<small>每簇用1至4个关键词代表不同需求，展开即可修改。相同关键词跨簇只查一次，每词查长尾词和流量词各1次、排名最多4次。关键词数量不决定文章篇数。</small>}
+        <small>{ideas.length?'选择业务方向，用代表词拓展关键词。月搜索量需手填或导入。':'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
+        {showClusterHelp&&<small>每簇可填1至10个关键词。超过12个时，按簇轮流选取，请把重要的词放在前面。相同关键词跨簇只查一次，每词查长尾词和流量词各1次、排名最多4次。关键词数量不决定文章篇数。</small>}
         {!!ideas.length&&<div className="candidate-scroll"><table className="inna-records candidate-table" aria-label="关键词簇">
           <thead><tr><th scope="col">关键词簇</th><th scope="col">关联产品或服务</th><th scope="col">推荐理由</th></tr></thead>
           <tbody>{ideas.map(row=>{
@@ -689,11 +690,12 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         </table></div>}
         {editing&&!editing.original?clusterForm:<div className="term-filters"><button disabled={!!editing||clusters.length>=maxClusters}
           onClick={()=>{setEditing({name:'',queries:''});setError('')}}><Plus size={15}/>补充关键词簇</button></div>}
-        <small aria-live="polite">{editing?'请先保存或取消编辑。':reuse?'选择未变，可直接查看已有研究。':clusters.length?'去重后共'+termCount+'个关键词，最多调用'+termCount*6+'次百度数据接口和1次模型，可能产生费用。':'最多选择'+maxClusters+'个簇，去重后最多研究'+maxResearchTerms+'个关键词。'}</small>
+        <small aria-live="polite">{editing?'请先保存或取消编辑。':reuse?'选择未变，可直接查看已有研究。':clusters.length?'候选'+termCount+'个，选取'+paid.length+'个拓词。最多调用'+paid.length*6+'次百度数据接口和1次模型，可能产生费用。':'最多选择'+maxClusters+'个簇，保留60个候选词，用其中最多'+maxResearchTerms+'个拓词。'}</small>
+        {!editing&&!reuse&&termCount>paid.length&&<details className="seed-details"><summary>查看拓词名单<ChevronDown size={14}/></summary><small>{paid.join('、')}。其余词保留在研究结果中，可补充月搜索量。</small></details>}
       </section>}
       {step==='analysis'&&<>
         <SeoOpportunities key={report.savedAt} report={report} busy={!!busy} onSave={updateOpportunities} onRanks={words=>updateOpportunities(undefined,words)}/>
-        {noneSelected&&<small>请至少选择一个关键词，再查看搜索意图。</small>}
+        {noneSelected&&<small>请勾选关键词，或导入月搜索量获取推荐。</small>}
         {report.campaign&&<details className="research-evidence"><summary>查询结果 · {candidates.length}个去重词{report.demand?.failures?.length?' · 部分查询异常':''}<ChevronDown size={16}/></summary>
           {report.demand?.coverage?.map((v:Row)=><small key={v.seed}>{v.seed} · 返回{v.count}个词{v.partial?' · 数据不完整':''}</small>)}
           {report.demand?.note&&<small>{seoText(report.demand.note)}</small>}

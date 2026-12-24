@@ -32,11 +32,15 @@ test('AI card campaign produces distinct buyer jobs with grounded products and r
   {name:'AI续费支付',terms:[campaign,'派安盈ＡＩ平台刷卡机会','AI平台刷卡回款周期','AI工具收款']},
  ];
  const rows=suggest(campaign,{ideas});
- assert.equal(rows.length,6);
+ assert.ok(rows.length>=8&&rows.length<=12);
  assert.ok(rows.every(r=>r.flow==='outbound'&&r.url.startsWith(defaults.sites[0])&&r.reason&&r.scenario));
  const terms=rows.flatMap(r=>r.terms);
- assert.ok(terms.length<=12&&new Set(terms).size===terms.length);
- assert.deepEqual(new Set(rows.map(r=>r.terms.length)),new Set([1,2,3]));
+ assert.ok(terms.length>=30&&terms.length<=60&&new Set(terms).size===terms.length);
+ const {seeds}=selectClusters(rows,campaign);
+ assert.equal(seeds.length,12);
+ assert.ok(rows.every(c=>c.terms.some(t=>seeds.includes(t))));
+ for(const t of ['AI订阅','随心付','ChatGPT订阅','Claude订阅','Cursor订阅','AI API','取消订阅','AI设计工具','OpenRouter充值'])
+  assert.ok(terms.includes(t),t);
  assert.ok(rows.every(r=>!r.terms.includes(r.name)&&!r.terms.includes(campaign)));
  assert.deepEqual(rows.find(r=>r.name.includes('财务')).readerIds,['finance-lead']);
  assert.ok(rows.some(r=>r.product==='随心付解决方案'));
@@ -44,13 +48,13 @@ test('AI card campaign produces distinct buyer jobs with grounded products and r
  assert.ok(!suggest('AI平台卖家收款').some(r=>r.flow==='outbound'));
 });
 
-test('keeps one to four distinct search needs without padding or counting paraphrases',()=>{
+test('keeps distinct search needs without padding or counting paraphrases',()=>{
  const ideas=[
   {name:'境外供应商支付',terms:['供应商如何付款','供应商怎么付款','供应商付款方式','供应商付款费用','供应商付款币种','供应商付款到账时间','供应商付款条款']},
   {name:'境外供应商付款异常',terms:['供应商付款失败','供应商付款失败？','商家回款']}
  ];
  const rows=suggest('全球付款',{ideas});
- assert.deepEqual(rows.find(r=>r.name===ideas[0].name).terms,['供应商如何付款','供应商付款费用','供应商付款币种','供应商付款到账时间']);
+ assert.deepEqual(rows.find(r=>r.name===ideas[0].name).terms,['供应商如何付款','供应商付款费用','供应商付款币种','供应商付款到账时间','供应商付款条款']);
  assert.deepEqual(rows.find(r=>r.name===ideas[1].name).terms,['供应商付款失败']);
 });
 
@@ -92,4 +96,13 @@ test('a broad mixed campaign offers separate receiving and spending directions w
  assert.deepEqual(new Set(clusters.map(c=>c.flow)),new Set(['outbound','inbound']));
  assert.ok(seeds.length<=12);
  for(const c of clusters)assert.ok(c.terms.every(word=>!flowConflict(c.name,word)));
+});
+
+test('history promotes measured platform searches over unverified and sub-five variants',()=>{
+ const rows=suggest(campaign,{ideas:[{name:'对话式AI订阅付款',terms:['Gemini付款','Claude订阅']}],
+  history:[{opportunities:{entries:[{keyword:'Claude订阅',volume:380},{keyword:'ChatGPT订阅',volume:'<5'}]}}]});
+ const dialogue=rows.find(r=>r.name==='对话式AI订阅付款');
+ assert.equal(dialogue.terms[0],'Claude订阅');
+ assert.equal(dialogue.terms.at(-1),'ChatGPT订阅');
+ assert.ok(dialogue.terms.includes('Gemini付款'));
 });

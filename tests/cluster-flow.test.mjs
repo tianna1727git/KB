@@ -56,7 +56,7 @@ test('campaign suggests grounded buyer tasks, not the Campaign itself or merchan
  for(const c of result.clusters){
   assert.equal(c.flow,'outbound');
   assert.ok(c.url.startsWith(defaults.sites[0])&&c.product!==forged.product);
-  assert.ok(c.terms.length>=1&&c.terms.length<=4);
+  assert.ok(c.terms.length>=1&&c.terms.length<=10);
   assert.doesNotMatch([c.name,...c.terms].join('、'),/机会|回款|收款/);
  }
  const chosen=result.clusters.slice(0,2);
@@ -92,6 +92,9 @@ test('edited clusters survive research and feedback with nine distinct searches 
   assert.deepEqual(scope(prompt.campaign.clusters),scope(saved.campaign.clusters));
   assert.doesNotMatch(JSON.stringify(prompt.campaign),/fake\.test|虚构产品|伪造证据/);
  }
+ assert.ok(opportunityRows(saved).every(r=>!r.selected));
+ saved.opportunities.entries=seeds.map(keyword=>({keyword,selected:true}));
+ syncSelectedGroups(saved,brandIndex(defaults,[],[]));
  assert.deepEqual(allTerms(saved.keywordClusters).sort(),[...seeds].sort());
  assert.deepEqual(saved.keywordClusters.map(g=>g.name),clusters.map(c=>c.name));
 });
@@ -107,8 +110,8 @@ test('invalid cluster payloads fail before any model calls or writes',async t=>{
   {clusters:[{...row,terms:[seeds[0],reverse]}]},
   {clusters:[{...row,scenario:'商家收款'}]},
   {keyword:'企业跨境收付款',clusters:[{name:'海外付款',scenario:'平台收款',terms:['海外供应商付款流程']}]},
-  {clusters:[{...row,terms:seeds.slice(0,5)}]},
-  {clusters:[...clusters,{name:'项目账单',terms:['AI订阅报销','AI席位变更','AI订阅成本','AI用量分析']}]}
+  {clusters:[{...row,terms:Array.from({length:11},(_,i)=>"AI订阅"+i)}]},
+  {clusters:Array.from({length:7},(_,i)=>({name:'项目账单'+i,terms:Array.from({length:9},(_,j)=>'AI订阅'+i+j)}))}
  ])await assert.rejects(state.request('insightsResearch',{...body,personaIds}),{code:400},JSON.stringify(body));
  assert.equal(state.calls.length,0);
  assert.equal(state.record,undefined);
@@ -132,8 +135,8 @@ test('shared results count once, keep both origins and never promote reverse-flo
  assert.equal(shared.metrics.longkeyword.pcSearchVolume,250);
  assert.equal(shared.volume,null);
  assert.ok(rows.find(r=>r.keyword===reverse).filtered);
- report.opportunities=normalizeOpportunities({entries:[related,reverse,echo].map(keyword=>({keyword,selected:true}))},report);
- assert.deepEqual(report.opportunities.entries.map(r=>r.selected),[true,false,false]);
+ report.opportunities=normalizeOpportunities({entries:[related,reverse,echo,second].map(keyword=>({keyword,selected:true}))},report);
+ assert.deepEqual(report.opportunities.entries.map(r=>r.selected),[true,false,false,true]);
  const index=brandIndex(defaults,[],[]);
  syncSelectedGroups(report,index);
  syncSelectedGroups(report,index);
@@ -157,4 +160,36 @@ test('mixed campaigns still screen expanded terms against their actual query ori
  const allowed=rows.find(r=>r.keyword==='海外店铺收款费用');
  assert.equal(allowed.filtered,false);
  assert.deepEqual(allowed.clusters,['店铺回款']);
+});
+
+test('discovery keeps unqueried candidates; measured traffic and product fit govern selection',async t=>{
+ const state=setup(t);
+ state.output={ideas:[]};
+ const result=await state.request('campaignSeeds',{mode:'clusters',personaIds});
+ state.output={topics:[]};
+ const report=await state.request('insightsResearch',{clusters:result.clusters,personaIds});
+ assert.equal(report.campaign.seeds.length,12);
+ assert.deepEqual(state.calls.at(-1).campaign.seeds,report.campaign.seeds);
+ const words=new Set(result.clusters.flatMap(c=>c.terms));
+ assert.equal(opportunityRows(report).length,words.size);
+ const volumes={'ChatGPT订阅':997,'Claude订阅':380,'Cursor订阅':215,'AI应用开发':715,'随心付':94,
+  'AI订阅手续费':'<5','AI工具订阅换汇成本':0,'GitHub Copilot订阅':12};
+ report.opportunities=normalizeOpportunities({entries:Object.entries(volumes).map(([keyword,volume])=>({
+  keyword,volume,source:'百度',period:'2026-12',currentUV:0,averageRank:15
+ }))},report);
+ const rows=opportunityRows(report);
+ const by=word=>rows.find(r=>r.keyword===word);
+ assert.deepEqual(new Set(rows.filter(r=>r.selected).map(r=>r.keyword)),new Set(['ChatGPT订阅','Claude订阅','Cursor订阅','随心付']));
+ assert.equal(by('AI订阅手续费').gain,null);
+ assert.equal(by('AI工具订阅换汇成本').volume,0);
+ assert.equal(by('GitHub Copilot订阅').tier,'长尾');
+ assert.equal(by('AI应用开发').tier,'需复核');
+ const {opportunitySheet,parseOpportunityImport}=await import('../lib/studio/seo-opportunity-sheet.mjs');
+ for(const ext of ['csv','xlsx']){
+  const file=new File([opportunitySheet(rows,ext)],'metrics.'+ext);
+  const {entries}=await parseOpportunityImport(file,{...report,opportunities:{}});
+  assert.equal(entries.find(r=>r.keyword==='AI订阅手续费').volume,'<5');
+ }
+ by('ChatGPT订阅').entry.selected=false;
+ assert.equal(opportunityRows(report).find(r=>r.keyword==='ChatGPT订阅').selected,false);
 });

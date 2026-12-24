@@ -105,7 +105,7 @@
   .seo-launch .seo-ops .seo-table th:nth-child(5),.seo-launch .seo-ops .seo-table th.seo-est { width:64px; }
 }
 
-/* Research results keep search terms and both device estimates visible.
+/* Research results keep keywords, recommendations and volume visible.
    The full set of metrics is also available from the keyword detail row. */
 .seo-launch .seo-ops .seo-cluster-controls .seo-actions {
   display:grid; width:100%; gap:8px; grid-template-columns:minmax(145px,1.6fr) minmax(0,1fr) minmax(116px,.7fr);
@@ -129,7 +129,8 @@
   .seo-launch .seo-ops .seo-cluster-controls .seo-actions { grid-template-columns:minmax(0,1fr) 116px; }
   .seo-launch .seo-ops .seo-cluster-controls .term-search { grid-column:1/-1; }
   .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:30px minmax(0,1fr) 78px 86px 70px; }
-  .seo-launch .seo-ops .seo-cluster-table .seo-vol { display:none; }
+  .seo-launch .seo-ops .seo-cluster-table .seo-pc { display:none; }
+  .seo-launch .seo-ops .seo-cluster-table .seo-vol { display:flex; justify-content:flex-end; }
 }
 @container(max-width:420px){
   .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:26px minmax(0,1fr) 68px 78px; }
