@@ -3,6 +3,7 @@ import {noData,seoMetric as num,seoText} from './seo-display';
 import {Fragment,useRef,useState,useMemo} from 'react';
 import {ArrowDown,ArrowUp,ArrowUpDown,ChevronDown,ChevronLeft,ChevronRight,CircleHelp,Download,LoaderCircle,Search,Settings2,Upload} from 'lucide-react';
 import {categoryLabels,defaultSettings,normalizeOpportunities,opportunityRows} from '../lib/studio/seo-opportunities.mjs';
+import {flowLabels} from '../lib/studio/cluster-selection.mjs';
 import {UIFeedback} from './ui-feedback';
 import './seo-opportunities.css';
 
@@ -13,6 +14,20 @@ const fit:Record<string,string>={A:'核心业务',B:'场景相关',C:'间接相�
 const rankText=(r:Row)=>r.state==='outside'?'前50外':r.state==='ranked'?num(r.rank):r.state==='failed'?'查询失败':'未查询';
 const rankValue=(r:Row)=>r.state==='outside'?51:r.rank??r.averageRank;
 const message=(e:unknown)=>e instanceof Error?e.message:'操作失败，请稍后重试';
+function estimate(r:Row,device:'pc'|'mobile'){
+  const field=device+'SearchVolume';
+  const raw=r.metrics?.baidutrafficwords?.[field]??r.metrics?.longkeyword?.[field];
+  return (typeof raw==='number'||typeof raw==='string'&&raw.trim())&&Number.isFinite(+raw)&&+raw>=0?+raw:null;
+}
+const sourceLabel=(r:Row)=>r.filtered?'已过滤':r.seed?'种子词':r.clusters?.length?'拓展词':'补充词';
+function TermOrigin({row,scope}:{row:Row;scope:string}){
+  const names:string[]=row.clusters||[];
+  const primary=names.includes(scope)?scope:names[0];
+  return <small className="seo-origin" title={seoText(names.join('、'))}>
+    <span>{sourceLabel(row)}{names.length>1?'·'+names.length+'簇':''}</span>
+    <span>{seoText(primary)||'未分簇'}</span>
+  </small>;
+}
 
 export function ForecastSettings({value,onSave}:{value?:Row|null;onSave:(settings:Row)=>Promise<void>}){
   const [saving,setSaving]=useState(false);
@@ -44,13 +59,17 @@ export function ForecastSettings({value,onSave}:{value?:Row|null;onSave:(setting
   </form>;
 }
 
-function Evidence({row:r,save}:{row:Row;save:(changes:Row)=>Promise<void>}){
+function Evidence({row:r,save,clusters}:{row:Row;save:(changes:Row)=>Promise<void>;clusters:Row[]}){
   const latest=r.history[0];
+  const origins=clusters.filter(c=>r.clusters?.includes(c.name)).map(c=>{
+    const flow=(flowLabels as Record<string,string>)[c.flow];
+    return seoText(c.name)+(flow?'（'+flow+'）':'');
+  });
   const snapshots:Row[]=r.history.filter((s:Row)=>s.rank!=null&&s.state==='ranked');
-  const traffic=r.metrics?.baidutrafficwords,long=r.metrics?.longkeyword;
   const [edit,setEdit]=useState(false);
   return <div className="seo-evidence">
     <strong>{seoText(r.keyword)}</strong>
+    {!!clusters.length&&<div>所属关键词簇：{origins.join('、')||'未分簇'}</div>}
     <div className="seo-actions">
       <label>关键词分类<select value={r.entry.category||''} onChange={e=>save({category:e.target.value||undefined}).catch(()=>{})}>
         <option value="">自动 · {r.entry.category?'恢复分类':labels[r.category]}</option>
@@ -60,7 +79,8 @@ function Evidence({row:r,save}:{row:Row;save:(changes:Row)=>Promise<void>}){
       {r.product&&<span>{r.product.url?<a href={r.product.url} target="_blank" rel="noreferrer">{seoText(r.product.title)} ↗</a>:seoText(r.product.title)}</span>}
     </div>
     <div>官网排名 · {rankText(r)} {r.url&&<a href={r.url} target="_blank" rel="noreferrer">{r.url} ↗</a>}</div>
-    <div>PC预估{num(traffic?.pcSearchVolume??long?.pcSearchVolume)}　移动预估{num(traffic?.mobileSearchVolume??long?.mobileSearchVolume)}　月均排名{num(r.averageRank)}</div>
+    <div>PC预估{num(estimate(r,'pc'))}　移动预估{num(estimate(r,'mobile'))}　月均排名{num(r.averageRank)}</div>
+    {!!clusters.length&&<div>排名目标{r.target}　关键词分类：{labels[r.category]}</div>}
     <div>CTR{r.ctr}% · UV/点击{r.uv}% · 难度{num(r.difficulty)} · 达标月UV{num(r.targetUV)} · 预估月点击{num(r.forecastClicks)}</div>
     <div>月均搜索量{num(r.volume)} · 新增UV机会{num(r.gain)}{r.achieved?' · 已达标，建议维护':''}</div>
     <div>当前月UV{num(r.currentUV)}{r.derivedUV?'（按点击折算）':''} · 月自然点击{num(r.clicks)}{r.entry.period?' · '+r.entry.period+' · '+r.entry.source:''}</div>
@@ -93,12 +113,15 @@ function Evidence({row:r,save}:{row:Row;save:(changes:Row)=>Promise<void>}){
 
 export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
   const rows:Row[]=useMemo(()=>opportunityRows(report),[report]);
-  const [view,setView]=useState('全部');
+  const clusters:Row[]=report.campaign?.clusters||[];
+  const clustered=clusters.length>0;
+  const [scope,setScope]=useState('');
+  const [view,setView]=useState(clustered?'可选':'全部');
   const [category,setCategory]=useState('');
   const [query,setQuery]=useState('');
   const [page,setPage]=useState(0);
   const [size,setSize]=useState(10);
-  const [sort,setSort]=useState({field:'gain',asc:false});
+  const [sort,setSort]=useState({field:clustered?'':'gain',asc:false});
   const [expanded,setExpanded]=useState('');
   const [tool,setTool]=useState('');
   const [error,setError]=useState('');
@@ -113,10 +136,21 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
   const estimates=selected.filter(r=>r.forecastUV!=null);
   const months=new Set(estimates.map(r=>r.entry.period));
   const total=estimates.length&&months.size===1?num(estimates.reduce((a,r)=>a+r.forecastUV,0)):noData;
-  const groups:Record<string,Row[]>={'全部':rows,'已选':selected,'待查排名':rows.filter(pending),'缺搜索量':rows.filter(r=>r.volume==null),'已达标':rows.filter(r=>r.achieved)};
-  const value=(row:Row)=>sort.field==='rank'?rankValue(row):row[sort.field];
+  const usable=clustered?rows.filter(r=>!r.filtered):rows;
+  const groups:Record<string,Row[]>={[clustered?'可选':'全部']:usable,'已选':selected,'待查排名':usable.filter(pending),'缺搜索量':usable.filter(r=>r.volume==null),'已达标':usable.filter(r=>r.achieved)};
+  if(clustered){
+    groups['已过滤']=rows.filter(r=>r.filtered);
+    groups['全部']=rows;
+  }
+  const value=(r:Row)=>sort.field==='rank'?rankValue(r):
+    sort.field==='pc'||sort.field==='mobile'?estimate(r,sort.field):r[sort.field];
   const search=seoText(query).toLowerCase().trim();
-  const filtered=groups[view].filter(r=>(!category||r.category===category)&&seoText(r.keyword).toLowerCase().includes(search)).sort((a,b)=>{
+  const matches=groups[view].filter(r=>(!category||r.category===category)&&seoText(r.keyword).toLowerCase().includes(search));
+  const counts=new Map<string,number>();
+  if(clustered)for(const r of matches)for(const name of r.clusters?.length?r.clusters:[''])
+    counts.set(name,(counts.get(name)||0)+1);
+  const filtered=matches.filter(r=>!scope||(scope==='-'?!r.clusters?.length:r.clusters?.includes(scope))).sort((a,b)=>{
+    if(!sort.field)return 0;
     const va=value(a),vb=value(b);
     if(va==null||vb==null)return Number(va==null)-Number(vb==null);
     return (sort.asc?1:-1)*(va-vb);
@@ -157,12 +191,17 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
     const active=id===sort.field;
     const Icon=active?(sort.asc?ArrowUp:ArrowDown):ArrowUpDown;
     return <th className={cls} aria-sort={active?(sort.asc?'ascending':'descending'):'none'}>
-      <button type="button" onClick={()=>{setPage(0);setSort({field:id,asc:active?!sort.asc:id==='rank'})}}>{title}<Icon size={13}/></button>
+      <button type="button" onClick={()=>{
+        setPage(0);
+        const reset=clustered&&active&&sort.asc!==(id==='rank');
+        setSort({field:reset?'':id,asc:active?!sort.asc:id==='rank'});
+      }}>{title}<Icon size={13}/></button>
     </th>;
   };
-  return <section className="term-panel seo-ops" aria-label="关键词机会" aria-busy={locked}>
+  const title=clustered?'关键词研究':'关键词机会';
+  return <section className="term-panel seo-ops" aria-label={title} aria-busy={locked}>
     <div className="term-heading">
-      <div className="seo-actions"><strong>关键词机会</strong><button type="button" className="seo-icon" aria-label="数据口径说明" aria-expanded={tool==='help'} onClick={()=>toggle('help')}><CircleHelp size={16}/></button></div>
+      <div className="seo-actions"><strong>{title}</strong><button type="button" className="seo-icon" aria-label="数据口径说明" aria-expanded={tool==='help'} onClick={()=>toggle('help')}><CircleHelp size={16}/></button></div>
       <div className="seo-actions">
         <button type="button" aria-expanded={tool==='data'} onClick={()=>toggle('data')}><Upload size={15}/>导入/导出</button>
         <button type="button" aria-expanded={tool==='settings'} onClick={()=>toggle('settings')}><Settings2 size={15}/>参数</button>
@@ -171,6 +210,7 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
       </div>
     </div>
     {tool==='help'&&<div className="seo-info">
+      {clustered&&<div>种子词用于发起查询，拓展词来自查询结果。一个词可属于多个簇，勾选和统计只算一次。连续点击同一表头3次可恢复推荐顺序。</div>}
       <div>勾选关键词用于后续规划。点击词名查看依据、修改分类或填写数据。</div>
       <div>百度PC排名优先用最新快照；未查询或失败时参考导入的月均排名。前50外不代表没有对应页面。</div>
       <div>预估月UV=月均搜索量×CTR×访客比例÷难度。新增机会=（达标月UV−当前月UV）÷难度，最低为0。</div>
@@ -207,28 +247,43 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
         }}>{i?'刷新全部已选':'只查缺失与失败'} · {group.length}</button>)}</div>
     </div>}
     {error&&<UIFeedback tone="error" onDismiss={()=>setError('')}>{error}</UIFeedback>}
+    {clustered&&!report.demand?.keywords?.length&&<small role="status">未获取到百度拓词数据，种子词的搜索需求仍待验证。</small>}
     <dl className="seo-stats">
-      <div><dt>已选关键词</dt><dd>{selected.length}<small>/{rows.length}</small></dd></div>
+      <div><dt>{clustered?'各簇已选（去重）':'已选关键词'}</dt><dd>{selected.length}<small>/{usable.length}</small></dd></div>
       <div><dt>官网进前50</dt><dd>{found.length}<small>/{selected.length-active.length}</small></dd></div>
       <div><dt>已选可预测</dt><dd>{estimates.length}<small>/{selected.length}</small></dd></div>
       <div><dt>预估月UV合计</dt><dd>{total} <small>{months.size>1?'跨月未合计':estimates.length?'未去重':''}</small></dd></div>
     </dl>
-    <div className="term-heading">
+    <div className={clustered?'term-heading seo-cluster-controls':'term-heading'}>
       <div className="term-filters">{Object.keys(groups).map(name=><button type="button" key={name} aria-pressed={name===view} onClick={()=>{setView(name);setPage(0);}}>{name}</button>)}</div>
       <div className="seo-actions">
-        <select aria-label="筛选关键词分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(0)}}>
-          <option value="">全部分类</option>{Object.entries(labels).map(([id,text])=><option key={id} value={id}>{text}</option>)}
-        </select>
+        {clustered&&<span className="launch-select">
+          <select aria-label="筛选关键词簇" value={scope} onChange={e=>{setScope(e.target.value);setPage(0);setExpanded('')}}>
+            <option value="">全部关键词簇（{matches.length}）</option>
+            {clusters.map(({name})=><option key={name} value={name}>{seoText(name)}（{counts.get(name)||0}）</option>)}
+            {(counts.has('')||scope==='-')&&<option value="-">未分簇（{counts.get('')||0}）</option>}
+          </select>
+          <ChevronDown size={16} aria-hidden="true"/>
+        </span>}
+        <span className={clustered?'launch-select':undefined}>
+          <select aria-label="筛选关键词分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(0)}}>
+            <option value="">全部分类</option>{Object.entries(labels).map(([id,text])=><option key={id} value={id}>{text}</option>)}
+          </select>
+          {clustered&&<ChevronDown size={16} aria-hidden="true"/>}
+        </span>
         <label className="term-search"><Search size={14}/><input type="search" aria-label="搜索关键词" value={query} placeholder="搜索关键词" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
       </div>
     </div>
     <div className="candidate-scroll">
-      <table className="inna-records seo-table" aria-label="百度PC关键词机会">
+      <table className={clustered?'inna-records seo-table seo-cluster-table':'inna-records seo-table'} aria-label={clustered?'关键词研究结果':'百度PC关键词机会'}>
         <thead><tr>
           <th><input type="checkbox" aria-label="选择本页" disabled={!selectable.length||locked||!!imported} ref={el=>{if(el)el.indeterminate=checked>0&&checked<selectable.length}}
             checked={!!selectable.length&&checked===selectable.length} onChange={e=>patch(selectable,{selected:e.target.checked})}/></th>
-          <th>关键词</th><th className="seo-cat">分类</th>{heading('volume','月搜索量','seo-vol')}
-          {heading('rank','排名')}<th className="seo-target">目标</th>{heading('forecastUV','月UV','seo-est')}{heading('gain','新增机会','seo-gain')}
+          <th>关键词</th>
+          {clustered?<>{heading('pc','PC预估','seo-pc')}{heading('mobile','移动预估','seo-mobile')}</>:<th className="seo-cat">分类</th>}
+          {heading('volume','月搜索量','seo-vol')}
+          {heading('rank','排名','seo-rank')}{!clustered&&<th className="seo-target">目标</th>}
+          {heading('forecastUV','月UV','seo-est')}{heading('gain','新增机会','seo-gain')}
         </tr></thead>
         <tbody>{visible.map(r=>{
           const open=expanded===r.keyword;
@@ -236,19 +291,22 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
             <tr data-open={open}>
               <td><input type="checkbox" aria-label={'纳入'+seoText(r.keyword)} title={r.filtered?'已过滤 · '+r.fit.reason:undefined} checked={r.selected} disabled={r.filtered||locked||!!imported} onChange={e=>patch([r],{selected:e.target.checked})}/></td>
               <td><button type="button" aria-expanded={open} title={seoText(r.keyword)} onClick={()=>setExpanded(open?'':r.keyword)}>
-                <span>{seoText(r.keyword)}</span><ChevronDown size={14}/></button><small>{r.filtered?'已过滤':labels[r.category]} · 目标{r.target}</small></td>
-              <td className="seo-cat">{r.filtered?'已过滤':labels[r.category]}</td><td className="seo-vol">{num(r.volume)}</td>
-              <td title={rankText(r)}>{pending(r)&&r.averageRank!=null?'均'+num(r.averageRank):rankText(r)}</td>
-              <td className="seo-target">{r.target}</td><td className="seo-est">{num(r.forecastUV)}</td><td className="seo-gain">{num(r.gain)}</td>
+                <span>{seoText(r.keyword)}</span><ChevronDown size={14}/></button>
+                {clustered?<TermOrigin row={r} scope={scope}/>:<small>{r.filtered?'已过滤':labels[r.category]} · 目标{r.target}</small>}</td>
+              {clustered?<><td className="seo-pc">{num(estimate(r,'pc'))}</td><td className="seo-mobile">{num(estimate(r,'mobile'))}</td></>:<td className="seo-cat">{r.filtered?'已过滤':labels[r.category]}</td>}
+              <td className="seo-vol">{num(r.volume)}</td>
+              <td className="seo-rank" title={rankText(r)}>{pending(r)&&r.averageRank!=null?'均'+num(r.averageRank):rankText(r)}</td>
+              {!clustered&&<td className="seo-target">{r.target}</td>}
+              <td className="seo-est">{num(r.forecastUV)}</td><td className="seo-gain">{num(r.gain)}</td>
             </tr>
-            {open&&<tr><td colSpan={8}><fieldset disabled={locked||!!imported}><Evidence row={r} save={async changes=>{
+            {open&&<tr><td colSpan={8}><fieldset disabled={locked||!!imported}><Evidence row={r} clusters={clusters} save={async changes=>{
               if(!await patch([r],changes))throw Error('保存失败');
             }}/></fieldset></td></tr>}
           </Fragment>;
         })}</tbody>
       </table>
     </div>
-    {!visible.length?<small>没有符合条件的关键词</small>:<nav className="candidate-pages" aria-label="关键词分页">
+    {!visible.length?<small>{clustered&&view==='可选'&&!usable.length&&rows.length?'本次关键词均已过滤，可切换到「已过滤」查看原因。':'没有符合条件的关键词'}</small>:<nav className="candidate-pages" aria-label="关键词分页">
       <div className="page-info">{start+1}–{start+visible.length}/{filtered.length}
         <select aria-label="每页条数" value={size} onChange={e=>{setSize(+e.target.value);setPage(0)}}>{[5,10,20,50].map(n=><option value={n} key={n}>{n}条/页</option>)}</select>
       </div>

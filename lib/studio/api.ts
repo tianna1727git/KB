@@ -1,6 +1,7 @@
 import {ruleIssue} from './schedule';
 import {boardList,writingLinks,insertWritingTask} from './board-tasks.mjs';
 import {invalidCore,readerHints} from './campaign.mjs';
+import {clusterScope,queryKey} from './cluster-selection.mjs';
 import {writingAudience} from './article-reader.mjs';
 import {editorial,related} from './sourcing-editorial.mjs';
 import {official,seed,issue,pageIssue,today,actionable,type Work,type Page} from './seo-board';
@@ -233,7 +234,7 @@ export async function api(req:Request,env:any){try{
   const plan=preparePlan(saved.contentPlan,saved.keyword,{...saved.report,planning});
   const support=(await selectedSupport(saved.keyword)).map(({id,revision,docRevision,usageRevision}:R)=>({id,revision,docRevision,usageRevision}));
   const {keywordClusters,demand,learningNotes,learningArticles=[],learnedIds=[],dialogue}=saved.report;
-  const report={keyword:saved.keyword,opportunities:boardOpportunities(saved.report),campaign:saved.report.campaign,importedKeywords:saved.report.importedKeywords?.map(({keyword,volume,fit}:R)=>({keyword,volume,fit:fit&&{grade:fit.grade}})),keywordClusters,learningNotes,learningArticles,learnedIds,dialogue,demand:{keywords:(demand?.keywords||[]).map(({keyword,metrics,fit}:R)=>({keyword,metrics,fit:fit&&{grade:fit.grade}}))}};
+  const report={keyword:saved.keyword,opportunities:boardOpportunities(saved.report),campaign:saved.report.campaign,importedKeywords:saved.report.importedKeywords?.map(({keyword,volume,fit}:R)=>({keyword,volume,fit:fit&&{grade:fit.grade}})),keywordClusters,learningNotes,learningArticles,learnedIds,dialogue,demand:{keywords:(demand?.keywords||[]).map(({keyword,metrics,fit,seeds,expandedFrom}:R)=>({keyword,metrics,seeds,expandedFrom,fit:fit&&{grade:fit.grade}}))}};
   const existing=await env.DB.prepare(`SELECT id FROM studio_records WHERE owner=? AND kind='seoBoard' AND json_extract(payload,'$.researchId')=?
     ORDER BY created DESC,id DESC LIMIT 1`).bind(uid,saved.id).first();
   const prior=existing?await get(existing.id,'seoBoard'):null;
@@ -398,6 +399,20 @@ export async function api(req:Request,env:any){try{
    return k;
   });
  }
+ function articleFocus(saved:R,article?:Article){
+  const focus=writingAudience(saved,article);
+  const campaign=focus.campaign;
+  if(!campaign?.clusters?.length||!article||article.geo)return focus;
+  const names=new Set(article.groups.flatMap(i=>saved.report.keywordClusters?.[i]?.clusterNames||[]));
+  const scope=clusterScope(campaign.topic,campaign.clusters);
+  const selected=new Set(terms(article.keywords).map(queryKey));
+  for(const row of saved.report.demand?.keywords||[]){
+   if(selected.has(queryKey(row.keyword)))for(const name of scope.names(row))names.add(name);
+  }
+  const clusters=campaign.clusters.filter((c:R)=>names.has(c.name)||c.terms.some((t:string)=>selected.has(queryKey(t))));
+  const seeds=[...new Set(clusters.flatMap((c:R)=>c.terms))];
+  return {...focus,campaign:{...campaign,clusters,seeds}};
+ }
  async function briefContext(keyword:string){
   const ref=b.briefResearch;
   if(!ref||typeof ref.id!=='string'||!keyword||keyword.length>200)fail('缺少研究记录');
@@ -443,7 +458,7 @@ export async function api(req:Request,env:any){try{
   const relevant=(word:string)=>!invalidCore(word,keyword);
   const focusTerms=article?terms(article.keywords).filter(relevant):[group?.coreKeyword,...(group?.relatedKeywords||[])].filter(Boolean).filter(relevant);
   if(article&&(!focusTerms.length||invalidCore(article.title,keyword)))fail('请先在内容规划中调整核心词和选题，再生成Brief。',409);
-  const {campaign,audience,persona}=writingAudience(saved,article);
+  const {campaign,audience,persona}=articleFocus(saved,article);
   const seo=work?executionPlan(saved,work,await planningInventory()):undefined;
   const input={seo,campaign:campaign&&{...campaign,readers:persona?readerHints([persona]):undefined,seeds:campaign.seeds?.filter(relevant)},keyword,editorial:editorial(keyword),compareWith:article?related(article.title,focusTerms.join('、')).map(({name,url,format})=>({name,url,format})):[],platform:'官网',audience,
    plannedArticle:article&&{operation:work?.mode,originalPage:work?.url,title:article.title,coreKeyword:focusTerms[0],keywords:focusTerms.join('、'),kind:article.kind,intent:article.intent,
@@ -573,7 +588,7 @@ export async function api(req:Request,env:any){try{
  if(b.confirmedBrief!==undefined){
   if(!confirmedSupport.sourcesConfirmed||writingBrief||!b.titleSelection||platform!=='官网')fail('请重新确认写作依据');
   const {saved,group,notes,article,work}=await briefContext(keyword);
-  const focus=writingAudience(saved,article);
+  const focus=articleFocus(saved,article);
   if(focus.persona)persona=focus.persona;
   const edited=readBrief(b.confirmedBrief);
   if(edited.title!==topic)fail('文章标题已变化，请重新确认');

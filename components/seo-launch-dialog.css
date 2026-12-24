@@ -142,11 +142,11 @@ dialog.seo-launch[data-step="saved"] .launch-saved-list button.launch-saved-row 
 
 dialog.seo-launch[data-step=brief] { width:min(470px,calc(100vw - 32px)); }
 dialog.seo-launch .prompt-question { display:flex; align-items:center; gap:4px; line-height:22px; }
-dialog.seo-launch button.topic-help-toggle {
+:is(dialog,section).seo-launch button.topic-help-toggle {
   display:grid; place-items:center; flex:none; width:28px; min-height:28px; height:28px;
   padding:0; border:0; border-radius:6px; background:transparent; color:#666;
 }
-dialog.seo-launch button.topic-help-toggle:is(:hover,[aria-expanded=true]):not(:disabled) {
+:is(dialog,section).seo-launch button.topic-help-toggle:is(:hover,[aria-expanded=true]):not(:disabled) {
   color:#111; background:#ededed;
 }
 .topic-help > .topic-help-text { margin-top:8px; font-size:13px; line-height:20px; color:#555; }
@@ -521,9 +521,11 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .inna-home .campaign-panel tr[data-picked=true] td { background:#f6f6f6; }
 .inna-home .campaign-panel tbody tr:hover td { background:#efefef; }
 .campaign-panel a { color:inherit; text-underline-offset:3px; }
-.seo-launch form.seed-add { display:flex; gap:8px; }
-.seo-launch .seed-add input { flex:1; min-width:0; font-weight:400; }
-.seo-launch .seed-add button { flex:none; align-self:stretch; }
+.seo-launch form.seed-add { display:grid; min-width:0; gap:8px; }
+.seo-launch .seed-add label { display:grid; gap:6px; min-width:0; font-size:13px; line-height:20px; }
+.seo-launch .seed-add input { box-sizing:border-box; width:100%; min-width:0; font-weight:400; }
+.seo-launch .seed-details :is(.term-filters,.seed-add) { margin-top:8px; }
+.seo-launch .seed-details .seed-add .term-filters { margin-top:0; }
 .seo-launch .campaign-panel .term-filters button { box-shadow:none; }
 .seo-launch .campaign-panel .term-filters button:hover:enabled { background:#ededeb; color:#111; border-color:transparent; }
 .seo-launch .campaign-panel > small:empty { display:none; }

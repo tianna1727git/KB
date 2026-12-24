@@ -104,3 +104,38 @@
   .seo-launch .seo-ops .seo-table :is(td,th) { padding-inline:3px; }
   .seo-launch .seo-ops .seo-table th:nth-child(5),.seo-launch .seo-ops .seo-table th.seo-est { width:64px; }
 }
+
+/* Research results keep search terms and both device estimates visible.
+   The full set of metrics is also available from the keyword detail row. */
+.seo-launch .seo-ops .seo-cluster-controls .seo-actions {
+  display:grid; width:100%; gap:8px; grid-template-columns:minmax(0,1.45fr) minmax(120px,.75fr) minmax(145px,1fr);
+}
+.seo-launch .seo-cluster-controls .term-search input[type=search] { width:100%; }
+.seo-launch .seo-cluster-controls .launch-select select { height:34px; padding-right:34px; }
+.seo-launch .seo-ops .seo-cluster-controls button { box-shadow:none; }
+.seo-launch .seo-ops .seo-cluster-controls :is(button,select):hover:enabled { border-color:transparent; background:#ededeb; }
+.seo-launch .seo-ops .seo-cluster-controls select:focus-visible { outline:2px solid #646b5a; outline-offset:2px; }
+.seo-launch .seo-ops .seo-cluster-table th.seo-mobile { width:12%; }
+.seo-launch .seo-ops .seo-cluster-table th.seo-pc { width:11%; }
+.seo-launch .seo-ops .seo-cluster-table td:nth-child(2) .seo-origin {
+  display:flex; gap:6px; align-items:center; font-size:12px; line-height:18px; color:#656565;
+}
+.seo-origin span:first-child { flex:none; }
+.seo-origin span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+@container(max-width:710px){
+  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:34px minmax(0,1fr) 78px 86px 89px 70px; }
+  .seo-launch .seo-ops .seo-cluster-table :is(.seo-est,.seo-gain) { display:none; }
+}
+@container(max-width:530px){
+  .seo-launch .seo-ops .seo-cluster-controls .seo-actions { grid-template-columns:minmax(0,1fr) 116px; }
+  .seo-launch .seo-ops .seo-cluster-controls .term-search { grid-column:1/-1; }
+  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:30px minmax(0,1fr) 78px 86px 70px; }
+  .seo-launch .seo-ops .seo-cluster-table .seo-vol { display:none; }
+}
+@container(max-width:420px){
+  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:26px minmax(0,1fr) 68px 78px; }
+  .seo-launch .seo-ops .seo-cluster-table .seo-rank { display:none; }
+  .seo-launch .seo-ops .seo-cluster-table td:nth-child(2) button span {
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; overflow-wrap:anywhere;
+  }
+}

@@ -1,4 +1,5 @@
 import {key,invalidCore,seedForTopic} from './campaign.mjs';
+import {clusterScope} from './cluster-selection.mjs';
 import {opportunities,planFit,suggestedTerms} from './plan-fit.mjs';
 import {competingPages,proposedStrategy,strategyIssue} from './seo-strategy.mjs';
 import {canonical,official} from './site-review.mjs';
@@ -130,14 +131,15 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
   const items:Article[]=[];
   const readers:PlanReader[]=report.campaign?.readers||[];
   const campaignSeeds:string[]=report.campaign?.seeds||[];
+  const scope=clusterScope(keyword,report.campaign?.clusters);
   const nameOnly=campaignSeeds.length>0&&!campaignSeeds.some(s=>key(s)===key(keyword));
   for(const index of groups){
     const group=report.keywordClusters?.[index]||{};
-    const relevant=(term:string)=>!!term&&(!nameOnly||key(term)!==key(keyword))&&opportunities(report).get(key(term))?.selected!==false&&
+    const relevant=(term:string)=>!!term&&!scope.rejected({keyword:term})&&(!nameOnly||key(term)!==key(keyword))&&opportunities(report).get(key(term))?.selected!==false&&
       !(report.planning?invalidCore(term,keyword):isQuoteOnly(term,keyword));
     const related=(group.relatedKeywords||[]).filter(relevant);
     const core=[group.coreKeyword||(!report.opportunities?keyword:''),...related,...(report.opportunities?group.seeds||[]:[])].find(relevant);
-    const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim()&&
+    const topics:Row[]=(index===-1?(report.topics||[]).map((_:Row,i:number)=>i):group.topicIndices||[]).map((n:number)=>report.topics?.[n]).filter((t:Row)=>t?.title?.trim()&&!scope.rejected({keyword:t.title,seeds:group.seeds})&&
       (report.planning?!invalidCore(t.title,keyword):!isQuoteOnly(t.recommendedKeyword,keyword)&&!isQuoteOnly(t.title,keyword))&&!isQuoteOnly(t.readerProblem,keyword));
     if(report.planning&&!topics.length&&!core)continue;
     const entries=topics.length?topics:[{title:'',reason:group.reason||'尚无具体选题，请核对读者需求。'}];
