@@ -28,7 +28,7 @@ function TopicHelp(){
         <CircleHelp size={16} aria-hidden="true"/>
       </button>
     </div>
-    <div className="topic-help-text" id="topic-help-text" hidden={!open}>根据Campaign和目标读者推荐关键词簇。确认业务方向和查询词后，才会查询百度数据。</div>
+    <div className="topic-help-text" id="topic-help-text" hidden={!open}>根据Campaign和目标读者推荐关键词簇，用户确认业务方向和具体关键词后，开始关键词数据分析。</div>
   </div>;
 }
 
@@ -43,6 +43,7 @@ function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
   trigger:React.RefObject<HTMLButtonElement|null>;invalid:boolean;disabled:boolean;
 }){
   const id=useId(),panel=useRef<HTMLDivElement>(null);
+  const allSelected=options.length>0&&selected.length===options.length;
   const labels=selected.map(readerLabel).join('、');
   // The modal scrolls on small screens. Use the top layer and fit the list to the room above or below the trigger.
   useEffect(()=>{
@@ -50,8 +51,8 @@ function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
     function position(){
       const {left,width,top,bottom}=button.getBoundingClientRect();
       const below=window.innerHeight-bottom-16,above=top-16;
-      const up=below<300&&above>below;
-      Object.assign(menu.style,{left:left+'px',width:width+'px',maxHeight:Math.min(320,up?above:below)+'px',
+      const up=below<424&&above>below;
+      Object.assign(menu.style,{left:left+'px',width:width+'px',maxHeight:Math.min(424,up?above:below)+'px',
         top:up?'auto':bottom+6+'px',bottom:up?window.innerHeight-top+6+'px':'auto'});
     }
     const resize=new ResizeObserver(position);
@@ -80,6 +81,15 @@ function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
       onKeyDown={e=>{
         if(e.key==='Enter'){e.preventDefault();panel.current?.hidePopover();trigger.current?.focus();}
       }}>
+      <div className="reader-bulk">
+        <label>
+          <input type="checkbox" disabled={disabled||!options.length} checked={allSelected}
+            ref={el=>{if(el)el.indeterminate=selected.length>0&&!allSelected}}
+            onChange={()=>onChange(allSelected?[]:options.map(p=>p.id))}/>
+          {allSelected?'取消全选':'全选'}
+        </label>
+        <small aria-live="polite">已选{selected.length}/{options.length}</small>
+      </div>
       {options.map(p=><label key={p.id}>
         <input type="checkbox" checked={selected.includes(p)} disabled={disabled}
           onChange={e=>onChange(options.filter(option=>option===p?e.target.checked:selected.includes(option)).map(option=>option.id))}/>
@@ -373,14 +383,14 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       if(next.length>=maxClusters)break;
       if(new Set([...next,row].flatMap(r=>r.terms.map(queryKey))).size<=maxResearchTerms)next.push(row);
     }
-    if(next.length===chosenClusters.length){setError('已达到查询上限，请先减少关键词簇或查询词。');return}
+    if(next.length===chosenClusters.length){setError('已达到查询上限，请先减少关键词簇或关键词。');return}
     choose(next.map(r=>r.name));
   }
   function saveCluster(){
     if(!editing)return;
     const original=ideas.find(r=>r.name===editing.original);
     const name=editing.name.trim(),terms=editing.queries.split(/[、,，\n]/).map(s=>s.trim()).filter(Boolean);
-    if(!original&&ideas.some(r=>queryKey(r.name)===queryKey(name))){setError('该关键词簇已存在，可直接编辑查询词。');return}
+    if(!original&&ideas.some(r=>queryKey(r.name)===queryKey(name))){setError('该关键词簇已存在，可直接编辑关键词。');return}
     try{
       const {clusters:[checked]}=selectClusters([{name,terms,scenario:original?.scenario}],keyword);
       const row={...(original||{label:'自定义',reason:'手动补充，待研究验证。'}),...checked};
@@ -414,7 +424,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     if(!clusters.length||editing||lock.current)return;
     if(reuse){go('analysis');return}
     go('pending');
-    void run('正在研究'+clusters.length+'个关键词簇的'+termCount+'个查询词…',async()=>{
+    void run('正在研究'+clusters.length+'个关键词簇的'+termCount+'个关键词…',async()=>{
       const controller=new AbortController();
       analysisRequest.current=controller;
       try{
@@ -575,11 +585,11 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const clusterForm=editing&&<form className="seed-add" onSubmit={e=>{e.preventDefault();saveCluster()}}>
     {!editing.original&&<label>关键词簇名称<input autoFocus required maxLength={60} placeholder="填写具体业务场景" value={editing.name}
       onChange={e=>setEditing({...editing,name:e.target.value})}/></label>}
-    <label>查询词<input autoFocus={!!editing.original} required maxLength={340} placeholder="1至4个词，用逗号分隔" value={editing.queries}
+    <label>关键词<input autoFocus={!!editing.original} required maxLength={340} placeholder="1至4个词，用逗号分隔" value={editing.queries}
       onChange={e=>setEditing({...editing,queries:e.target.value})}/></label>
     <small>同一问题只留一种问法，每簇1至4个词，用逗号分隔。</small>
     <div className="term-filters">
-      <button className="launch-primary" disabled={!editing.name.trim()||!editing.queries.trim()}>{editing.original?'保存查询词':'添加并选中'}</button>
+      <button className="launch-primary" disabled={!editing.name.trim()||!editing.queries.trim()}>{editing.original?'保存关键词':'添加并选中'}</button>
       <button type="button" onClick={()=>{setEditing(null);setError('')}}>取消</button>
     </div>
   </form>;
@@ -646,14 +656,14 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       {stageIndex>0&&stageIndex<4&&(version||Object.keys(plans).length>0)&&<small>重新拓词或发送补充要求会重做研究并替换原规划。仅切换步骤不会重做研究。</small>}
       {step==='seeds'&&<section className="term-panel campaign-panel">
         <div className="term-heading"><strong>推荐关键词簇<span aria-live="polite">已选{clusters.length}/{maxClusters}</span>
-          <button type="button" className="topic-help-toggle" aria-expanded={showClusterHelp} aria-label="查询词与调用次数说明" onClick={()=>setShowClusterHelp(!showClusterHelp)}><CircleHelp size={16}/></button></strong>
+          <button type="button" className="topic-help-toggle" aria-expanded={showClusterHelp} aria-label="关键词与调用次数说明" onClick={()=>setShowClusterHelp(!showClusterHelp)}><CircleHelp size={16}/></button></strong>
           {!!ideas.length&&<div className="term-filters">
             <button disabled={!!editing||!recommended.length||clusters.length>=maxClusters} onClick={chooseRecommended}>选择推荐簇</button>
             <button disabled={!!editing||!clusters.length} onClick={()=>choose([])}>清空</button>
           </div>}
         </div>
         <small>{ideas.length?'按业务场景选择关键词簇，下一步查看具体关键词和百度数据。':'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
-        {showClusterHelp&&<small>每簇用1至4个查询词代表不同需求，展开即可修改。相同查询词跨簇只查一次，每词查长尾词和流量词各1次、排名最多4次。查询词数不决定文章篇数。</small>}
+        {showClusterHelp&&<small>每簇用1至4个关键词代表不同需求，展开即可修改。相同关键词跨簇只查一次，每词查长尾词和流量词各1次、排名最多4次。关键词数量不决定文章篇数。</small>}
         {!!ideas.length&&<div className="candidate-scroll"><table className="inna-records candidate-table" aria-label="关键词簇">
           <thead><tr><th scope="col">关键词簇</th><th scope="col">关联产品或服务</th><th scope="col">推荐理由</th></tr></thead>
           <tbody>{ideas.map(row=>{
@@ -667,19 +677,19 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
               <td data-label="关联服务">{row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{seoText(row.product)} ↗</a>:seoText(row.product)||noData}
                 {row.scenario!==row.name&&<small>{seoText(row.scenario)}</small>}</td>
               <td>{seoText(row.reason)}
-                <details className="seed-details" onToggle={event=>{if(!event.currentTarget.open&&editing?.original===row.name){setEditing(null);setError('')}}}><summary>{row.terms.length}个查询词{row.coveredTitle?' · 官网已有相近内容':''}<ChevronDown size={14}/></summary>
+                <details className="seed-details" onToggle={event=>{if(!event.currentTarget.open&&editing?.original===row.name){setEditing(null);setError('')}}}><summary>{row.terms.length}个关键词{row.coveredTitle?' · 官网已有相近内容':''}<ChevronDown size={14}/></summary>
                   <small>{seoText(row.terms.join('、'))}</small>
                   {hasReaders&&<small>目标读者：{seoText(matches.map(p=>p.title).join('、'))}</small>}
                   {row.source&&<small>知识切片：{seoText(row.source)}</small>}
                   {row.coveredTitle&&<small>{row.coveredURL?<a href={row.coveredURL} target="_blank" rel="noopener noreferrer">{seoText(row.coveredTitle)} ↗</a>:seoText(row.coveredTitle)}</small>}
-                  {editing?.original===row.name?clusterForm:<div className="term-filters"><button type="button" className="launch-primary" disabled={!!editing} onClick={()=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}>编辑查询词</button></div>}
+                  {editing?.original===row.name?clusterForm:<div className="term-filters"><button type="button" className="launch-primary" disabled={!!editing} onClick={()=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}>编辑关键词</button></div>}
                 </details>
               </td></tr>
           })}</tbody>
         </table></div>}
         {editing&&!editing.original?clusterForm:<div className="term-filters"><button disabled={!!editing||clusters.length>=maxClusters}
           onClick={()=>{setEditing({name:'',queries:''});setError('')}}><Plus size={15}/>补充关键词簇</button></div>}
-        <small aria-live="polite">{editing?'请先保存或取消编辑。':reuse?'选择未变，可直接查看已有研究。':clusters.length?'去重后共'+termCount+'个查询词，最多调用'+termCount*6+'次百度数据接口和1次模型，可能产生费用。':'最多选择'+maxClusters+'个簇，去重后最多研究'+maxResearchTerms+'个查询词。'}</small>
+        <small aria-live="polite">{editing?'请先保存或取消编辑。':reuse?'选择未变，可直接查看已有研究。':clusters.length?'去重后共'+termCount+'个关键词，最多调用'+termCount*6+'次百度数据接口和1次模型，可能产生费用。':'最多选择'+maxClusters+'个簇，去重后最多研究'+maxResearchTerms+'个关键词。'}</small>
       </section>}
       {step==='analysis'&&<>
         <SeoOpportunities key={report.savedAt} report={report} busy={!!busy} onSave={updateOpportunities} onRanks={words=>updateOpportunities(undefined,words)}/>
