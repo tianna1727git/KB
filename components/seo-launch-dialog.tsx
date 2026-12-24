@@ -579,7 +579,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       onChange={e=>setEditing({...editing,queries:e.target.value})}/></label>
     <small>同一问题只留一种问法，每簇1至4个词，用逗号分隔。</small>
     <div className="term-filters">
-      <button disabled={!editing.name.trim()||!editing.queries.trim()}>{editing.original?'保存查询词':'添加并选中'}</button>
+      <button className="launch-primary" disabled={!editing.name.trim()||!editing.queries.trim()}>{editing.original?'保存查询词':'添加并选中'}</button>
       <button type="button" onClick={()=>{setEditing(null);setError('')}}>取消</button>
     </div>
   </form>;
@@ -672,7 +672,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
                   {hasReaders&&<small>目标读者：{seoText(matches.map(p=>p.title).join('、'))}</small>}
                   {row.source&&<small>知识切片：{seoText(row.source)}</small>}
                   {row.coveredTitle&&<small>{row.coveredURL?<a href={row.coveredURL} target="_blank" rel="noopener noreferrer">{seoText(row.coveredTitle)} ↗</a>:seoText(row.coveredTitle)}</small>}
-                  {editing?.original===row.name?clusterForm:<div className="term-filters"><button disabled={!!editing} onClick={()=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}>编辑查询词</button></div>}
+                  {editing?.original===row.name?clusterForm:<div className="term-filters"><button type="button" className="launch-primary" disabled={!!editing} onClick={()=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}>编辑查询词</button></div>}
                 </details>
               </td></tr>
           })}</tbody>

@@ -527,7 +527,9 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .seo-launch .seed-details :is(.term-filters,.seed-add) { margin-top:8px; }
 .seo-launch .seed-details .seed-add .term-filters { margin-top:0; }
 .seo-launch .campaign-panel .term-filters button { box-shadow:none; }
-.seo-launch .campaign-panel .term-filters button:hover:enabled { background:#ededeb; color:#111; border-color:transparent; }
+.seo-launch .campaign-panel .term-filters button:not(.launch-primary):hover:enabled { background:#ededeb; color:#111; border-color:transparent; }
+.seo-launch .campaign-panel .term-filters button.launch-primary { background:#151515; color:#fff; border-color:transparent; }
+.seo-launch .campaign-panel .term-filters button.launch-primary:hover:enabled { background:#292929; }
 .seo-launch .campaign-panel > small:empty { display:none; }
 @container (max-width:520px) {
  .research-progress li:not(:last-child) > span:last-child { max-width:3em; }
