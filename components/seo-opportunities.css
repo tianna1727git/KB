@@ -108,7 +108,7 @@
 /* Research results keep search terms and both device estimates visible.
    The full set of metrics is also available from the keyword detail row. */
 .seo-launch .seo-ops .seo-cluster-controls .seo-actions {
-  display:grid; width:100%; gap:8px; grid-template-columns:minmax(0,1.45fr) minmax(120px,.75fr) minmax(145px,1fr);
+  display:grid; width:100%; gap:8px; grid-template-columns:minmax(145px,1.6fr) minmax(0,1fr) minmax(116px,.7fr);
 }
 .seo-launch .seo-cluster-controls .term-search input[type=search] { width:100%; }
 .seo-launch .seo-cluster-controls .launch-select select { height:34px; padding-right:34px; }
@@ -117,11 +117,10 @@
 .seo-launch .seo-ops .seo-cluster-controls select:focus-visible { outline:2px solid #646b5a; outline-offset:2px; }
 .seo-launch .seo-ops .seo-cluster-table th.seo-mobile { width:12%; }
 .seo-launch .seo-ops .seo-cluster-table th.seo-pc { width:11%; }
-.seo-launch .seo-ops .seo-cluster-table td:nth-child(2) .seo-origin {
-  display:flex; gap:6px; align-items:center; font-size:12px; line-height:18px; color:#656565;
+.seo-launch .seo-ops .seo-cluster-table td:nth-child(2) button {
+  font-weight:600; text-align:left; justify-content:flex-start;
 }
-.seo-origin span:first-child { flex:none; }
-.seo-origin span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.seo-launch .seo-ops .seo-cluster-table .seo-filtered { font-size:12px; color:#656565; }
 @container(max-width:710px){
   .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:34px minmax(0,1fr) 78px 86px 89px 70px; }
   .seo-launch .seo-ops .seo-cluster-table :is(.seo-est,.seo-gain) { display:none; }

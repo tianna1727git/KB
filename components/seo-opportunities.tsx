@@ -20,15 +20,6 @@ function estimate(r:Row,device:'pc'|'mobile'){
   return (typeof raw==='number'||typeof raw==='string'&&raw.trim())&&Number.isFinite(+raw)&&+raw>=0?+raw:null;
 }
 const sourceLabel=(r:Row)=>r.filtered?'已过滤':r.seed?'种子词':r.clusters?.length?'拓展词':'补充词';
-function TermOrigin({row,scope}:{row:Row;scope:string}){
-  const names:string[]=row.clusters||[];
-  const primary=names.includes(scope)?scope:names[0];
-  return <small className="seo-origin" title={seoText(names.join('、'))}>
-    <span>{sourceLabel(row)}{names.length>1?'·'+names.length+'簇':''}</span>
-    <span>{seoText(primary)||'未分簇'}</span>
-  </small>;
-}
-
 export function ForecastSettings({value,onSave}:{value?:Row|null;onSave:(settings:Row)=>Promise<void>}){
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
@@ -69,7 +60,7 @@ function Evidence({row:r,save,clusters}:{row:Row;save:(changes:Row)=>Promise<voi
   const [edit,setEdit]=useState(false);
   return <div className="seo-evidence">
     <strong>{seoText(r.keyword)}</strong>
-    {!!clusters.length&&<div>所属关键词簇：{origins.join('、')||'未分簇'}</div>}
+    {!!clusters.length&&<div>关键词来源：{sourceLabel(r)}　所属关键词簇：{origins.join('、')||'未分簇'}</div>}
     <div className="seo-actions">
       <label>关键词分类<select value={r.entry.category||''} onChange={e=>save({category:e.target.value||undefined}).catch(()=>{})}>
         <option value="">自动 · {r.entry.category?'恢复分类':labels[r.category]}</option>
@@ -249,7 +240,7 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
     {error&&<UIFeedback tone="error" onDismiss={()=>setError('')}>{error}</UIFeedback>}
     {clustered&&!report.demand?.keywords?.length&&<small role="status">未获取到百度拓词数据，种子词的搜索需求仍待验证。</small>}
     <dl className="seo-stats">
-      <div><dt>{clustered?'各簇已选（去重）':'已选关键词'}</dt><dd>{selected.length}<small>/{usable.length}</small></dd></div>
+      <div><dt>已选关键词</dt><dd>{selected.length}<small>/{usable.length}</small></dd></div>
       <div><dt>官网进前50</dt><dd>{found.length}<small>/{selected.length-active.length}</small></dd></div>
       <div><dt>已选可预测</dt><dd>{estimates.length}<small>/{selected.length}</small></dd></div>
       <div><dt>预估月UV合计</dt><dd>{total} <small>{months.size>1?'跨月未合计':estimates.length?'未去重':''}</small></dd></div>
@@ -257,9 +248,10 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
     <div className={clustered?'term-heading seo-cluster-controls':'term-heading'}>
       <div className="term-filters">{Object.keys(groups).map(name=><button type="button" key={name} aria-pressed={name===view} onClick={()=>{setView(name);setPage(0);}}>{name}</button>)}</div>
       <div className="seo-actions">
+        <label className="term-search"><Search size={14}/><input type="search" aria-label="搜索关键词" value={query} placeholder="搜索关键词" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
         {clustered&&<span className="launch-select">
           <select aria-label="筛选关键词簇" value={scope} onChange={e=>{setScope(e.target.value);setPage(0);setExpanded('')}}>
-            <option value="">全部关键词簇（{matches.length}）</option>
+            <option value="">全部关键词簇</option>
             {clusters.map(({name})=><option key={name} value={name}>{seoText(name)}（{counts.get(name)||0}）</option>)}
             {(counts.has('')||scope==='-')&&<option value="-">未分簇（{counts.get('')||0}）</option>}
           </select>
@@ -271,7 +263,6 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
           </select>
           {clustered&&<ChevronDown size={16} aria-hidden="true"/>}
         </span>
-        <label className="term-search"><Search size={14}/><input type="search" aria-label="搜索关键词" value={query} placeholder="搜索关键词" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
       </div>
     </div>
     <div className="candidate-scroll">
@@ -292,7 +283,7 @@ export function SeoOpportunities({report,onSave,onRanks,busy}:Props){
               <td><input type="checkbox" aria-label={'纳入'+seoText(r.keyword)} title={r.filtered?'已过滤 · '+r.fit.reason:undefined} checked={r.selected} disabled={r.filtered||locked||!!imported} onChange={e=>patch([r],{selected:e.target.checked})}/></td>
               <td><button type="button" aria-expanded={open} title={seoText(r.keyword)} onClick={()=>setExpanded(open?'':r.keyword)}>
                 <span>{seoText(r.keyword)}</span><ChevronDown size={14}/></button>
-                {clustered?<TermOrigin row={r} scope={scope}/>:<small>{r.filtered?'已过滤':labels[r.category]} · 目标{r.target}</small>}</td>
+                {clustered?(r.filtered&&<span className="seo-filtered">已过滤</span>):<small>{r.filtered?'已过滤':labels[r.category]} · 目标{r.target}</small>}</td>
               {clustered?<><td className="seo-pc">{num(estimate(r,'pc'))}</td><td className="seo-mobile">{num(estimate(r,'mobile'))}</td></>:<td className="seo-cat">{r.filtered?'已过滤':labels[r.category]}</td>}
               <td className="seo-vol">{num(r.volume)}</td>
               <td className="seo-rank" title={rankText(r)}>{pending(r)&&r.averageRank!=null?'均'+num(r.averageRank):rankText(r)}</td>
