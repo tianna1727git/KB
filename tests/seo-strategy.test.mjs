@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {brandIndex,defaults} from '../lib/studio/brands.mjs';
 import {assess} from '../lib/studio/research-fit.mjs';
-import {planError,preparePlan,propose} from '../lib/studio/content-plan.ts';
+import {planError,preparePlan,propose,placementDecisions} from '../lib/studio/content-plan.ts';
 import {planFit} from '../lib/studio/plan-fit.mjs';
 import {strategyIssue} from '../lib/studio/seo-strategy.mjs';
 import {pageType,siteReview} from '../lib/studio/site-review.mjs';
@@ -45,15 +45,18 @@ test('same-intent ranking page can be kept, but rank alone never decides intent'
   const report=campaign(2),plan=propose(report,topic,[-1]);
   const original=preparePlan(plan,topic,report);
   assert.equal(original.items[0].placement.mode,'保留');
-  assert.equal(original.items[1].placement,undefined);
-  assert.match(planError(original,0,topic,report),/确认官网/);
+  assert.deepEqual(original.items.slice(1).map(a=>a.placement.mode),['新增','新增']);
+  assert.equal(planError(plan,0,topic,report),'');
+  assert.equal(planError(original,0,topic,report),'');
   const review=siteReview(plan.items[1],[],topic,{url,achieved:true});
   assert.equal(review.status,'similar');
   assert.equal(review.achieved,false);
+  assert.match(review.conflict,/已有排名页/);
   const other='https://www.payoneer.cn/faq/other/';
   report.planning.pages.push({url:other,title:titles[0]});
   const result=preparePlan(plan,topic,report);
   assert.equal(result.items[0].placement,undefined);
+  assert.match(planError(result,0,topic,report),/多篇原文/);
   result.items[0].placement={mode:'优化',url};
   result.items[0].strategy={actions:'合并相同问题',links:[],mergeFrom:[other]};
   result.items[1].placement={mode:'新增',url:''};
@@ -61,6 +64,42 @@ test('same-intent ranking page can be kept, but rank alone never decides intent'
   assert.equal(planError(result,0,topic,report),'');
   result.items[1].placement={mode:'优化',url:other};
   assert.match(planError(result,0,topic,report),/同一篇官网原文|不能重复分配/);
+});
+
+test('manual volume plans need no extra confirmation for missing pages or incidental mentions',()=>{
+  const report=campaign();
+  report.opportunities.snapshots=[];
+  report.planning.pages=[];
+  const plan=propose(report,topic,[-1]);
+  assert.equal(planError(plan,0,topic,report),'');
+  const original=preparePlan(plan,topic,report);
+  assert.deepEqual(original.items.map(a=>a.placement.mode),['新增','新增','新增']);
+  assert.ok(plan.items.every(a=>!a.placement));
+  report.planning.pages=[{url,title:'常见工具一览',excerpt:seeds.join('，')}];
+  assert.equal(planError(plan,0,topic,report),'');
+  assert.ok(preparePlan(plan,topic,report).items.every(a=>a.placement.mode==='新增'));
+  report.planning.pages[0].title='海外AI工具订阅支付，企业如何核对信用卡付款方式？';
+  assert.match(planError(plan,0,topic,report),/标题相近/);
+  plan.items[0].placement={mode:'新增',url:''};
+  assert.equal(planError(plan,0,topic,report),'');
+  report.planning.pages[0].title=titles[0];
+  assert.match(planError(plan,0,topic,report),/官网已有/);
+  delete plan.items[0].placement;
+  assert.deepEqual(preparePlan(plan,topic,report).items[0].placement,{mode:'优化',url});
+});
+
+test('a manual URL conflict blocks both page owners, never the rest of the batch',()=>{
+  const report=campaign(2);
+  const plan=propose(report,topic,[-1]);
+  const [a,b,c]=plan.items;
+  b.placement={mode:'保留',url:url.replace('www.','')+'?utm_source=x#intro'};
+  const review=placementDecisions(plan.items,report,item=>planFit(item,topic,report));
+  assert.ok(review.get(a.id).conflict&&review.get(b.id).conflict);
+  assert.equal(review.get(c.id).conflict,'');
+  assert.match(planError(plan,0,topic,report),/同一篇官网原文/);
+  b.included=false;
+  assert.equal(planError(plan,0,topic,report),'');
+  assert.equal(preparePlan(plan,topic,report).items[0].placement.mode,'保留');
 });
 
 test('selected terms, existing optimisation, action guidance and internal link targets survive saving',()=>{

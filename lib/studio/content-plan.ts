@@ -1,7 +1,7 @@
 import {key,invalidCore,seedForTopic} from './campaign.mjs';
 import {clusterScope} from './cluster-selection.mjs';
 import {opportunities,planningTerm,planFit,suggestedTerms} from './plan-fit.mjs';
-import {competingPages,proposedStrategy,strategyIssue} from './seo-strategy.mjs';
+import {proposedStrategy,strategyIssue} from './seo-strategy.mjs';
 import {canonical,official} from './site-review.mjs';
 import {isQuoteOnly} from './campaign-intent.mjs';
 import {coverage,gaps,sourcing} from './sourcing-editorial.mjs';
@@ -201,22 +201,53 @@ export function propose(report:Row,keyword:string,groups:number[]):Plan{
   return {groups,items,current:items.find(a=>a.included)?.id||''};
 }
 // Keep the selection with the editable topic, never infer it again on the calendar.
-type Review={status:string;page?:{url:string};achieved?:boolean;matches?:Record<string,any>[]};
+type Review={status:string;page?:{url:string};achieved?:boolean;conflict?:string};
 export function placementFor(a:Article,site:Review):Placement{
   if(a.placement)return a.placement;
   return site.status==='covered'&&site.page?{mode:site.achieved?'保留':'优化',url:site.page.url}:{mode:'新增',url:''};
 }
-export function reviewNeeded(a:Article,site:Review,report:Row){
-  return !!report.opportunities&&!a.placement&&(site.status!=='covered'||competingPages(site).length>1);
+// Defaults stay derived until confirmation or save. An explicit choice
+// settles ambiguous matches, but cannot assign a page or core to two owners.
+type Decision={choice?:Placement;conflict:string};
+export function placementDecisions(items:Article[],report:Row,fitFor:(a:Article)=>{site:Review;core:string}){
+  const decisions=new Map<string,Decision>();
+  const targets=new Map<string,Decision>(),cores=new Map<string,Decision>();
+  function claim(owners:Map<string,Decision>,value:string,decision:Decision,message:string){
+    if(!value)return;
+    const prior=owners.get(value);
+    if(prior){
+      prior.conflict ||= message;
+      decision.conflict ||= message;
+    }else owners.set(value,decision);
+  }
+  for(const a of items){
+    if(!a.included)continue;
+    const {site,core}=fitFor(a);
+    const choice=!a.placement&&site.conflict?undefined:placementFor(a,site);
+    const conflict=!choice?site.conflict||'':
+      choice.mode==='新增'&&site.status==='covered'?'官网已有同题内容，请选择优化或保留':
+      choice.mode!=='新增'&&!official(choice.url)?'请选择原文或填写payoneer.cn官网链接':'';
+    const decision={choice,conflict};
+    decisions.set(a.id,decision);
+    if(choice?.url)claim(targets,canonical(official(choice.url)),decision,'多个选题对应同一篇官网原文，请改选原文或合并选题');
+    if(Array.isArray(a.strategy?.mergeFrom))for(const url of a.strategy.mergeFrom.slice(0,5))
+      claim(targets,canonical(official(url)),decision,'待合并页面不能重复分配，请核对原文');
+    if(report.opportunities&&core)claim(cores,key(core),decision,'「'+core+'」只能分配给一个主页面，请改词或合并选题');
+  }
+  return decisions;
 }
 export function preparePlan(plan:Plan,topic:string,report:Row):Plan{
+  const fits=new Map(plan.items.filter(a=>a.included).map(a=>[a.id,planFit(a,topic,report)]));
+  const decisions=placementDecisions(plan.items,report,a=>fits.get(a.id)!);
   const items=plan.items.map(a=>{
-    if(!a.included||a.placement)return a;
-    const {site}=planFit(a,topic,report);
-    return reviewNeeded(a,site,report)?a:{...a,placement:placementFor(a,site)};
+    const d=decisions.get(a.id);
+    return !d||d.conflict||a.placement?a:{...a,placement:d.choice};
   });
-  return {...plan,items:items.map(a=>!a.included||!a.placement||!report.planning||a.strategy?a:
-    {...a,strategy:proposedStrategy(a,planFit(a,topic,report),a.placement,items)})};
+  // Do not build links to unresolved targets: they may end up pointing to
+  // the same URL as the product link or a page selected for merging.
+  const resolved=items.filter(a=>a.included&&a.placement&&!decisions.get(a.id)?.conflict);
+  return {...plan,items:items.map(a=>!a.included||!a.placement||!report.planning||a.strategy||decisions.get(a.id)?.conflict?a:
+    {...a,strategy:proposedStrategy(a,fits.get(a.id),a.placement,resolved)})};
 }
 export function planError(plan:Plan,count:number,topic="",report:Row={}){
   const valid=(n:number)=>Number.isInteger(n)&&(count?n>=0&&n<count:n===-1);
@@ -246,9 +277,13 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
     if(a.included&&titles.has(normalize(a.title)))return '已选标题重复，请修改或合并选题';
     if(a.included)titles.add(normalize(a.title));
   }
-  const targets=new Set<string>(),cores=new Set<string>();
-  const assigned=plan.items.map(a=>!report.planning||!a.included||a.placement?a:
-    {...a,placement:placementFor(a,planFit(a,topic,report).site)});
+  const fits=new Map(plan.items.filter(a=>a.included&&report.planning).map(a=>[a.id,planFit(a,topic,report)]));
+  const decisions=report.planning?placementDecisions(plan.items,report,a=>fits.get(a.id)!):undefined;
+  const assigned=plan.items.map(a=>decisions?.has(a.id)?{...a,placement:decisions.get(a.id)?.choice}:a);
+  for(const a of assigned){
+    const conflict=decisions?.get(a.id)?.conflict;
+    if(conflict)return '「'+a.title+'」：'+conflict+'。';
+  }
   for(const a of assigned){
     const problem=strategyIssue(a,assigned,a.placement);
     if(problem)return '「'+a.title+'」：'+problem;
@@ -263,27 +298,11 @@ export function planError(plan:Plan,count:number,topic="",report:Row={}){
       }
     }
     if(report.planning){
-      const fit=planFit(a,topic,report);
+      const fit=fits.get(a.id)!;
       if(!fit.verified)return '「'+a.title+'」：'+fit.reason;
       if(terms(a.keywords).some(t=>invalidCore(t,topic)))return '「'+a.title+'」：请移除与业务无关的关键词。';
-      const choice=placementFor(a,fit.site);
-      if(reviewNeeded(a,fit.site,report))return '「'+a.title+'」：请确认官网页面处理方式。';
       if(terms(a.keywords).some(t=>opportunities(report).get(key(t))?.selected===false))
         return '「'+a.title+'」：请移除关键词研究中未选的词。';
-      if(choice.mode==='新增'&&fit.site.status==='covered')return '「'+a.title+'」官网已有同题内容，请选择优化或保留。';
-      if(choice.mode!=='新增'){
-        const target=canonical(official(choice.url));
-        if(targets.has(target))return '多个选题对应同一篇官网原文，请合并选题或仅纳入一篇。';
-        targets.add(target);
-      }
-      for(const url of a.strategy?.mergeFrom||[]){
-        const id=canonical(official(url));
-        if(targets.has(id))return '待合并页面不能重复分配，请核对原文。';
-        targets.add(id);
-      }
-      const core=key(fit.core);
-      if(report.opportunities&&cores.has(core))return '「'+fit.core+'」只能分配给一个主页面，请改词或合并选题。';
-      cores.add(core);
     }
     if(terms(a.keywords).some(t=>isQuoteOnly(t,topic)))return '「'+a.title+'」：请移除仅查询汇率行情的关键词。';
     const {error}=titleReview(a,plan.items,topic,report);

@@ -19,29 +19,28 @@ export function SiteAudit({report,indices,keyword}:{report:Row;indices:number[];
    const type=pageType(page.url);
    types.set(type,(types.get(type)||0)+1);
  }
- const exact=results.filter(r=>r.site.status==='covered').length;
- const similar=results.filter(r=>r.site.status==='similar').length;
+ const exact=results.filter(r=>r.site.status==='covered'&&!r.site.conflict).length;
+ const conflicts=results.filter(r=>r.site.conflict).length;
  return <section className="term-panel site-audit">
    <details>
-     <summary>官网核对 · 同题{exact} · 相近{similar} · 待查{results.length-exact-similar}<ChevronDown size={15}/></summary>
+     <summary>官网核对 · 同题{exact} · 建议新增{results.length-exact-conflicts} · 待核对{conflicts}<ChevronDown size={15}/></summary>
      <small>{pages.length?'已启用信源收录'+pages.length+'页 · '+[...types].map(([name,count])=>name+count).join(' · ')+' · 比对标题与正文前4000字':
-       report.planning.sources?.length?'尚无官网索引，请更新或人工查重。':'未启用 .cn官网信源，请人工查重。'}</small>
+       report.planning.sources?.length?'暂无官网索引，可更新索引后查重。':'未启用官网信源，查重范围有限。'}</small>
      {results.map(({site,core},i)=><div className="audit-row" key={plan.items[i].id}>
        <span>{seoText(core||plan.items[i].title)}</span>
        {site.page?<a href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title} ↗</a>:<span>未匹配</span>}
-       <small>{competingPages(site).length>1?'检查重叠':site.status==='covered'?site.achieved?'已达标':'建议优化':'待核对'}</small>
+       <small>{site.conflict?'待核对':'建议'+placementFor(plan.items[i],site).mode}</small>
      </div>)}
    </details>
  </section>;
 }
 
-export function PlanForecast({plan,report,keyword,change}:{plan:Plan;report:Row;keyword:string;change:(p:Plan)=>void}){
+export function PlanForecast({plan,selected,report,keyword,change}:{plan:Plan;selected:Article[];report:Row;keyword:string;change:(p:Plan)=>void}){
  if(report.opportunities){
-   const selected=plan.items.filter(a=>a.included);
    const results=reviewTargets(selected,Array.from(opportunities(report).values()));
    const mixed=new Set(results.flatMap(r=>r.months)).size>1;
    const sum=(field:'gain'|'forecastUV')=>{
-     const rows=field==='gain'?results.filter((_,i)=>selected[i].placement?.mode!=='保留'):results;
+     const rows=field==='gain'?results.filter((_,i)=>selected[i].placement&&selected[i].placement?.mode!=='保留'):results;
      return !mixed&&rows.some(r=>r[field]!=null)?rows.reduce((n,r)=>n+(r[field]??0),0):null;
    };
    const depth=plan.estimates?.depth||'',uv=sum('forecastUV');
@@ -54,7 +53,7 @@ export function PlanForecast({plan,report,keyword,change}:{plan:Plan;report:Row;
        <div className="plan-options"><label>人均浏览量（可选）<input inputMode="decimal" value={depth} placeholder="填写后估算月PV" maxLength={16}
          onChange={e=>change({...plan,estimates:{factor:plan.estimates?.factor||'',depth:e.target.value}})}/></label></div>
        {results.map((r,i)=><div key={selected[i].id} className="audit-row">
-         <span>{seoText(selected[i].title)}</span><span>预估{fmt(r.forecastUV)} · {selected[i].placement?.mode==='保留'?'保留':'新增'+fmt(r.gain)}</span>
+         <span>{seoText(selected[i].title)}</span><span>预估{fmt(r.forecastUV)} · {!selected[i].placement?'待核对':selected[i].placement?.mode==='保留'?'保留':'新增'+fmt(r.gain)}</span>
          <small>缺数据{r.missing} · 重叠{r.shared}</small>
        </div>)}
      </div>
@@ -81,28 +80,37 @@ export function PlanForecast({plan,report,keyword,change}:{plan:Plan;report:Row;
  </details>;
 }
 
-export function PlacementChoice({article,site,keyword,pages,choice,change}:{
- article:Article;site:{status:string;page?:{url:string};matches?:Page[]};keyword:string;pages:Page[];choice?:Placement|null;change:(p:Placement)=>void;
+export function PlacementChoice({article,site,keyword,pages,choice,change,conflict,automatic}:{
+ article:Article;site:{status:string;page?:{url:string};matches?:(Page&{reason?:string})[];reason?:string;conflict?:string};
+ keyword:string;pages:Page[];choice?:Placement|null;change:(p:Placement)=>void;conflict?:string;automatic?:boolean;
 }){
  const {mode,url}=choice===null?{mode:'待核对',url:''}:choice||placementFor(article,site);
  const matches=site.matches||match(article,pages,keyword);
  const label='页面处理：'+article.title;
+ const needsURL=mode==='优化'||mode==='保留';
+ const defaultURL=matches.length===1?matches[0].url:site.status==='covered'&&!site.conflict?site.page?.url||'':'';
+ const reason=mode==='待核对'?'请选择处理方式':automatic?'建议'+mode+' · '+site.reason:
+   mode==='保留'?'已确认 · 不排期':mode==='优化'?'已确认 · 更新原文':'已确认 · 新建页面';
  return <div className="plan-placement">
    <div role="group" aria-label={label} className="term-filters">
     {(['新增','优化','保留'] as const).map(value=><button key={value} type="button" aria-pressed={mode===value}
-     disabled={site.status==='covered'&&value==='新增'} onClick={()=>change({mode:value,url:value==='新增'?'':url||matches[0]?.url||''})}>{value}</button>)}
-    <small>{mode==='待核对'?'请核对后选择':mode==='保留'?'不排期':mode==='优化'?'更新原文':'新建页面'}</small>
+     disabled={site.status==='covered'&&value==='新增'} onClick={()=>change({mode:value,url:value==='新增'?'':url||defaultURL})}>{value}</button>)}
+    {!conflict&&<small>{seoText(reason)}</small>}
    </div>
-   <details key={mode} ref={el=>{if(el&&!url&&(mode==='保留'||mode==='优化'))el.open=true;}}>
-    <summary>{(mode==='保留'||mode==='优化')?'查看或修改主页面':'核对官网原文'}{matches.length>0&&' · '+matches.length+'页'}<ChevronDown size={15}/></summary>
-    {(mode==='保留'||mode==='优化')&&<label>官网原文链接<input type="url" placeholder="https://www.payoneer.cn/" value={url} maxLength={2048}
+   {(needsURL||matches.length>0)&&<details key={mode} ref={el=>{
+     if(el&&((conflict&&site.conflict)||(needsURL&&!official(url))))el.open=true;
+   }}>
+    <summary>{needsURL?'查看或修改主页面':'核对官网原文'}{matches.length>0&&' · '+matches.length+'页'}<ChevronDown size={15}/></summary>
+    {needsURL&&<label>官网原文链接<input type="url" placeholder="https://www.payoneer.cn/" value={url} maxLength={2048}
       onChange={e=>change({mode,url:e.target.value})}/></label>}
-    {!matches.length&&<small>当前索引未命中。如已有对应页面，选择「优化」或「保留」并填写原文链接。</small>}
     {matches.map(p=><div className="plan-row" key={p.url}>
-      <a href={p.url} target="_blank" rel="noopener noreferrer">{seoText(p.title)}<ArrowUpRight size={14}/></a>
-      <button type="button" aria-pressed={p.url===url} onClick={()=>change({mode:mode==='保留'?mode:'优化',url:p.url})}>{p.url===url?'已选':'选用原文'}</button>
+      <div className="plan-match">
+        <a href={p.url} target="_blank" rel="noopener noreferrer">{seoText(p.title)}<ArrowUpRight size={14}/></a>
+        <small>{p.reason&&seoText(p.reason)+' · '}{p.url.replace(/^https:\/\/(www\.)?payoneer\.cn/,'')}</small>
+      </div>
+      <button type="button" aria-pressed={canonical(p.url)===canonical(official(url))} onClick={()=>change({mode:mode==='保留'?mode:'优化',url:p.url})}>{canonical(p.url)===canonical(official(url))?'已选':'选用原文'}</button>
     </div>)}
-   </details>
+   </details>}
  </div>;
 }
 

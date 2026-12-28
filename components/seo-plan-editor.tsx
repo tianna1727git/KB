@@ -1,15 +1,15 @@
 'use client';
 import {seoText} from './seo-display';
 import {coverage,hub,product,sourcing} from '../lib/studio/sourcing-editorial.mjs';
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {MergePreview,KeywordFields,ReaderChoice} from './seo-merge-preview';
 import {invalidCore,key} from '../lib/studio/campaign.mjs';
 import {opportunities,planningTerm,planFit,suggestedTerms} from '../lib/studio/plan-fit.mjs';
-import {competingPages,proposedStrategy,strategyIssue} from '../lib/studio/seo-strategy.mjs';
+import {proposedStrategy,strategyIssue} from '../lib/studio/seo-strategy.mjs';
 import {canonical,official,pageType} from '../lib/studio/site-review.mjs';
-import {ArrowUpRight,ChevronDown,Ellipsis,Plus} from 'lucide-react';
+import {ArrowUpRight,ChevronDown,Ellipsis,Plus,ArrowDownToLine,CheckCheck} from 'lucide-react';
 import {PlanForecast,PlacementChoice,StrategyFields} from './plan-placement';
-import {titleReview,seriesOptions,placementFor,reviewNeeded,kinds,priorities,terms,type Article,type Plan,type PlanReader} from '../lib/studio/content-plan';
+import {titleReview,seriesOptions,placementFor,placementDecisions,kinds,priorities,terms,type Article,type Plan,type PlanReader} from '../lib/studio/content-plan';
 import {UIFeedback} from './ui-feedback';
 
 function Choice({label,value,options,change}:{label:string;value:string;options:readonly string[];change:(v:string)=>void}){
@@ -36,6 +36,8 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
   const [collapsed,setCollapsed]=useState<number[]>([]);
   const [newTopic,setNewTopic]=useState('');
   const [mergeIds,setMergeIds]=useState<string[]|null>(null);
+  const cards=useRef(new Map<string,HTMLDivElement>());
+  const [lastLocated,setLastLocated]=useState('');
   const selected=plan.items.filter(a=>a.included);
   const readers:PlanReader[]=report.campaign?.readers||[];
   const measures=opportunities(report);
@@ -53,14 +55,29 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
     const terms=suggestedTerms(a,keyword,report);
     return terms.length?{...a,keywords:terms.join('、')}:a;
   }).filter(a=>planFit(a,keyword,report).verified);
-  const choice=(a:Article)=>placementFor(a,fits.get(a)!.site);
-  const pending=(a:Article)=>reviewNeeded(a,fits.get(a)!.site,report);
+  const decisions=placementDecisions(selected,report,a=>fits.get(a)!);
+  const choice=(a:Article)=>decisions.get(a.id)?.choice||placementFor(a,fits.get(a)!.site);
+  const pending=(a:Article)=>!!decisions.get(a.id)?.conflict;
+  const conflicts=selected.filter(pending);
+  const suggested=selected.filter(a=>!a.placement&&!pending(a)&&fits.get(a)!.verified&&!reviews[plan.items.indexOf(a)].error);
+  const allNew=suggested.every(a=>choice(a).mode==='新增');
   const assigned=selected.map(a=>({...a,placement:pending(a)?undefined:choice(a)}));
   const count=(mode:string)=>selected.filter(a=>!pending(a)&&choice(a).mode===mode).length;
+  function locate(){
+    const next=conflicts[(conflicts.findIndex(a=>a.id===lastLocated)+1)%conflicts.length];
+    if(!next)return;
+    setLastLocated(next.id);
+    setCollapsed(prev=>prev.filter(n=>n!==next.groups[0]));
+    requestAnimationFrame(()=>{
+      const card=cards.current.get(next.id);
+      card?.focus({preventScroll:true});
+      card?.scrollIntoView({block:'center'});
+    });
+  }
   const pairs=selected.flatMap(a=>{
-    const url=canonical(official(choice(a).url));
+    const url=canonical(official(decisions.get(a.id)?.choice?.url));
     const near=selected.slice(selected.indexOf(a)+1).find(b=>b.id===reviews[plan.items.indexOf(a)].nearId||
-      url&&url===canonical(official(choice(b).url))||report.opportunities&&fits.get(a)?.core&&key(fits.get(a)?.core)===key(fits.get(b)?.core));
+      url&&url===canonical(official(decisions.get(b.id)?.choice?.url))||report.opportunities&&fits.get(a)?.core&&key(fits.get(a)?.core)===key(fits.get(b)?.core));
     return near?[[a,near]]:[];
   });
   function update(items:Article[],id=plan.current,remember=false){
@@ -81,8 +98,12 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
   }
   function patch(a:Article,fields:Partial<Article>){
     if(fields.title!==undefined||fields.keywords!==undefined)fields.placement=undefined;
-    if('placement' in fields&&a.strategy&&(!fields.placement||fields.placement.mode!==choice(a).mode))fields.strategy=undefined;
+    if('placement' in fields&&a.strategy&&(!fields.placement||fields.placement.mode!==choice(a).mode||
+      canonical(official(fields.placement.url))!==canonical(official(choice(a).url))))fields.strategy=undefined;
     update(plan.items.map(i=>i===a?{...a,...fields}:i),plan.current,!!a.strategy&&'strategy' in fields&&!fields.strategy);
+  }
+  function confirmBatch(){
+    update(plan.items.map(a=>suggested.includes(a)?{...a,placement:choice(a)}:a),plan.current,true);
   }
   function merge(joined:Article,ids:string[]){
     update(plan.items.flatMap(a=>a.id===joined.id?[joined]:ids.includes(a.id)?[]:[a]),joined.id,true);
@@ -93,17 +114,24 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
     <div className="plan-row"><span aria-live="polite">已选{selected.length}/{plan.items.length}篇 · 覆盖{coverageCount}词</span>
       <div className="plan-tools">{undo&&<button type="button" onClick={()=>{change(undo);setUndo(null);}}>撤销上次操作</button>}
         {selected.length>=2&&<button type="button" onClick={()=>setMergeIds(selected.map(a=>a.id))}>合并选题</button>}
+        {suggested.length>0&&<button type="button" className="launch-primary plan-batch" onClick={confirmBatch}>
+          <CheckCheck size={15} aria-hidden="true"/>{allNew?'批量确认新增':'批量确认推荐'}（{suggested.length}篇）
+        </button>}
       </div>
     </div>
-    <div className="plan-totals">
-      {['新增','优化','保留','待核对'].map(v=><span key={v}>{v} <b>{v==='待核对'?selected.filter(pending).length:count(v)}</b></span>)}
+    <div className="plan-totals" aria-live="polite">
+      {['新增','优化','保留','待核对'].map(v=><span key={v} data-pending={v==='待核对'&&!!conflicts.length}>{v}<b>{v==='待核对'?conflicts.length:count(v)}</b></span>)}
     </div>
+    {conflicts.length>0?<div className="plan-row plan-conflicts">
+      <UIFeedback tone="error">{conflicts.length}篇有冲突，{suggested.length?'批量确认将跳过这些选题。':'请核对后继续。'}</UIFeedback>
+      <button type="button" onClick={locate}><ArrowDownToLine size={14} aria-hidden="true"/>定位冲突</button>
+    </div>:suggested.length>0&&!error&&<small>已自动应用推荐，可逐篇调整或直接进入下一步。</small>}
     <div className="plan-row plan-inventory">
-      <small>官网索引{report.planning?.pages.length||0}页{sourcing(keyword)&&' · 另查1688专题'} · 排期{count('优化')+count('新增')}篇</small>
+      <small>官网索引{report.planning?.pages?.length||0}页{sourcing(keyword)&&' · 另查1688专题'} · 排期{count('优化')+count('新增')}篇</small>
       {refresh&&<div className="plan-tools"><button type="button" onClick={()=>refresh(false)}>重新读取</button>
         {!!report.planning?.sources?.length&&<button type="button" onClick={()=>refresh(true)}>更新官网索引</button>}</div>}
     </div>
-    <PlanForecast plan={plan} report={report} keyword={keyword} change={change}/>
+    <PlanForecast plan={plan} selected={assigned} report={report} keyword={keyword} change={change}/>
     {pairs.map(([a,b])=><div key={a.id} className="plan-row title-alternative">
       <span>核对重叠选题：「{a.title}」和「{b.title}」</span>
       <button type="button" onClick={()=>setMergeIds([a.id,b.id])}>预览合并</button>
@@ -169,14 +197,17 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
           const fit=fits.get(a)!;
           const reader=readers.find(r=>r.id===a.readerId);
           const {core,product:service,site,metric}=fit;
-          const placement=choice(a),needsCheck=pending(a);
-          const strategy=a.strategy||proposedStrategy(a,fit,placement,assigned);
-          const overlap=competingPages(site).length>1;
+          const decision=decisions.get(a.id),placement=choice(a),needsCheck=pending(a);
+          const strategy=a.strategy||proposedStrategy(a,fit,placement,assigned.filter(item=>item.placement));
+          const url=official(placement.url);
+          const source=url?site.matches.find(p=>canonical(p.url)===canonical(url))||{url,title:'查看原文',excerpt:''}:site.page;
+          const achieved=site.achieved&&site.page&&canonical(site.page.url)===canonical(url);
           const alternative=!fit.verified?suggestedTerms(a,keyword,report)[0]:'';
-          return <div key={a.id} className="plan-item">
+          return <div key={a.id} className="plan-item" data-conflict={needsCheck} tabIndex={needsCheck?-1:undefined}
+            ref={el=>{if(el)cards.current.set(a.id,el);else cards.current.delete(a.id)}}>
           <div className="plan-row">
             <label className="intent-choice"><input type="checkbox" checked={a.included} onChange={()=>patch(a,{included:!a.included})}/>{seoText(a.title||'待填写标题')}</label>
-            <div className="plan-tools"><small>{!fit.verified||!fit.measured?'待验证':a.priority+'优先级'}{overlap?' · 核对合并':site.achieved?' · 已达标':site.status==='covered'?' · 已覆盖':''}</small>
+            <div className="plan-tools"><small>{!fit.verified||!fit.measured?'待验证':a.priority+'优先级'}{needsCheck?' · 待核对':achieved?' · 已达标':site.status==='covered'?' · 已覆盖':''}</small>
               <TopicActions article={a} remove={()=>update(plan.items.filter(i=>i!==a),plan.current,true)}/>
             </div>
           </div>
@@ -187,8 +218,10 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
               <span>{seoText(service?.title||'未匹配产品')}</span>}
             {reader&&<span>{reader.title}</span>}
           </div>
-          {site.page&&<small className="plan-source">{site.status==='covered'?'同题':'相近'} · {pageType(site.page.url)} · <a href={site.page.url} target="_blank" rel="noopener noreferrer">{site.page.title===a.title?'查看原文':seoText(site.page.title)} <ArrowUpRight size={13}/></a></small>}
-          {a.included&&<PlacementChoice article={a} keyword={keyword} pages={report.planning?.pages||[]} site={site} choice={needsCheck?null:placement} change={placement=>patch(a,{placement})}/>}
+          {source&&!needsCheck&&<small className="plan-source">{placement.url?'主页面':'相关原文'} · {pageType(source.url)} · <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title===a.title?'查看原文':seoText(source.title)} <ArrowUpRight size={13}/></a></small>}
+          {needsCheck&&<UIFeedback tone="error">{decision?.conflict}</UIFeedback>}
+          {a.included&&<PlacementChoice article={a} keyword={keyword} pages={report.planning?.pages||[]} site={site}
+            choice={decision?.choice||null} conflict={decision?.conflict} automatic={!a.placement} change={placement=>patch(a,{placement})}/>}
           <div className="plan-sections">
           <details>
             <summary>推荐依据{tips.length>0?' · '+tips.length+'条标题建议':''}<ChevronDown size={15}/></summary>
@@ -196,7 +229,7 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
               <dt>推荐理由</dt><dd>{seoText(fit.reason)}</dd>
               <dt>官网核对</dt><dd>{seoText(site.reason)}</dd>
               {service?.source&&<><dt>知识切片</dt><dd>{seoText(service.source)}</dd></>}
-              {site.page?.excerpt&&<><dt>原文摘要</dt><dd>{site.page.excerpt.slice(0,180)}{site.page.excerpt.length>180?'…':''}</dd></>}
+              {source?.excerpt&&<><dt>原文摘要</dt><dd>{source.excerpt.slice(0,180)}{source.excerpt.length>180?'…':''}</dd></>}
               <dt>内容方向</dt><dd>{a.kind} · {seoText(a.intent||a.reason)}</dd>
               {tips.length>0&&<><dt>标题建议</dt><dd>{tips.join(' ')}</dd></>}
             </dl>
@@ -232,6 +265,9 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
         </div>})}
       </section>;
     })}
-    {error&&(error.includes('请确认官网页面处理方式')?<small role="status">还需确认{selected.filter(pending).length}篇的页面处理方式。</small>:<UIFeedback tone="error">{error}</UIFeedback>)}
+    {error&&<div className="plan-row plan-conflicts">
+      <UIFeedback tone="error">{conflicts.length?'还有'+conflicts.length+'篇待核对：'+decisions.get(conflicts[0].id)?.conflict:error}</UIFeedback>
+      {!!conflicts.length&&<button type="button" onClick={locate}>定位冲突</button>}
+    </div>}
   </div>;
 }

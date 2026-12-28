@@ -16,7 +16,8 @@ import {invalidCore} from '../lib/studio/campaign.mjs';
 import {clusterScope,expandClusterTerms,flowLabels,maxClusters,maxCandidates,queryKey,selectClusters} from '../lib/studio/cluster-selection.mjs';
 import {readerLabel} from '../lib/studio/article-reader.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
-import {preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
+import {placementFor,preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
+import {planFit} from '../lib/studio/plan-fit.mjs';
 import {spring} from './sidebar-springs';
 import {GeoFlow,type GeoDraft} from './geo-flow';
 import {UIFeedback} from './ui-feedback';
@@ -586,6 +587,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const matchingIntents=ranked.filter(r=>!searchTerm||[r.group.name,r.product,...r.evidence.map((e:Row)=>e.keyword)].some(value=>seoText(value).toLowerCase().includes(searchTerm)));
   const plan=plans[key]||(step==='plan'?propose(report,keyword,indices):undefined);
   const problem=step==='plan'?planError(plan,groups.length,keyword,report):'';
+  const retainOnly=step==='plan'&&!problem&&plan?.items.every(a=>!a.included||
+    (a.placement||placementFor(a,planFit(a,keyword,report).site)).mode==='保留');
   const clean=!!version&&savedPlan===JSON.stringify(plan);
   async function persist(){
     if(clean)return version;
@@ -899,7 +902,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         {stageIndex>1&&<div className="brief-actions">
           {step==='plan'&&<button type="button" disabled={clean||!!problem} onClick={()=>void run('正在保存规划…',async()=>{await saveNotes();await persist();})}>{clean?'规划已保存':'保存规划'}</button>}
           <button className="launch-primary" disabled={!!suggestion||!!feedback.trim()||!indices.length||(stageIndex>=3&&(!selected.length||!!suggestion))||(step==='plan'&&!!problem)} onClick={nextStep}>
-            {stageIndex===2?'核对内容依据':stageIndex===3?'规划内容':'下一步：发布排期'}<ArrowRight size={16}/>
+            {stageIndex===2?'核对内容依据':stageIndex===3?'规划内容':retainOnly?'下一步：确认保留':'下一步：发布排期'}<ArrowRight size={16}/>
           </button>
         </div>}
       </>}

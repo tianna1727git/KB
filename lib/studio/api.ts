@@ -340,9 +340,11 @@ export async function api(req:Request,env:any){try{
  if(action==='saveContentPlan'){
   const saved=await get(b.id,'insightsResearchSaved');
   if((saved.report.opportunities?.version||0)!==(b.opportunityVersion||0)||saved.savedAt!==b.savedAt||(saved.planVersion||'')!==b.version)fail('规划或研究已更新，请重新打开研究',409);
-  const error=planError(b.plan,saved.report.keywordClusters?.length||0,saved.keyword,{...saved.report,planning:await planningInventory()});
+  const report={...saved.report,planning:await planningInventory()};
+  const error=planError(b.plan,saved.report.keywordClusters?.length||0,saved.keyword,report);
   if(error)fail(error);
-  const items=b.plan.items.map(({id,title,groups,keywords,reason,included,priority,kind,intent,readerId,strategy,placement}:Article)=>
+  const prepared=preparePlan(b.plan,saved.keyword,report);
+  const items=prepared.items.map(({id,title,groups,keywords,reason,included,priority,kind,intent,readerId,strategy,placement}:Article)=>
     ({id,title,groups,keywords,reason,included,priority,kind,intent,readerId,strategy,placement:placement?{mode:placement.mode,url:placement.url}:undefined}));
   const {estimates}=b.plan;
   const version=crypto.randomUUID(),plan={groups:b.plan.groups,items,current:b.plan.current,
