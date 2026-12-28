@@ -12,19 +12,35 @@ async function badge(tabId, text, title) {
   await chrome.action.setTitle({tabId, title});
 }
 async function probe(tabId) {
-  if (!Number.isInteger(tabId)) return false;
-  try {
-    const status = await chrome.tabs.sendMessage(tabId, {type:'probe'});
-    return status?.ready === true;
-  } catch { return false; }
+  if (!Number.isInteger(tabId)) return {ready:false};
+  return await chrome.tabs.sendMessage(tabId,{type:'probe'}).catch(()=>null) || {ready:false};
+}
+async function waitForPlanner(tabId,signal,mode,attempts=80){
+  let state;
+  for(let i=0;i<attempts;i++){
+    signal?.throwIfAborted();
+    state=await probe(tabId);
+    if(state.code==='login')throw Error(state.error);
+    if(state.ready&&(!mode||(state.mode===mode&&state.canQuery)))return;
+    await pause(300);
+  }
+  throw Error(state?.error||'规划师尚未就绪，请等待页面加载完成，再点击插件图标连接。');
 }
 chrome.action.onClicked.addListener(async tab => {
   if (running) return;
   const tabId = tab.id;
-  if (!planner.test(tab.url) || !await probe(tabId)) {
-    await badge(tabId,'!',reconnect);
+  if (!planner.test(tab.url)) {
+    await badge(tabId,'!','请在百度关键词规划师页面点击插件图标。');
     return;
   }
+  await badge(tabId,'…','正在连接百度关键词规划师');
+  try {
+    await waitForPlanner(tabId,null,null,16);
+  } catch (error) {
+    await badge(tabId,'!',error.message+'如刚安装插件，请先刷新百度页面。');
+    return;
+  }
+  if(running)return;
   const {paired} = await chrome.storage.session.get('paired');
   if (paired && paired !== tabId) await chrome.action.setBadgeText({tabId:paired,text:''}).catch(()=>{});
   await chrome.storage.session.set({paired:tabId});
@@ -48,16 +64,33 @@ function checked(words, limit) {
 async function select(tabId, mode, signal) {
   signal.throwIfAborted();
   const first = await probe(tabId);
-  if (!first) throw Error(reconnect);
+  if (!first.ready) throw Error(first.error||reconnect);
+  signal.throwIfAborted();
   const current = await chrome.tabs.sendMessage(tabId,{type:'select',mode}).catch(()=>null);
+  if (current?.code==='draft') return false;
   if (current?.error) throw Error(current.error);
-  for (let i=0;i<50;i++) {
-    signal.throwIfAborted();
-    const state = await chrome.tabs.sendMessage(tabId,{type:'probe'}).catch(()=>null);
-    if (state?.ready && state.mode===mode) return;
-    await pause(300);
+  await waitForPlanner(tabId,signal,mode);
+  signal.throwIfAborted();
+  // A newly mounted destination can itself contain an unsent draft.
+  const check=await chrome.tabs.sendMessage(tabId,{type:'check',mode}).catch(()=>null);
+  if(check?.code==='draft')return false;
+  if(!check?.ready)throw Error(check?.error||reconnect);
+  return true;
+}
+// Open a fresh document, not a duplicate with copied form state. Never use a
+// URL supplied by Payo or store/send the account URL outside this function.
+async function freshPlanner(tabId,signal){
+  const source=await chrome.tabs.get(tabId);
+  if(!planner.test(source.url)||source.pendingUrl)throw Error(reconnect);
+  const url=new URL(source.url);
+  url.hash='';
+  for(const key of [...url.searchParams.keys()]){
+    if(!['userId','globalProduct'].includes(key))url.searchParams.delete(key);
   }
-  throw Error('无法打开规划师的查询页，请确认登录状态和页面是否加载完成。');
+  signal.throwIfAborted();
+  const tab=await chrome.tabs.create({windowId:source.windowId,active:true,url:url.href});
+  if(!Number.isInteger(tab.id))throw Error(reconnect);
+  return tab.id;
 }
 function query(tabId, mode, words, signal, label) {
   signal.throwIfAborted();
@@ -89,7 +122,7 @@ chrome.runtime.onConnectExternal.addListener(port=>{
       sender.frameId!==0 || !sender.tab?.id || sender.id) return port.disconnect();
   const task=new AbortController();
   const {signal}=task;
-  let tabId, phase='start';
+  let tabId, separate=false, phase='start';
   const send=message=>{if(!signal.aborted)port.postMessage(message)};
   async function end() {
     if (signal.aborted) return;
@@ -105,7 +138,8 @@ chrome.runtime.onConnectExternal.addListener(port=>{
     try {
       if (msg?.type==='probe' && phase==='start') {
         const {paired}=await chrome.storage.session.get('paired');
-        return send({type:'status',ready:await probe(paired)});
+        const state=await probe(paired);
+        return send({type:'status',ready:state.ready===true});
       }
       const expanding=msg?.type==='expand';
       if (!(expanding || msg?.type==='volume') ||
@@ -116,11 +150,22 @@ chrome.runtime.onConnectExternal.addListener(port=>{
       phase='busy';
       if (!tabId) {
         tabId=(await chrome.storage.session.get('paired')).paired;
-        if (!await probe(tabId)) throw Error(reconnect);
+        const state=await probe(tabId);
+        if (!state.ready) throw Error(state.error||reconnect);
         signal.throwIfAborted();
         await chrome.tabs.update(tabId,{active:true});
       }
-      await select(tabId,msg.type,signal);
+      // Switch only on a draft detected BEFORE a submission. Never retry a
+      // submitted query, a challenge or a missing result on a different tab.
+      if(!await select(tabId,msg.type,signal)){
+        const busy='新页面中仍有待处理的关键词，已停止查询并保留原内容。';
+        if(separate)throw Error(busy);
+        send({type:'progress',message:'已保留原页面，正在另开规划师查询…'});
+        tabId=await freshPlanner(tabId,signal);
+        separate=true;
+        await waitForPlanner(tabId,signal,null,110);
+        if(!await select(tabId,msg.type,signal))throw Error(busy);
+      }
       const result=[];
       const size=expanding?1:20;
       for (let i=0;i<words.length;i+=size) {

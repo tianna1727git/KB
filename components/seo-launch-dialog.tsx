@@ -62,7 +62,8 @@ function QuerySource({browser,selectBrowser,connection,recheck,alternative}:{
     </div>}
     <div id={id} className="planner-help" hidden={!help}>
       <small>下载并解压<a href="/payo-baidu-planner.zip" download>Chrome插件</a>，在chrome://extensions开启开发者模式，选择「加载已解压的扩展程序」。</small>
-      <small>在同一浏览器登录<a href="https://www2.baidu.com/" target="_blank" rel="noreferrer">百度营销↗</a>，进入「搜索推广→工具→关键词规划师」。在空白查询页点击插件图标后返回这里。</small>
+      <small>在同一浏览器登录<a href="https://www2.baidu.com/" target="_blank" rel="noreferrer">百度营销↗</a>，进入「搜索推广→工具→关键词规划师」。点击插件图标，看到「OK」后返回这里。</small>
+      <small>插件1.0.1及以上版本遇到已有输入会保留原页面，另开规划师查询。</small>
       <small>首次安装后如未识别，请刷新规划师和Payo页面。查询时会自动切换标签页，请保持页面打开。</small>
     </div>
   </div>;

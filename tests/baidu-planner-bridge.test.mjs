@@ -32,7 +32,8 @@ function ports(name,source){
 }
 function session(){
  const store={},queries=[],onClicked=event(),onRemoved=event(),onConnectExternal=event();
- const mock={source:sender,queries,click:tab=>onClicked.emit(tab),remove:()=>onRemoved.emit(planner.id)};
+ const mock={source:sender,queries,opened:[],queryTabs:[],url:planner.url,
+  click:tab=>onClicked.emit(tab),remove:()=>onRemoved.emit(planner.id)};
  const runtime={connect(extension,{name}){
   assert.equal(extension,id);
   const [page,port]=ports(name,mock.source);
@@ -45,14 +46,17 @@ function session(){
    async set(data){Object.assign(store,data);},async get(){return store;},async remove(k){delete store[k];}
   }},
   action:{onClicked,async setBadgeText(){},async setBadgeBackgroundColor(){},async setTitle(){}},
-  tabs:{onRemoved,async get(tab){return {active:active===tab};},async update(tab){active=tab;},
+  tabs:{onRemoved,async get(tab){return {active:active===tab,url:mock.url,windowId:4};},async update(tab){active=tab;},
+   async create(opts){mock.opened.push({...opts});active=18;mode='expand';return {id:active};},
    async sendMessage(tab,message){
-    assert.equal(tab,planner.id);
+    assert.ok(tab===planner.id||tab===18&&mock.opened.length===1);
+    const blocked=mock.block?.(tab,message);
+    if(blocked)return blocked;
     if(message.type==='select')mode=message.mode;
-    return {ready:true,mode};
+    return {ready:true,mode,canQuery:true};
    },
    connect(tab,{name}){
-    assert.equal(tab,planner.id);
+    mock.queryTabs.push(tab);
     assert.equal(name,'payo-query-v1');
     const [channel,page]=ports(name);
     page.onMessage.addListener(msg=>{
@@ -130,4 +134,39 @@ test('cancel disconnects the active query and prevents any subsequent batch',asy
  await assert.rejects(pending,{name:'AbortError'});
  await closed.promise;
  assert.equal(app.queries.length,1);
+});
+
+test('a draft on either planner pane opens one clean page and only queries there',async()=>{
+ for(const stage of ['select','check']){
+  const app=session(),progress=[];
+  app.url=planner.url+'?userId=123&globalProduct=1&keyword=old#draft';
+  await app.click(planner);
+  let pending=true;
+  app.block=(tab,m)=>{
+   if(tab===planner.id&&m.type===stage)return {code:'draft',error:'已有输入'};
+   if(tab===18&&pending){pending=false;return {ready:false};}
+  };
+  app.respond=({words},page)=>page.postMessage({rows:words.map(keyword=>({keyword,volume:0}))});
+  const result=await app.queryPlannerVolumes(['派安盈','随心付'],new AbortController().signal,m=>progress.push(m));
+  assert.deepEqual(app.opened,[{active:true,windowId:4,url:planner.url+'?userId=123&globalProduct=1'}]);
+  assert.deepEqual(app.queryTabs,[18]);
+  assert.equal(result.volumes.length,2);
+  assert.ok(progress.some(m=>m.includes('保留原页面')));
+ }
+});
+
+test('stop on a second occupied page, a login check, or navigation away from the paired URL',async()=>{
+ for(const failure of ['draft','login','navigation']){
+  const app=session();
+  await app.click(planner);
+  if(failure==='navigation')app.url='https://qingge.baidu.com/ad/toolsCenter/kr-other';
+  app.block=(tab,m)=>{
+   if(failure==='login'&&m.type==='probe')return {ready:false,code:'login',error:'请完成登录'};
+   if(m.type==='select')return {ready:false,code:'draft',error:'已有输入'};
+  };
+  await assert.rejects(app.queryPlannerVolumes(['派安盈'],new AbortController().signal,()=>{}),
+    {draft:/保留原内容/,login:/完成登录/,navigation:/重新连接/}[failure]);
+  assert.equal(app.opened.length,failure==='draft'?1:0);
+  assert.deepEqual(app.queryTabs,[]);
+ }
 });
