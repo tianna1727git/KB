@@ -37,6 +37,7 @@ function SelectFrame({children}:{children:React.ReactNode}){
 }
 
 type Row = Record<string,any>;
+const researchServices=(data:Row)=>({baiduMarketing:!!data.baiduMarketing,rankEnabled:!!data.rankEnabled});
 const canPlanKeyword=(r:Row)=>!r.filtered&&!r.reviewOnly&&r.planningEligible!==false;
 type Reader = {id:string;name:string;title:string};
 function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
@@ -188,15 +189,16 @@ function ChunkPicker({chunks,selected,change,recheck}:{chunks:Row[],selected:str
 
 const fitLabels:Record<string,string>={A:'核心业务词',B:'场景相关词',C:'间接相关',D:'泛词',E:'无关词'};
 function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()=>void}){
-  const {group,score,product,reason,label,breakdown,source,gap}=result;
+  const {group,score,product,reason,label,breakdown,source,gap,useMonthly}=result;
   const evidence:Row[]=result.evidence;
   const fmt=(v:number|null)=>seoMetric(v,1);
+  const relevanceStyle=useMonthly?{textAlign:'left' as const,width:'auto',whiteSpace:'normal' as const}:undefined;
   return <section className="term-panel intent-group">
     <div className="intent-head">
       <label className="intent-choice"><input type="checkbox" name="seo-intent" disabled={result.excluded} checked={active} onChange={choose}/><span>{seoText(group.name||group.coreKeyword)}</span></label>
       <span className="intent-badge" data-top={label==='优先推荐'}>{label}{score!=null&&' · '+fmt(score)+'分'}</span>
     </div>
-    <div className="intent-metrics"><span>PC预估<b>{fmt(result.pc)}</b></span><span>预测月UV<b>{fmt(result.forecastUV)}</b></span><span>增量机会<b>{fmt(result.gain)}</b></span><span>计入关键词<b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
+    <div className="intent-metrics"><span>{useMonthly?'最高月均搜索量':'PC预估'}<b>{fmt(useMonthly?result.monthly:result.pc)}</b></span><span>预测月UV<b>{fmt(result.forecastUV)}</b></span><span>增量机会<b>{fmt(result.gain)}</b></span><span>计入关键词<b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
     <dl className="intent-info">
       <dt>产品或服务</dt><dd>{result.match?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={result.match.url}>{seoText(product)} · {result.match.priority===0?'品牌主站':'补充站'} ↗</a>:seoText(product)||(result.excluded?'无匹配':'暂无已验证匹配')}{result.match&&!result.qualified&&'（候选）'}</dd>
       <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{seoText(result.shortReason)}</dd>
@@ -210,13 +212,13 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
       {result.match&&<><dt>匹配依据</dt><dd>{result.match.terms.length?'关键词「'+result.match.terms.join('、')+'」':'意图标题「'+group.name+'」'}{!result.qualified&&result.match.source&&' · 知识切片：'+result.match.source}</dd></>}
       {result.qualified&&gap&&<><dt>内容机会</dt><dd>{seoText(gap)}</dd></>}
       </dl>
-      {score!=null&&<small className="intent-detail">业务相关性{fmt(breakdown.business)}/35 · PC流量{fmt(breakdown.traffic)}/30 · 转化潜力{fmt(breakdown.conversion)}/15 · 读者匹配{fmt(breakdown.persona)}/10 · SEO机会{fmt(breakdown.seo)}/10{source&&<span>知识切片：{source}</span>}<span>PC按本轮通过验证的最高值对数折算。缺失项不加分，移动预估仅供参考。</span></small>}
+      {score!=null&&<small className="intent-detail">业务相关性{fmt(breakdown.business)}/35 · {useMonthly?'月均搜索量':'PC流量'}{fmt(breakdown.traffic)}/30 · 转化潜力{fmt(breakdown.conversion)}/15 · 读者匹配{fmt(breakdown.persona)}/10 · SEO机会{fmt(breakdown.seo)}/10{source&&<span>知识切片：{source}</span>}<span>{useMonthly?'取本组计入关键词的最高月均搜索量评分，不累加相关词的搜索量。':'PC按本轮通过验证的最高值对数折算。缺失项不加分，移动预估仅供参考。'}</span></small>}
       <div className="candidate-scroll"><table className="inna-records candidate-table" aria-label={group.coreKeyword+'分组依据'}>
-        <thead><tr><th>关键词</th><th>业务相关性</th><th>PC预估</th><th>移动预估</th></tr></thead>
-        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{seoText(r.keyword)}</td><td>{seoText(r.reason)||fitLabels[r.grade]||noData}{r.ignored&&' · 未计入'}</td>
-          <td>{seoMetric(r.pc)}</td><td>{seoMetric(r.mobile)}</td></tr>)}</tbody>
+        <thead><tr><th>关键词</th><th style={relevanceStyle}>业务相关性</th>{useMonthly?<th style={{width:'22%'}}>月均搜索量</th>:<><th>PC预估</th><th>移动预估</th></>}</tr></thead>
+        <tbody>{evidence.map(r=><tr key={r.keyword}><td>{seoText(r.keyword)}</td><td style={relevanceStyle}>{seoText(r.reason)||fitLabels[r.grade]||noData}{r.ignored&&' · 未计入'}</td>
+          {useMonthly?<td>{r.belowFive?'<5':seoMetric(r.monthly)}</td>:<><td>{seoMetric(r.pc)}</td><td>{seoMetric(r.mobile)}</td></>}</tr>)}</tbody>
       </table></div>
-      <small>PC和移动预估仅汇总与当前产品匹配的核心业务词和场景词，组内去重，不等于月搜索量。0为实际返回值，「/」表示暂无数据。</small>
+      <small>{useMonthly?'仅计入与产品匹配的已选业务词和场景词。':'PC和移动预估仅汇总与当前产品匹配的核心业务词和场景词，组内去重，不等于月搜索量。'}0为实际返回值，「/」表示暂无数据。</small>
     </details>
   </section>;
 }
@@ -318,13 +320,14 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   },[workspace]);
   useEffect(()=>{if(workspace)heading.current?.closest('main')?.scrollTo(0,0);},[step,workspace]);
   const [countFailed,setCountFailed]=useState(false);
+  const [{baiduMarketing,rankEnabled},setServices]=useState({baiduMarketing:false,rankEnabled:false});
   useEffect(()=>{
     if(step!=='origin')return;
     let active=true;
     setSaved(null);
     setCountFailed(false);
     request('insightsSavedResearch').then(result=>{
-      if(active)setSaved(result.items||[]);
+      if(active){setSaved(result.items||[]);setServices(researchServices(result));}
     }).catch(()=>{if(active)setCountFailed(true);});
     return ()=>{active=false;};
   },[step,request]);
@@ -337,7 +340,10 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   }
   function begin(savedMode:boolean){
     void run('正在加载…',async()=>{
-      if(savedMode && saved===null)setSaved((await request('insightsSavedResearch')).items||[]);
+      if(savedMode&&saved===null){
+        const result=await request('insightsSavedResearch');
+        setSaved(result.items||[]);setServices(researchServices(result));
+      }
       if(!savedMode)setPersonas(((await request('personaSettings')).personas||[]).filter((p:Row)=>p.enabled));
       setFeedback('');setScope('related');setFromSaved(savedMode);setContext('');setSuggestion('');setReport({});resetLearning();setChunks([]);resetPlan();setClusterNames([]);setResearchBrand(undefined);setEditing(null);setArticles(null);setKeyword('');setPersonaIds([]);setSavedAudience('');setDays(15);
       go(savedMode?'saved':'brief');
@@ -423,6 +429,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         const data=await request('campaignSeeds',{...researchInput,mode:'clusters'},controller.signal);
         if(controller.signal.aborted)return;
         const rows:Row[]=data.clusters||[];
+        setServices(researchServices(data));
         setReport({});resetPlan();resetLearning();setSelected([]);setChunks([]);
         setResearchBrand(data.researchBrand);setIdeas(rows);setClusterNames([]);
         setContext(identity);setEditing(null);setShowClusterHelp(false);go('seeds');
@@ -434,7 +441,10 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     if(!clusters.length||editing||lock.current)return;
     if(reuse){go('analysis');return}
     go('pending');
-    void run(paid.length?'正在拓展'+paid.length+'个关键词…':'正在整理'+termCount+'个关键词…',async()=>{
+    const progress=baiduMarketing
+      ?paid.length?'正在拓展'+paid.length+'个关键词并查询月均搜索量…':'正在查询'+termCount+'个关键词的月均搜索量…'
+      :paid.length?'正在拓展'+paid.length+'个关键词…':'正在整理'+termCount+'个关键词…';
+    void run(progress,async()=>{
       const controller=new AbortController();
       analysisRequest.current=controller;
       try{
@@ -483,21 +493,23 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     await loadArticles(articles?.page||1);
   });}
   const stopRanks=useRef(false);
-  async function updateOpportunities(changes?:Row,words?:string[]){
+  async function updateOpportunities(changes?:Row,words?:string[],action:'seoRanks'|'seoVolumes'='seoRanks'){
     if(lock.current)throw Error('请等待当前操作完成。');
     lock.current=true;stopRanks.current=false;setError('');
+    const volumes=action==='seoVolumes';
+    const batchSize=volumes?1000:6;
     let latest=report;
     try{
-      for(let i=0;i<(words?.length??1)&&!stopRanks.current;i+=6){
-        setBusy(words?'查询百度排名 · 已完成'+i+'/'+words.length:'正在保存关键词…');
-        const patch=await request(words?'seoRanks':'seoMeasures',{
+      for(let i=0;i<(words?.length??1)&&!stopRanks.current;i+=batchSize){
+        setBusy(volumes?'正在补查月均搜索量…':words?'查询百度排名 · 已完成'+i+'/'+words.length:'正在保存关键词…');
+        const patch=await request(words?action:'seoMeasures',{
           savedId:report.savedId,savedAt:report.savedAt,version:latest.opportunities?.version||0,
-          ...(words?{keywords:words.slice(i,i+6)}:{changes})
+          ...(words?{keywords:words.slice(i,i+batchSize)}:{changes})
         });
         latest={...latest,...patch};
         setReport(prev=>({...prev,...patch}));
         setSaved(prev=>prev?.map(s=>s.id===report.savedId?{...s,report:{...s.report,...patch}}:s)??null);
-        if(changes?.entries||words&&latest.campaign?.clusters){
+        if(volumes||changes?.entries||words&&latest.campaign?.clusters){
           const eligible:Row[]=rankIntents(latest,keyword).filter((r:Row)=>!r.excluded&&!r.skipped);
           setChosen(prev=>{
             const retained=prev.filter(i=>eligible.some(r=>r.index===i));
@@ -582,7 +594,10 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const stageIndex=researchSteps.findIndex(([id])=>id===step);
   const candidates:Row[]=step==='analysis'?opportunityRows(report):[];
   const selectedWords=candidates.filter(r=>r.selected&&!r.filtered);
-  const comparisonOnly=report.demand?.state==='skipped'&&report.campaign?.seeds?.length===0;
+  const marketingReport=report.demand?.provider==='baidu-marketing';
+  const comparisonOnly=(marketingReport||report.demand?.state==='skipped')&&report.campaign?.seeds?.length===0;
+  const volumeLookup=report.demand?.volumeLookup;
+  const marketingErrors=marketingReport?[...new Set<string>([...volumeLookup?.failures||[],...report.demand?.failures||[]])]:[];
   const hasPlanTerms=selectedWords.some(canPlanKeyword);
   const needsSelection=!!(report.campaign?.clusters?.length||candidates.length)&&!hasPlanTerms;
 
@@ -682,8 +697,9 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
             <button disabled={!!editing||!clusters.length} onClick={()=>choose([])}>清空</button>
           </div>}
         </div>
-        <small>{ideas.length?'按业务场景选簇，展开可调整关键词。下一步可填写或导入月搜索量。':'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
-        {showClusterHelp&&<small>品牌、产品和场景分开研究。每簇可填1至10个词，按簇轮流选取最多12个词拓展，跨簇去重。每词最多调用2次拓词接口和4次排名接口。</small>}
+        <small>{ideas.length?'按业务场景选簇，展开可调整关键词。'+(baiduMarketing?'百度营销会自动查询月均搜索量。':'下一步可填写或导入月搜索量。'):'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
+        {showClusterHelp&&<small>品牌、产品和场景分开研究。每簇可填1至10个词，按簇轮流选取最多12个词拓展，跨簇去重。
+          {baiduMarketing?'每个种子词拓展1次，最多返回50个词。符合条件的关键词去重后统一查量。'+(rankEnabled?'每个种子词最多查4次站长之家排名。':'未配置站长之家排名接口。'):'每词最多调用2次拓词接口和4次排名接口。'}</small>}
         {!!ideas.length&&<div className="candidate-scroll"><table className="inna-records candidate-table" aria-label="关键词簇">
           <thead><tr><th scope="col">关键词簇</th><th scope="col">关联产品或服务</th><th scope="col">推荐理由</th></tr></thead>
           <tbody>{ideas.map(row=>{
@@ -711,16 +727,23 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
           onClick={()=>{setEditing({name:'',queries:''});setError('')}}><Plus size={15}/>补充关键词簇</button></div>}
         <small aria-live="polite">{editing?'请先保存或取消编辑。':reuse?'选择未变，可直接查看已有研究。':
           !clusters.length?'最多选择'+maxClusters+'个簇，保留'+maxCandidates+'个候选词，用其中最多'+maxResearchTerms+'个拓词。':
+          baiduMarketing?'去重后'+termCount+'个关键词。'+(paid.length?
+            '最多拓词'+paid.length+'次、查询月均搜索量1次'+(rankEnabled?'、查询排名'+paid.length*4+'次':'')+'，模型分析1次，可能产生费用。':
+            '仅查询月均搜索量1次，不拓词、不查排名、不调用模型。'):
           !paid.length?'去重后'+termCount+'个关键词。仅核对搜索量和排名，不自动拓词。':
           '去重后'+termCount+'个关键词，选取'+paid.length+'个拓词。最多调用'+paid.length*6+'次百度数据接口和1次模型，可能产生费用。'}</small>
         {!editing&&!reuse&&paid.length>0&&termCount>paid.length&&<details className="seed-details"><summary>查看拓词名单<ChevronDown size={14}/></summary><small>{seoText(paid.join('、'))}。其余关键词仍可核对搜索量和排名。</small></details>}
       </section>}
       {step==='analysis'&&<>
-        <SeoOpportunities key={report.savedAt} report={report} busy={!!busy} onSave={updateOpportunities} onRanks={words=>updateOpportunities(undefined,words)}/>
+        <SeoOpportunities key={report.savedAt} report={report} busy={!!busy} onSave={updateOpportunities} onRanks={words=>updateOpportunities(undefined,words)}
+          onVolumes={baiduMarketing?words=>updateOpportunities(undefined,words,'seoVolumes'):undefined}/>
         {needsSelection&&<small role="status">{!candidates.some(canPlanKeyword)
           ?fromSaved?comparisonOnly?'本次仅研究独立关键词。请新建研究并补充具体业务场景。':'暂无可用于规划的关键词。可补充业务需求重新分析。':'暂无可用于规划的关键词。请返回上一步，补充具体业务场景。'
-          :selectedWords.length?'已选词仅供研究。请再勾选与当前业务场景匹配的关键词。':'请勾选与业务场景匹配的关键词，或导入月搜索量获取推荐。'}</small>}
-        {report.campaign&&<details className="research-evidence"><summary>查询结果 · {candidates.length}个去重词{report.demand?.failures?.length?' · 部分查询异常':''}<ChevronDown size={16}/></summary>
+          :selectedWords.length?'已选词仅供研究。请再勾选与当前业务场景匹配的关键词。':marketingReport?'请勾选与业务场景匹配的关键词。':'请勾选与业务场景匹配的关键词，或导入月搜索量获取推荐。'}</small>}
+        {(report.campaign||marketingReport)&&<details className="research-evidence"><summary>查询结果 · {candidates.length}个去重词{marketingErrors.length||report.demand?.failures?.length?' · 部分查询异常':''}<ChevronDown size={16}/></summary>
+          {marketingReport&&volumeLookup&&<small>百度营销·本轮查询{volumeLookup.requested}个词，返回{volumeLookup.received}个词的月均搜索量
+            {volumeLookup.missing>0&&'，未返回'+volumeLookup.missing+'个词'}{volumeLookup.skipped>0&&'，另有'+volumeLookup.skipped+'个词超出长度限制'}。</small>}
+          {marketingErrors.slice(0,3).map(msg=><small key={msg}>{seoText(msg)}</small>)}
           {report.demand?.coverage?.map((v:Row)=><small key={v.seed}>{v.seed} · 返回{v.count}个词{v.partial?' · 数据不完整':''}</small>)}
           {report.demand?.note&&<small>{seoText(report.demand.note)}</small>}
         </details>}

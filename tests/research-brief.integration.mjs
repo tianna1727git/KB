@@ -50,7 +50,7 @@ try {
  mock.get('https://model.example').intercept({path:'/generate',method:'POST'}).reply(200,async opts=>{
   const data=JSON.parse(JSON.parse(await new Response(opts.body).text()).messages[1].content);
   assert.deepEqual(data.articles.map(a=>a.text),[article.content]);
-  return JSON.stringify({choices:[{message:{content:JSON.stringify({structure:'先给结论',keywords:'订单对账',style:'简短',suggestions:'按步骤写'})}}]});
+  return JSON.stringify({choices:[{message:{content:JSON.stringify({structure:'先给结论',keywords:'订单对账',style:'简短',links:'链接至操作指南',gaps:'补充步骤',suggestions:'按步骤写'})}}]});
  });
  const learned=await request('insightsLearn',{...ref,ids:['article']});
  assert.equal(learned.status,200,JSON.stringify(learned.data));
@@ -86,7 +86,7 @@ try {
  const long=words=>provider.intercept({path:/^\/v1\/1001\/longkeyword\?/}).reply(200,{Result:{List:words.map(Keyword=>({Keyword}))}});
  long([...Array.from({length:107},(_,i)=>'1688影视'+i),'1688官网','海外买家1688付款']);
  provider.intercept({path:/^\/v1\/1001\/baidutrafficwords\?/}).reply(200,{Result:{List:[{Keyword:'1688官网',PcSearchVolume:999}]}});
- provider.intercept({path:/^\/v1\/1001\/baidupc_keywordtop50\?/}).reply(200,{Result:{Title:'搜索结果'}}).times(2);
+ provider.intercept({path:/^\/v1\/1001\/baidupc_keywordtop50\?/}).reply(200,{Result:{Title:'搜索结果'}});
  mock.get('https://model.example').intercept({path:'/generate',method:'POST'}).reply(200,async opts=>{
   input=JSON.parse(JSON.parse(await new Response(opts.body).text()).messages[1].content);
   return JSON.stringify({choices:[{message:{content:JSON.stringify({topics:[{title,angle:'',reason:'',recommendedKeyword:'1688官网',evidence:['baidu.keyword']}],expansionIdeas:['跨境采购付款','1688影视']})}}]});
@@ -97,7 +97,9 @@ try {
  assert.equal(initial.data.demand.keywords.length,109);
  assert.equal(initial.data.demand.keywords[0].fit.grade,'A');
  assert.deepEqual(input.businessCandidates,[['海外买家1688付款','A']]);
- assert.equal(initial.data.demand.serp.queryCount,2);
+ // 1688 is a platform name. Only its specific payment term is rankable.
+ assert.equal(initial.data.demand.serp.queryCount,1);
+ assert.deepEqual(initial.data.demand.serp.results.map(row=>row.keyword),['海外买家1688付款']);
  assert.deepEqual(initial.data.topics,[]);
  assert.deepEqual(initial.data.expansionIdeas,['跨境采购付款']);
  const expand={...query,savedAt:initial.data.savedAt,expand:'跨境采购付款'};

@@ -57,6 +57,7 @@
 .seo-launch .seo-ops .seo-table fieldset { padding:0; margin:0; display:block; }
 .seo-launch .seo-ops .seo-table .seo-evidence button { padding:5px 10px; background:white; border:1px solid #ddd; border-radius:6px; }
 .seo-launch .seo-ops .seo-table .seo-evidence button:hover:enabled { background:#eee; }
+.seo-launch .seo-ops .seo-info .launch-primary,
 .seo-launch .seo-ops .seo-table .seo-evidence .launch-primary,
 .seo-parameters .launch-primary { background:#171717; color:white; border-color:#171717; }
 .seo-launch .seo-ops .seo-evidence a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
@@ -106,6 +107,11 @@
   .seo-launch .seo-ops .seo-table th:nth-child(5),.seo-launch .seo-ops .seo-table th.seo-est { width:64px; }
 }
 
+.seo-launch .seo-ops .seo-table th.seo-vol { width:max(13%,100px); }
+@container(max-width:710px){
+  .seo-launch .seo-ops .seo-table th.seo-vol button { gap:2px; font-size:12px; }
+}
+
 /* Research results keep keywords, recommendations and volume visible.
    The full set of metrics is also available from the keyword detail row. */
 .seo-launch .seo-ops .seo-cluster-controls .seo-actions {
@@ -151,18 +157,18 @@
   white-space:normal; overflow-wrap:anywhere;
 }
 @container(max-width:710px){
-  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:34px minmax(0,1fr) 78px 86px 89px 70px; }
+  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:34px minmax(0,1fr) 78px 86px 100px 70px; }
   .seo-launch .seo-ops .seo-cluster-table :is(.seo-est,.seo-gain) { display:none; }
 }
 @container(max-width:530px){
   .seo-launch .seo-ops .seo-cluster-controls .seo-actions { grid-template-columns:minmax(0,1fr) 116px; }
   .seo-launch .seo-ops .seo-cluster-controls .term-search { grid-column:1/-1; }
-  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:30px minmax(0,1fr) 78px 86px 70px; }
+  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:30px minmax(0,1fr) 78px 98px 70px; }
   .seo-launch .seo-ops .seo-cluster-table .seo-pc { display:none; }
   .seo-launch .seo-ops .seo-cluster-table .seo-vol { display:flex; justify-content:flex-end; }
 }
 @container(max-width:420px){
-  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:26px minmax(0,1fr) 68px 78px; }
+  .seo-launch .seo-ops .seo-cluster-table tr { grid-template-columns:26px minmax(0,1fr) 68px 90px; }
   .seo-launch .seo-ops .seo-cluster-table .seo-rank { display:none; }
   .seo-launch .seo-ops .seo-cluster-table td:nth-child(2) button span:first-child {
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; overflow-wrap:anywhere;

@@ -43,3 +43,19 @@ test('a generic knowledge reference alone cannot earn product or traffic points'
  assert.equal(pending.pc,null);
  assert.equal(pending.label,'待验证');
 });
+
+test('monthly demand uses the strongest qualified search, not a sum of smart matches or a PC estimate',()=>{
+ const data=fixture();
+ data.opportunities={};
+ data.demand.provider='baidu-marketing';
+ data.demand.keywords.forEach((row,i)=>{
+  row.metrics={baiduMarketing:{keyword:row.keyword,volume:[9000,120,300,10000][i]}};
+ });
+ data.keywordClusters[2].relatedKeywords=data.demand.keywords.map(r=>r.keyword);
+ data.keywordClusters[2].topicIndices=[0,1,2,3];
+ const ranked=rankIntents(data);
+ assert.equal(ranked[0].monthly,300);
+ assert.equal(ranked[0].breakdown.traffic,30);
+ assert.equal(ranked[1].monthly,120);
+ assert.ok(ranked[1].breakdown.traffic<30);
+});

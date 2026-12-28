@@ -118,3 +118,21 @@ test('Roundtrip Excel and UTF-8 CSV; skip unrelated rows and preserve the select
   await assert.rejects(parseOpportunityImport(csv(query+',0,,PC,,'),base),/月份/);
   await assert.rejects(parseOpportunityImport(new File(['关键词,移动预估\r\n'+query+',23'],'bad.csv'),base),/月度数据/);
 });
+
+test('all-device measurements remain reference data across PC template round trips',async()=>{
+  const input={...report,demand:{provider:'baidu-marketing',keywords:[query,'本地收款账户','跨境支付'].map((keyword,i)=>({
+    keyword,metrics:{baiduMarketing:{keyword,volume:[999,0,'<5'][i],queriedAt:'2026-11-30T20:00:00Z'}}
+  }))}};
+  const rows=opportunityRows(input);
+  assert.equal(rows[0].volume,3000);
+  assert.equal(rows[1].volumePeriod,'2026-12');
+  assert.equal(rows[2].belowFive,true);
+  for(const format of ['csv','xlsx']){
+    const bytes=opportunitySheet(rows,format);
+    const imported=await parseOpportunityImport(new File([bytes],'data.'+format),input);
+    assert.equal(imported.matched,1);
+    assert.equal(imported.entries[0].volume,3000);
+    assert.equal(imported.entries.length,1);
+    if(format==='csv')assert.match(new TextDecoder().decode(bytes),/智能匹配·全部设备.*\r?\n[^\n]*"999"/);
+  }
+});
