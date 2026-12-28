@@ -616,6 +616,22 @@ dialog.seo-launch.plan-merge { width:min(580px,calc(100vw - 32px)); background:#
 .research-workspace .intent-group .intent-info dd {line-height:1.6;overflow-wrap:anywhere}
 .research-workspace .rank-status {position:sticky;top:8px;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#f5f5f5;box-shadow:0 2px 8px #0001;font-size:14px}
 .research-workspace .rank-status button {margin-inline-start:auto}
+.research-workspace .planner-source {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:8px 16px; min-width:0; font-size:13px; line-height:22px;
+}
+.research-workspace .planner-help {flex-basis:100%; overflow-wrap:anywhere}
+.research-workspace .planner-source small {font:inherit; line-height:1.8}
+.research-workspace .planner-status {display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; color:#555}
+.research-workspace .planner-source .term-filters button:not(.topic-help-toggle):hover:enabled {background:#ededeb; border-color:transparent; color:#111}
+.research-workspace .planner-source .term-filters button[aria-pressed=true]:hover:enabled {background:#292929; color:#fff}
+.research-workspace .planner-status button,.research-workspace .planner-source a {
+  color:#242424; font:inherit; font-weight:500; padding:4px 0; border:none;
+  text-decoration:underline; text-underline-offset:3px; background:transparent;
+}
+.research-workspace .planner-source :is(button,a):focus-visible {outline:2px solid #646b5a; outline-offset:2px; border-radius:6px}
+.research-workspace .planner-source :is(a,.planner-status button):hover {text-decoration-thickness:2px}
+.research-workspace .planner-progress span {min-width:0; overflow-wrap:anywhere; flex:1 1 180px}
 @media (prefers-reduced-motion:no-preference){.rank-status svg{animation:seo-busy 1s linear infinite}}
 @keyframes seo-busy{to{transform:rotate(360deg)}}
 

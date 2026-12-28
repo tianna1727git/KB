@@ -10,7 +10,7 @@ import {UIFeedback} from './ui-feedback';
 import './seo-opportunities.css';
 
 type Row=Record<string,any>;
-type Props={report:Row;onSave:(changes:Row)=>Promise<void>;onRanks:(keywords:string[])=>Promise<void>;onVolumes?:(keywords:string[])=>Promise<void>;busy:boolean};
+type Props={report:Row;onSave:(changes:Row)=>Promise<void>;onRanks:(keywords:string[])=>Promise<void>;onVolumes?:(keywords:string[])=>Promise<void>;busy:boolean;browser:boolean;queryReady:boolean};
 const labels:Record<string,string>=categoryLabels;
 const fit:Record<string,string>={A:'核心业务',B:'场景相关',C:'间接相关',D:'泛词',E:'无关词'};
 const rankText=(r:Row)=>r.state==='outside'?'前50外':r.state==='ranked'?num(r.rank):r.state==='failed'?'查询失败':'未查询';
@@ -23,7 +23,7 @@ function estimate(r:Row,device:'pc'|'mobile'){
 }
 const sourceLabel=(r:Row)=>r.filtered?'已过滤':r.seed?'种子词':r.expanded?'拓展词':'候选词';
 const wordLabel=(r:Row)=>seoText(r.displayKeyword||r.keyword);
-const marketingSource='百度营销·智能匹配·全部设备';
+const marketingSource=(snapshot?:Row)=>snapshot?.transport==='browser'?'百度关键词规划师·浏览器':'百度营销API·智能匹配·全部设备';
 const volumeText=(r:Row)=>r.belowFive?'<5':num(r.volume);
 const missingVolume=(r:Row)=>!r.filtered&&r.volume==null&&!r.belowFive;
 function volumeBatch(rows:Row[]){
@@ -39,7 +39,7 @@ function volumeSource(r:Row){
   if(r.automatic){
     const timestamp=Date.parse(r.metrics?.baiduMarketing?.queriedAt);
     const date=Number.isFinite(timestamp)?new Date(timestamp+8*36e5).toISOString().slice(0,10):'';
-    return marketingSource+(date?' · 查询于'+date:'');
+    return marketingSource(r.metrics?.baiduMarketing)+(date?' · 查询于'+date:'');
   }
   return r.entry.volume!=null?[r.entry.source,r.entry.period].join(' · '):'';
 }
@@ -79,7 +79,7 @@ function VolumeEditor({row,volumeLabel,save,cancel}:{row:Row;volumeLabel:string;
   const snapshot=row.metrics?.baiduMarketing;
   const shared=[entry.clicks,entry.currentUV,entry.averageRank].some(value=>value!=null);
   return <div className="seo-evidence">
-    {snapshot?.volume!=null&&<small>{marketingSource}：{num(snapshot.volume)}。{row.automatic?'填写后优先使用手动值。':'清空手动值并保存，可恢复百度营销数据。'}</small>}
+    {snapshot?.volume!=null&&<small>{marketingSource(snapshot)}：{num(snapshot.volume)}。{row.automatic?'填写后优先使用手动值。':'清空手动值并保存，可恢复自动查询数据。'}</small>}
     <form className="seo-edit" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();cancel();}}}
       onSubmit={async e=>{
         e.preventDefault();
@@ -174,7 +174,7 @@ function Evidence({row:r,save,clusters}:{row:Row;save:(changes:Row)=>Promise<voi
   </div>;
 }
 
-export function SeoOpportunities({report,onSave,onRanks,onVolumes,busy}:Props){
+export function SeoOpportunities({report,onSave,onRanks,onVolumes,busy,browser,queryReady}:Props){
   const rows:Row[]=useMemo(()=>opportunityRows(report),[report]);
   const clusters:Row[]=report.campaign?.clusters||[];
   const clustered=clusters.length>0;
@@ -299,7 +299,7 @@ export function SeoOpportunities({report,onSave,onRanks,onVolumes,busy}:Props){
     </div>
     {tool==='help'&&<div className="seo-info">
       {clustered&&<div>展开核心词可勾选相关词。每个词单独统计，只有与当前业务场景匹配的已选词才进入规划和流量预测。</div>}
-      {(marketing||canQueryVolumes)&&<div>月均搜索量来自百度营销关键词规划师，使用智能匹配，覆盖全部设备。手动填写或导入的数据优先，清空手动值并保存即可恢复自动数据。</div>}
+      {(marketing||canQueryVolumes)&&<div>插件读取百度关键词规划师页面的月均搜索量，百度营销API使用智能匹配、全部设备。手动填写或导入的数据优先，清空手动值并保存即可恢复自动数据。</div>}
       <div>点击{volumeLabel}可填写整数或&lt;5，也可批量导入。「/」表示暂无数据。{clustered&&'「待查排名」和「缺搜索量」仅统计核心词。'}</div>
       <div>排名取站长之家百度PC前50名中payoneer.cn的最高名次。未查询或失败时参考导入的月均排名。</div>
       <div>预估月UV=月均搜索量×CTR×访客比例÷难度。新增月UV按达标与当前UV之差除以难度计算，最低为0，跨词未去重。</div>
@@ -329,9 +329,10 @@ export function SeoOpportunities({report,onSave,onRanks,onVolumes,busy}:Props){
       {imported&&imported.replaced>0&&<small>月份或来源改变时，将替换该词整行月度数据。</small>}
     </div>}
     {tool==='volumes'&&onVolumes&&!!batch?.words.length&&<div className="seo-info">
-      <div>全部可选词中有{batch.count}个缺少月均搜索量。{batch.skipped>0&&'跳过'+batch.skipped+'个超长词。'}本次调用百度营销1次，补查{batch.words.length}个词，不重新拓词。</div>
+      <div>全部可选词中有{batch.count}个缺少月均搜索量。{batch.skipped>0&&'跳过'+batch.skipped+'个超长词。'}{browser?'通过Chrome插件':'调用百度营销API1次，'}补查{batch.words.length}个词，不重新拓词。</div>
+      {!queryReady&&<small>请先在上方连接插件或切换查询方式。</small>}
       <div className="seo-actions">
-        <button type="button" className="launch-primary" disabled={locked||!!imported} onClick={async()=>{
+        <button type="button" className="launch-primary" disabled={!queryReady||locked||!!imported} onClick={async()=>{
           if(await run(()=>onVolumes(batch.words)))setTool('');
         }}>{locked&&<LoaderCircle size={15} className="seo-spin"/>}确认补查</button>
         <button type="button" disabled={locked} onClick={()=>setTool('')}>取消</button>
@@ -345,9 +346,9 @@ export function SeoOpportunities({report,onSave,onRanks,onVolumes,busy}:Props){
         }}>{i?'刷新全部已选':'只查缺失与失败'} · {group.length}</button>)}</div>
     </div>}
     {error&&<UIFeedback tone="error" onDismiss={()=>setError('')}>{error}</UIFeedback>}
-    {marketing&&lookup&&<small role="status">{marketingSource} · {lookup.requested>0?'本轮已获取'+lookup.received+'/'+lookup.requested+'个词的月均搜索量':'本轮没有可查询的新词'}
+    {marketing&&lookup&&<small role="status">{marketingSource(lookup)} · {lookup.requested>0?'本轮已获取'+lookup.received+'/'+lookup.requested+'个词的月均搜索量':'本轮没有可查询的新词'}
       {lookup.skipped>0&&'，'+lookup.skipped+'个词超长'}{lookup.failures?.length>0&&'。请展开「查询结果」查看异常。'}</small>}
-    {clustered&&!!report.campaign?.seeds?.length&&!report.demand?.keywords?.length&&<small role="status">暂未获取到百度拓词数据，仍可核对关键词的搜索量和排名。</small>}
+    {clustered&&report.demand?.provider!=='manual'&&!!report.campaign?.seeds?.length&&!report.demand?.keywords?.length&&<small role="status">暂未获取到百度拓词数据，仍可核对关键词的搜索量和排名。</small>}
     {batch&&batch.skipped>0&&!batch.words.length?<small>剩余{batch.skipped}个关键词超出百度查询长度限制，可手动填写或批量导入。</small>:
       clustered&&view==='核心词'&&core.length>0&&groups['缺搜索量'].length===core.length&&<small>点击「/」填写{volumeLabel}，也可批量导入。</small>}
     <dl className="seo-stats" aria-live="polite">

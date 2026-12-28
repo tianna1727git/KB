@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Payo · 百度关键词规划师",
+  "version": "1.0.0",
+  "minimum_chrome_version": "106",
+  "description": "连接当前关键词规划师，为Payo的SEO研究拓词、查询月均搜索量。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzwOhHjPpm75bLHwjkjQT8FXLZNs+//P1YPwG852GsPuJ9LTmOliWV2kuOHElSxq8vI+0lfxoVeXWoF9vYCXAOJGJYhoJD41uA6v2OEqg60q6r3lWL18K3SlX1fa0vqdPHrnq4iiSQtKzIja8cHxkafs3cp7UoC9Kh8GRZG5/zAEZkQGUUBm71GgDl6minWsTmTiwg1SzVxDWONlKh/9/OdHmQ56Eb0vCxXZXgYu/NcSGnxo2GVA/nMJADfB87zy3yxCknPhcv3nm6HLX9iImXpgAv4T+Rxz0qmIOfkBjGaoha5DIC7wDsMtXSmNxjIpL6leeTrHsUyjHu+0Wa9c3EQIDAQAB",
+  "permissions": ["activeTab", "storage"],
+  "action": {"default_title": "在百度关键词规划师中点击连接Payo"},
+  "background": {"service_worker": "worker.js"},
+  "externally_connectable": {"matches": ["https://stage.tianna.net.cn/*"]},
+  "content_scripts": [{
+    "matches": ["https://fengchao.baidu.com/fc/toolscenter/orientation/kr/*"],
+    "all_frames": true,
+    "js": ["results.js", "planner.js"]
+  }]
+}

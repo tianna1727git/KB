@@ -31,7 +31,7 @@ export function BaiduKeywordSettings(){
  const locked=busy||!config?.storageReady;
  const count=slots.filter(([slot])=>config?.configured?.[slot]).length;
  const ready=usingMarketing?saved:count===slots.length;
- const status=!config?(error?'读取失败':'读取中'):usingMarketing?(saved?'百度营销已启用':'待配置'):count+'/3已配置';
+ const status=!config?(error?'读取失败':'读取中'):usingMarketing?(saved?'百度营销API已启用':'待配置'):count+'/3已配置';
  async function save(e:React.FormEvent){
   e.preventDefault();
   if(!config||locked)return;
@@ -50,14 +50,14 @@ export function BaiduKeywordSettings(){
    setNotice('关键词API配置已保存。');
   }catch(e){setError(e instanceof Error?e.message:'保存失败');}finally{setBusy(false);}
  }
- return <><ServiceRow title="百度关键词" icon={Search} description="关键词扩展、月均搜索量与搜索排名" ready={ready} status={status}>
+ return <><ServiceRow title="百度关键词" icon={Search} description="拓词和查量可选Chrome插件或API，排名由站长之家提供" ready={ready} status={status}>
   {!config?error?<div role="alert" className="banner error">{error}<button type="button" onClick={load}>重新加载</button></div>:<WorkspaceLoading/>:
    <form onSubmit={save} onChange={()=>{setError('');setNotice('');}}>
     <label className="check-label">
      <input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/>
-     <strong>启用百度营销·关键词规划师</strong>
+     <strong>启用百度营销·关键词规划师API</strong>
     </label>
-    <small>{enabled?'百度营销负责拓词和查询月均搜索量，站长之家仅用于查排名。':'当前使用站长之家拓词和查排名。启用后可自动查询月均搜索量。'}</small>
+    <small>在SEO任务中可选择<a href="/payo-baidu-planner.zip" download>Chrome插件</a>查询，无需百度营销密钥。{enabled?'切换至百度营销API后，可拓词并查询月均搜索量。':'未启用时，站长之家API可用于拓词。'}</small>
     {enabled&&<div className="baidu-api-key-fields">
      <label className="field"><span>百度营销用户名</span>
       <input autoComplete="off" maxLength={256} disabled={locked} required={!saved} value={userName} onChange={e=>setUserName(e.target.value)}

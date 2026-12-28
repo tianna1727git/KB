@@ -3,6 +3,8 @@ import {readdirSync,readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {Miniflare,createFetchMock} from 'miniflare';
 import {opportunityRows} from '../lib/studio/seo-opportunities.mjs';
+import {browserPlan} from '../lib/studio/browser-candidates.mjs';
+import {opportunitySheet} from '../lib/studio/seo-opportunity-sheet.mjs';
 
 const {outputFiles}=await build({entryPoints:['tests/worker.ts'],bundle:true,format:'esm',platform:'browser',write:false});
 const mock=createFetchMock();
@@ -31,9 +33,10 @@ async function request(path,body,expected=200,owner='owner'){
 }
 
 const calls=[],prompts=[];
+let expansionIdeas=[];
 mock.get('https://model.example').intercept({path:'/generate',method:'POST'}).reply(200,async opts=>{
  prompts.push(await new Response(opts.body).text());
- return JSON.stringify({choices:[{message:{content:JSON.stringify({ideas:[],topics:[]})}}]});
+ return JSON.stringify({choices:[{message:{content:JSON.stringify({ideas:[],topics:[],expansionIdeas})}}]});
 }).persist();
 const baidu=mock.get('https://api.baidu.com');
 function intercept(service,respond){
@@ -155,6 +158,97 @@ try{
  assert.equal(view(ranked)['ChatGPT订阅'].rank,4);
  assert.equal(view(ranked)['ChatGPT订阅'].volume,997);
  assert.deepEqual(calls.slice(-3).map(c=>c.service),[expand,expand,measure]);
+ // Submit browser observations while both marketing and ranking credentials
+ // exist. Neither missing fields nor malformed inputs may trigger an API retry.
+ const paidBefore=calls.length,rankBefore=rankedWords.length;
+ const clusters=[business,comparison];
+ const input={topic:campaign.keyword,clusters,brand:suggestions.researchBrand};
+ const expansions=[{seed:'ChatGPT订阅',keywords:['CHATGPT 订阅','ChatGPT续费','chatgpt 续费','ChatGPT绑卡','ChatGPT扣款','富友随心付还能用吗']}];
+ const volumes=[{keyword:'随心付',volume:95},{keyword:'派安盈',volume:11973},
+  {keyword:'ChatGPT续费',volume:0},{keyword:'ChatGPT绑卡',volume:'<5'},
+  {keyword:'chatgpt订阅',volume:800,rank:1,queriedAt:'invalid',transport:'api'}];
+ const browserResearch={expansions,volumes};
+ assert.deepEqual(browserPlan(input).seeds,['ChatGPT订阅']);
+ const plan=browserPlan({...input,expansions});
+ assert.deepEqual(plan.words.sort(),names(calls[1]));
+ const generic=browserPlan({...input,clusters:[{name:'AI平台订阅与付款',terms:['AI订阅']}],
+  expansions:[{seed:'AI订阅',keywords:['ai自瞄购买','如何购买ai域名','.ai域名如何购买','ChatGPT订阅']}]});
+ assert.deepEqual(generic.words.sort(),['AI订阅','ChatGPT订阅']);
+ for(const bad of [null,{},false,{expansions,volumes:[]},{expansions:[],volumes},
+  {expansions:[{seed:'随心付',keywords:[]}],volumes},
+  {expansions:[{seed:'ChatGPT订阅',keywords:Array(51).fill('ChatGPT扣款')}],volumes},
+  {expansions:[{seed:'ChatGPT订阅',keywords:['ChatGPT\n扣款']}],volumes},
+  {expansions,volumes:[{keyword:'富友随心付还能用吗',volume:9000}]},
+  {expansions,volumes:[{keyword:'chat gpt订阅',volume:1234}]},
+  {expansions,volumes:[...volumes,{keyword:'ChatGPT订阅',volume:999}]},
+  ...[-1,0.25,1e13,null,'0','/','<10'].map(volume=>({expansions,volumes:[{keyword:'随心付',volume}]}))])
+   await request('insightsResearch',{...campaign,clusters,browserResearch:bad},400);
+ assert.equal(rankedWords.length,rankBefore);
+ await request('insightsResearch',{...campaign,clusters,keywordSource:'browser'},400);
+ await request('insightsResearch',{...campaign,clusters,browserResearch,keywordSource:'baidu-marketing'},400);
+ await request('insightsResearch',{...campaign,clusters,keywordSource:'chinaz'},409);
+ const manual=await request('insightsResearch',{...campaign,clusters,keywordSource:'manual'});
+ assert.equal(manual.demand.provider,'manual');
+ assert.equal(rankedWords.length,rankBefore);
+ expansionIdeas=['Claude订阅'];
+ const browser=await request('insightsResearch',{...campaign,clusters,browserResearch,keywordSource:'browser'});
+ assert.equal(browser.demand.transport,'browser');
+ assert.equal(browser.demand.volumeLookup.transport,'browser');
+ assert.equal(browser.demand.volumeLookup.requested,6);
+ assert.equal(browser.demand.volumeLookup.missing,1);
+ const web=view(browser),snapshot=web['ChatGPT订阅'].metrics.baiduMarketing;
+ assert.equal(snapshot.transport,'browser');
+ assert.ok(Number.isFinite(Date.parse(snapshot.queriedAt)));
+ assert.equal(web['ChatGPT订阅'].volume,800);
+ assert.equal(web['ChatGPT订阅'].rank,4);
+ assert.ok(rankedWords.length>rankBefore);
+ assert.equal(web['ChatGPT续费'].volume,0);
+ assert.equal(web['ChatGPT绑卡'].belowFive,true);
+ assert.equal(web['ChatGPT扣款'].volume,null);
+ assert.equal(web['富友随心付还能用吗'].filtered,true);
+ assert.equal(web['派安盈'].planningEligible,false);
+ assert.ok(!prompts.at(-1).includes('11973'));
+ assert.match(prompts.at(-1),/浏览器/);
+ assert.doesNotMatch(prompts.at(-1),/智能匹配/);
+ const csv=new TextDecoder().decode(opportunitySheet(Object.values(web)));
+ assert.match(csv,/百度关键词规划师·浏览器/);
+ assert.doesNotMatch(csv,/智能匹配/);
+ const savedRef={savedId:browser.savedId,savedAt:browser.savedAt};
+ const edited=await request('seoMeasures',{...savedRef,version:browser.opportunities.version,
+  changes:{entries:[{keyword:'ChatGPT订阅',volume:400,source:'手工核对',period:'2026-12'}]}});
+ const refill={...savedRef,version:edited.opportunities.version,keywords:['ChatGPT扣款'],
+  browserResearch:{expansions:[],volumes:[{keyword:'chatgpt扣款',volume:38}]}};
+ await request('seoVolumes',{...refill,browserResearch:{...refill.browserResearch,expansions}},400);
+ await request('seoVolumes',{...refill,keywordSource:'browser',browserResearch:undefined},400);
+ await request('seoVolumes',{...refill,browserResearch:{expansions:[],volumes:[{keyword:'派安盈',volume:9000}]}},400);
+ await request('seoVolumes',{...refill,keywords:['ChatGPT订阅']},400);
+ const filled=await request('seoVolumes',refill);
+ await request('seoVolumes',refill,409);
+ assert.equal(filled.demand.volumeLookup.transport,'browser');
+ assert.equal(view({...browser,...filled})['ChatGPT扣款'].volume,38);
+ const extra=[{seed:'Claude订阅',keywords:['ChatGPT订阅','Claude续费']}];
+ const next=browserPlan({...input,clusters:browser.campaign.clusters,expand:'Claude订阅',previous:filled.demand,expansions:extra});
+ assert.deepEqual(next.seeds,['Claude订阅']);
+ assert.ok(!next.words.includes('ChatGPT订阅'),'Existing volume snapshots must not be queried again');
+ const extension={...campaign,...savedRef,seeds:browser.campaign.seeds,expand:'Claude订阅',
+  browserResearch:{expansions:extra,volumes:next.words.map(keyword=>({keyword,volume:71}))}};
+ await request('insightsResearch',{...extension,browserResearch},400);
+ const expanded=await request('insightsResearch',extension);
+ assert.equal(view(expanded)['ChatGPT订阅'].volume,400);
+ assert.deepEqual(view(expanded)['ChatGPT订阅'].metrics.baiduMarketing,snapshot);
+ assert.equal(view(expanded)['ChatGPT扣款'].volume,38);
+ assert.equal(view(expanded)['Claude订阅'].volume,71);
+ assert.deepEqual(expanded.demand.serp,browser.demand.serp);
+ assert.equal(expanded.demand.expansions.at(-1).transport,'browser');
+ // A second user has no Baidu credentials. Comparison-only browser runs can
+ // still record a partial set without invoking the planner or a ranking API.
+ const beforeCompare=prompts.length;
+ const comparisonReport=await request('insightsResearch',{...campaign,clusters:[comparison],
+  browserResearch:{expansions:[],volumes:[{keyword:'随心付',volume:0}]}},200,'other');
+ assert.equal(view(comparisonReport)['随心付'].volume,0);
+ assert.equal(view(comparisonReport)['派安盈'].volume,null);
+ assert.equal(prompts.length,beforeCompare);
+ assert.equal(calls.length,paidBefore,'Browser research must never trigger paid marketing API calls');
  prompts.forEach(checkPrivate);
- console.log('Baidu marketing settings, campaign expansion, monthly volume, saved corrections and comparison-only research passed.');
+ console.log('Baidu API and browser expansion, volume, provenance, ranking, corrections and comparison-only research passed.');
 }finally{await mf.dispose();}
