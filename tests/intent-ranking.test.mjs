@@ -59,3 +59,19 @@ test('monthly demand uses the strongest qualified search, not a sum of smart mat
  assert.equal(ranked[1].monthly,120);
  assert.ok(ranked[1].breakdown.traffic<30);
 });
+
+test('manual planning scores current measurements, not stale PC estimates or research-only terms',()=>{
+ const data=fixture();
+ data.demand.provider='manual';
+ data.opportunities={entries:data.demand.keywords.map(({keyword},i)=>({
+  keyword,volume:[99999,400,'<5',9000][i],period:'2026-12',selected:true
+ }))};
+ const groups=rankIntents(data);
+ assert.equal(groups[0].index,1);
+ assert.equal(groups[0].monthly,400);
+ assert.equal(groups[0].breakdown.traffic,30);
+ assert.equal(groups[0].forecastUV,null);
+ assert.equal(groups.find(r=>r.index===2).breakdown.traffic,null);
+ data.opportunities.entries[2].volume=0;
+ assert.equal(rankIntents(data).find(r=>r.index===2).breakdown.traffic,0);
+});

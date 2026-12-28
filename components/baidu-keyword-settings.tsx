@@ -50,14 +50,14 @@ export function BaiduKeywordSettings(){
    setNotice('关键词API配置已保存。');
   }catch(e){setError(e instanceof Error?e.message:'保存失败');}finally{setBusy(false);}
  }
- return <><ServiceRow title="百度关键词" icon={Search} description="拓词和查量可选Chrome插件或API，排名由站长之家提供" ready={ready} status={status}>
+ return <><ServiceRow title="百度关键词" icon={Search} description="默认手动查量，可选API拓词，排名由站长之家提供" ready={ready} status={status}>
   {!config?error?<div role="alert" className="banner error">{error}<button type="button" onClick={load}>重新加载</button></div>:<WorkspaceLoading/>:
    <form onSubmit={save} onChange={()=>{setError('');setNotice('');}}>
     <label className="check-label">
      <input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/>
      <strong>启用百度营销·关键词规划师API</strong>
     </label>
-    <small>在SEO任务中可选择<a href="/payo-baidu-planner.zip" download>Chrome插件</a>查询，无需百度营销密钥。{enabled?'切换至百度营销API后，可拓词并查询月均搜索量。':'未启用时，站长之家API可用于拓词。'}</small>
+    <small>SEO任务默认批量复制关键词，手动查询后粘贴月均搜索量，无需配置API。{enabled?'选择百度营销API可自动拓词并查询月均搜索量。':'也可配置站长之家API拓词。'}</small>
     {enabled&&<div className="baidu-api-key-fields">
      <label className="field"><span>百度营销用户名</span>
       <input autoComplete="off" maxLength={256} disabled={locked} required={!saved} value={userName} onChange={e=>setUserName(e.target.value)}

@@ -616,22 +616,32 @@ dialog.seo-launch.plan-merge { width:min(580px,calc(100vw - 32px)); background:#
 .research-workspace .intent-group .intent-info dd {line-height:1.6;overflow-wrap:anywhere}
 .research-workspace .rank-status {position:sticky;top:8px;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#f5f5f5;box-shadow:0 2px 8px #0001;font-size:14px}
 .research-workspace .rank-status button {margin-inline-start:auto}
-.research-workspace .planner-source {
-  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
-  gap:8px 16px; min-width:0; font-size:13px; line-height:22px;
+.research-workspace .source-options {font-size:13px;line-height:22px}
+.research-workspace .campaign-panel .source-options button[aria-pressed=true]:hover:enabled {background:#292929;color:#fff}
+.research-workspace .seed-preview {margin-block:6px;overflow-wrap:anywhere}
+.research-workspace .seed-edit,.research-workspace td .seed-add {margin-top:8px}
+.manual-volumes,.manual-volumes .volume-columns {display:grid;gap:16px;min-width:0}
+.manual-volumes .volume-columns {grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.manual-volumes .volume-columns .term-panel {grid-template-rows:auto minmax(40px,auto) 1fr;align-content:start}
+.seo-launch .manual-volumes label {display:flex;align-items:center;gap:8px;font-size:13px}
+.seo-launch .manual-volumes input[type=month] {padding:5px 8px;max-width:155px;min-height:32px;box-sizing:border-box}
+.seo-launch .manual-volumes textarea,.seo-launch .seed-add textarea {
+  display:block;box-sizing:border-box;min-width:0;width:100%;padding:10px 12px;resize:vertical;
+  background:var(--list-surface,#f7f7f7);border:1px solid var(--list-divider,#eee);border-radius:6px;
+  font-family:inherit;font-weight:400;line-height:1.7;font-size:14px;tab-size:4
 }
-.research-workspace .planner-help {flex-basis:100%; overflow-wrap:anywhere}
-.research-workspace .planner-source small {font:inherit; line-height:1.8}
-.research-workspace .planner-status {display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; color:#555}
-.research-workspace .planner-source .term-filters button:not(.topic-help-toggle):hover:enabled {background:#ededeb; border-color:transparent; color:#111}
-.research-workspace .planner-source .term-filters button[aria-pressed=true]:hover:enabled {background:#292929; color:#fff}
-.research-workspace .planner-status button,.research-workspace .planner-source a {
-  color:#242424; font:inherit; font-weight:500; padding:4px 0; border:none;
-  text-decoration:underline; text-underline-offset:3px; background:transparent;
-}
-.research-workspace .planner-source :is(button,a):focus-visible {outline:2px solid #646b5a; outline-offset:2px; border-radius:6px}
-.research-workspace .planner-source :is(a,.planner-status button):hover {text-decoration-thickness:2px}
-.research-workspace .planner-progress span {min-width:0; overflow-wrap:anywhere; flex:1 1 180px}
+.seo-launch .manual-volumes textarea:not([readonly]) {background:#fff;border-color:#ccc}
+.seo-launch .manual-volumes textarea[aria-invalid=true] {border-color:#bd3737}
+.seo-launch :is(.manual-volumes,.seed-add) :is(textarea,a):focus-visible {outline:2px solid #646b5a;outline-offset:2px}
+.manual-volumes a {display:inline-flex;align-items:center;gap:3px;color:#181818;text-decoration:underline;text-underline-offset:3px}
+.manual-volumes a:hover {text-decoration-thickness:2px}
+.seo-launch .manual-volumes .term-filters button.launch-primary {background:#151515;color:#fff}
+.seo-launch .manual-volumes .term-filters button.launch-primary:hover:enabled {background:#292929}
+.manual-volumes .volume-preview {max-height:16rem;overflow:auto}
+.manual-volumes table {width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.manual-volumes :is(th,td) {text-align:left;padding:8px 12px;border-bottom:1px solid var(--list-divider,#eee);overflow-wrap:anywhere}
+.manual-volumes th {position:sticky;top:0;background:#f7f7f7;color:#555;font-weight:500}
+.manual-volumes :is(th,td):last-child {text-align:right;width:7em}
 @media (prefers-reduced-motion:no-preference){.rank-status svg{animation:seo-busy 1s linear infinite}}
 @keyframes seo-busy{to{transform:rotate(360deg)}}
 

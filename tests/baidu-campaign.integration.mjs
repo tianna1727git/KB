@@ -189,6 +189,72 @@ try{
  await request('insightsResearch',{...campaign,clusters,keywordSource:'chinaz'},409);
  const manual=await request('insightsResearch',{...campaign,clusters,keywordSource:'manual'});
  assert.equal(manual.demand.provider,'manual');
+ assert.equal(manual.demand.state,'skipped','Old manual clients may still fill in the table later');
+ const period='2026-12',entries=[
+  {keyword:'派安盈',volume:11973},{keyword:'Claude订阅',volume:0},{keyword:'Cursor订阅',volume:'<5'},
+  {keyword:'chatgpt订阅',volume:800,source:'forged',averageRank:1,selected:false}
+ ];
+ const byHand={...campaign,keywordSource:'manual',manualVolumes:{period,entries},
+  clusters:[{...business,terms:['ChatGPT订阅','Claude订阅','Cursor订阅','Midjourney订阅']},comparison]};
+ const beforeManual=prompts.length;
+ for(const bad of [null,{},false,{period,entries:[]},{period:'2026-13',entries},{period:'2026-2',entries},
+  {period,entries:[{keyword:'Chat GPT订阅',volume:10}]},{period,entries:[{keyword:'无关词',volume:10}]},
+  {period,entries:[...entries,{keyword:'ChatGPT订阅',volume:10}]},
+  ...[-1,0.25,1e13,null,'0','/','<10'].map(volume=>({period,entries:[{keyword:'ChatGPT订阅',volume}]}))])
+   await request('insightsResearch',{...byHand,manualVolumes:bad},400);
+ for(const conflict of [{keywordSource:'browser'},{keywordSource:'chinaz'},{keywordSource:'baidu-marketing'},
+  {keywordSource:undefined},{clusters:undefined},{browserResearch},{keywordFile:{}},{expand:'Claude订阅'},{feedback:'重新分析'}])
+   await request('insightsResearch',{...byHand,...conflict},400);
+ assert.equal(prompts.length,beforeManual,'Reject bad manual data before model analysis');
+ const control=await request('insightsResearch',{...byHand,clusters:[comparison],manualVolumes:{period,entries:[entries[0]]}});
+ assert.equal(view(control)['派安盈'].volume,11973);
+ assert.deepEqual(control.topics,[]);
+ assert.equal(prompts.length,beforeManual,'Brand-only comparisons must not trigger planning');
+ const defaults=await request('seoForecastSettings');
+ const configured={...defaults.settings,scenario:{ctr:20,uv:80}};
+ await request('seoForecastSettings',{revision:defaults.revision,settings:configured});
+ const pasted=await request('insightsResearch',byHand);
+ assert.equal(prompts.length,beforeManual+1);
+ assert.equal(pasted.demand.provider,'manual');
+ assert.deepEqual(pasted.opportunities.settings,configured);
+ const manualView=view(pasted),chat=manualView['ChatGPT订阅'];
+ assert.deepEqual(chat.entry,{keyword:'ChatGPT订阅',volume:800,source:'百度关键词规划师·手动录入',period});
+ assert.equal(chat.targetUV,128);
+ assert.equal(chat.forecastUV,null);
+ assert.equal(chat.rank,null);
+ assert.equal(chat.automatic,false);
+ assert.equal(manualView['Claude订阅'].volume,0);
+ assert.equal(manualView['Cursor订阅'].belowFive,true);
+ assert.equal(manualView['Midjourney订阅'].volume,null);
+ assert.equal(pasted.researchBasis.positiveMetricKeywords,2);
+ assert.equal(pasted.researchBasis.zeroMetricKeywords,1);
+ assert.equal(pasted.researchBasis.missingMetricKeywords,2);
+ const manualEvidence=()=>Object.fromEntries(JSON.parse(JSON.parse(prompts.at(-1)).messages[1].content)
+  .baiduKeywordDemand.keywords.map(row=>[row.keyword,row]));
+ const measuredByHand=manualEvidence();
+ const manualPrompt=JSON.parse(JSON.parse(prompts.at(-1)).messages[1].content);
+ assert.deepEqual(manualPrompt.campaign.seeds.sort(),Object.keys(measuredByHand).sort());
+ assert.ok(!manualPrompt.campaign.clusters.some(c=>c.terms.includes('Midjourney订阅')));
+ assert.deepEqual(Object.keys(measuredByHand).sort(),['ChatGPT订阅','Claude订阅','Cursor订阅']);
+ assert.equal(measuredByHand['ChatGPT订阅'].monthlySearchVolume,800);
+ assert.equal(measuredByHand['ChatGPT订阅'].measuredAt,period);
+ assert.equal(measuredByHand['ChatGPT订阅'].opportunity.targetUV,128);
+ assert.equal(measuredByHand['Claude订阅'].monthlySearchVolume,0);
+ assert.equal(measuredByHand['Cursor订阅'].monthlySearchVolume,'<5');
+ assert.ok(!prompts.at(-1).includes('11973'));
+ const savedManual=(await request('insightsSavedResearch')).items.find(r=>r.id===pasted.savedId);
+ assert.deepEqual(savedManual.report.opportunities,pasted.opportunities);
+ const manualRef={savedId:pasted.savedId,savedAt:pasted.savedAt};
+ const corrections=pasted.opportunities.entries.map(r=>r.keyword==='ChatGPT订阅'?{...r,volume:400,averageRank:15,currentUV:10}:r);
+ await request('seoMeasures',{...manualRef,version:0,changes:{entries:corrections,settings:defaults.settings}});
+ const updatedManual=await request('insightsResearch',{...campaign,...manualRef,seeds:pasted.campaign.seeds,feedback:'按最新数据规划'});
+ const corrected=manualEvidence()['ChatGPT订阅'];
+ assert.equal(corrected.monthlySearchVolume,400);
+ assert.equal(corrected.opportunity.targetUV,34);
+ assert.equal(corrected.opportunity.forecastUV,23);
+ assert.equal(corrected.opportunity.gain,16);
+ assert.deepEqual(updatedManual.opportunities.entries,corrections);
+ assert.equal(calls.length,paidBefore,'Pasting and revising results must not invoke paid APIs');
  assert.equal(rankedWords.length,rankBefore);
  expansionIdeas=['Claude订阅'];
  const browser=await request('insightsResearch',{...campaign,clusters,browserResearch,keywordSource:'browser'});
@@ -250,5 +316,5 @@ try{
  assert.equal(prompts.length,beforeCompare);
  assert.equal(calls.length,paidBefore,'Browser research must never trigger paid marketing API calls');
  prompts.forEach(checkPrivate);
- console.log('Baidu API and browser expansion, volume, provenance, ranking, corrections and comparison-only research passed.');
+ console.log('Baidu API, browser and manual volume research, provenance, ranking, corrections and comparison-only research passed.');
 }finally{await mf.dispose();}

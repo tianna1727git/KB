@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readExecutionProfile } from "./execution-profile.mjs";
 
 const [command, ...args] = process.argv.slice(2);
 if (!["dev", "build"].includes(command)) throw new Error("Expected dev or build.");
-await import("./package-baidu-planner.mjs");
+// Older builds left this generated download in public/, which Vite copies as-is.
+rmSync(new URL("../public/payo-baidu-planner.zip", import.meta.url), { force: true });
 const managedLinux = readExecutionProfile() === "managed-linux";
 
 if (managedLinux && command === "build") {

@@ -30,7 +30,8 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 3a1e767e1256091cf08462317a05a01723ddf64a ||
+[[ "$previous" == fab9d06d2681b15527c00cb179eea83190f1dade ||
+   "$previous" == 3a1e767e1256091cf08462317a05a01723ddf64a ||
    "$previous" == 2b912d3eb459c4e12f9464dc1ab99da7a02fbaac ||
    "$previous" == a8bdae6251d7040af4adbc1efbcfb5cacf77e652 ||
    "$previous" == 34b5fa9bda22fd86a5430709935cfe83fb53a390 ||
@@ -88,7 +89,7 @@ ln -s "$repo/node_modules" "$build_dir/node_modules"
 (cd "$build_dir" && npm run typecheck && npm run build)
 test -s "$build_dir/dist/server/index.js"
 test -s "$build_dir/dist/server/__vite_rsc_assets_manifest.js"
-test -s "$build_dir/dist/client/payo-baidu-planner.zip"
+test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
 python3 - "$backup/wrangler.stage.json" "$build_dir/dist/server/wrangler.stage.json" <<'PY'
 import json, sys
 from pathlib import Path
@@ -120,5 +121,5 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
-echo 'Baidu planner extension available from SEO research. Marketing API remains selectable. Refresh https://stage.tianna.net.cn/ and sign in to Payo.'
+echo 'SEO research defaults to manual keyword copy and monthly volume paste. Configured APIs remain optional. Refresh https://stage.tianna.net.cn/ and sign in to Payo.'
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
