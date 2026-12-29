@@ -14,7 +14,8 @@ import {SiteAudit} from './plan-placement';
 import {PlanEditor} from './seo-plan-editor';
 import {invalidCore} from '../lib/studio/campaign.mjs';
 import {clusterScope,expandClusterTerms,maxClusters,maxCandidates,queryKey,selectClusters} from '../lib/studio/cluster-selection.mjs';
-import {SeoClusterList,FilteredKeywords,priorityTerms,type ClusterChoice,type FilteredTerm} from './seo-cluster-list';
+import {queryIntentKey} from '../lib/studio/research-clusters.mjs';
+import {SeoClusterList,SeoKeywordRouting,priorityTerms,type ClusterChoice,type KeywordRouting,type RoutingTerm} from './seo-cluster-list';
 import {readerLabel} from '../lib/studio/article-reader.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {placementFor,preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
@@ -379,7 +380,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         setSaved(result.items||[]);setServices(researchServices(result));
       }
       if(!savedMode)setPersonas(((await request('personaSettings')).personas||[]).filter((p:Row)=>p.enabled));
-      resetBatch();setFeedback('');setScope('related');setFromSaved(savedMode);setContext('');setSuggestion('');setReport({});resetLearning();setChunks([]);resetPlan();setIdeas([]);setFilteredTerms([]);setResearchBrand(undefined);setEditing(null);setArticles(null);setKeyword('');setPersonaIds([]);setSavedAudience('');setDays(15);
+      resetBatch();setFeedback('');setScope('related');setFromSaved(savedMode);setContext('');setSuggestion('');setReport({});resetLearning();setChunks([]);resetPlan();setIdeas([]);setRouting(undefined);setResearchBrand(undefined);setEditing(null);setArticles(null);setKeyword('');setPersonaIds([]);setSavedAudience('');setDays(15);
       go(savedMode?'saved':'brief');
     });
   }
@@ -399,7 +400,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     return ()=>observer.disconnect();
   },[step]);
   useEffect(()=>()=>analysisRequest.current?.abort(),[]);
-  const [ideas,setIdeas]=useState<ClusterChoice[]>([]),[filteredTerms,setFilteredTerms]=useState<FilteredTerm[]>([]);
+  const [ideas,setIdeas]=useState<ClusterChoice[]>([]),[routing,setRouting]=useState<KeywordRouting>();
   const [researchBrand,setResearchBrand]=useState<Row>();
   const [editing,setEditing]=useState<{name:string,queries:string,original?:string}|null>(null);
   const [showClusterHelp,setShowClusterHelp]=useState(false);
@@ -442,11 +443,16 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     setIdeas(next);
     setError(skipped?skipped+'个簇未能补选，请检查重复词或选择上限。':'');
   }
-  function saveCluster(){
-    if(!editing)return;
-    const original=originalCluster;
-    const name=editing.name.trim(),terms=editingTerms;
-    if(!original&&ideas.some(r=>queryKey(r.name)===queryKey(name))){setError('该关键词簇已存在，可直接编辑关键词。');return}
+  function assignTerm(term:RoutingTerm,target:string){
+    const row=ideas.find(r=>r.name===target);
+    if(editing||!row||!term.targets?.includes(target))return false;
+    if(ideas.some(r=>r.terms.some(t=>queryIntentKey(t)===queryIntentKey(term.keyword)))){
+      setError('该关键词已在推荐列表，可展开对应关键词簇勾选。');return false;
+    }
+    return saveCluster(row.name,[...row.terms,term.keyword],row);
+  }
+  function saveCluster(name:string,terms:string[],original?:ClusterChoice){
+    if(!original&&ideas.some(r=>queryKey(r.name)===queryKey(name))){setError('该关键词簇已存在，可直接编辑关键词。');return false}
     try{
       const {clusters:[checked]}=selectClusters([{name,terms,scenario:original?.scenario}],keyword.trim(),researchBrand);
       const previous=new Set(original?.terms.map(queryKey));
@@ -459,8 +465,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       const rows=original?ideas.map(r=>r===original?row:r):[...ideas,row];
       const list=selectedClusters(rows);
       if(list.length)selectClusters(list,keyword.trim(),researchBrand);
-      setIdeas(rows);setEditing(null);setError('');
-    }catch(e){setError((e as Error).message)}
+      setIdeas(rows);setEditing(null);setError('');return true;
+    }catch(e){setError((e as Error).message);return false}
   }
   function recommend(){
     if(lock.current)return;
@@ -479,7 +485,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         setReport({});resetPlan();resetLearning();setSelected([]);setChunks([]);
         resetBatch();setResearchBrand(data.researchBrand);
         setIdeas(addPriorityTerms(rows,keyword.trim(),data.researchBrand).next);
-        setFilteredTerms(data.filtered||[]);
+        setRouting({reassigned:data.reassigned||[],pending:data.pending||[],filtered:data.filtered||[]});
         setContext(identity);setEditing(null);setShowClusterHelp(false);go('seeds');
       }catch(e){if(!controller.signal.aborted)throw e}
       finally{analysisRequest.current=null}
@@ -674,7 +680,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     await saveNotes();
     go('plan');
   });else if(step==='plan')schedule();};
-  const clusterForm=editing&&<form className="seed-add" onSubmit={e=>{e.preventDefault();saveCluster()}}>
+  const clusterForm=editing&&<form className="seed-add" onSubmit={e=>{e.preventDefault();saveCluster(editing.name.trim(),editingTerms,originalCluster)}}>
     {!editing.original&&<label>关键词簇名称<input autoFocus required maxLength={60} placeholder="填写具体业务场景" value={editing.name}
       onChange={e=>setEditing({...editing,name:e.target.value})}/></label>}
     <label>关键词<textarea rows={2} autoFocus={!!editing.original} required maxLength={810} placeholder="1至10个词，用逗号或换行分隔" value={editing.queries}
@@ -760,11 +766,11 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
           </div>}
         </div>
         <small>{ideas.length?'默认勾选优先研究词。勾选簇可全选，展开可逐词调整。':'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
-        {showClusterHelp&&<small>优先研究直接需求，建议研究相关品类及上下游需求。关联服务仅供参考，历史数据不代表本月搜索量。最多选择{maxClusters}个簇，每簇1至10个词，去重后最多{maxCandidates}个词。
+        {showClusterHelp&&<small>先按搜索需求选词，内容规划时再核对业务关联和产品依据。历史数据不代表本月搜索量。最多选择{maxClusters}个簇，每簇1至10个词，去重后最多{maxCandidates}个词。
           {manual?'下一步复制已选关键词，手动查询月均搜索量。':baiduMarketing?'每个种子词最多保留50个拓展词。符合条件的关键词去重后统一查量。'+(rankEnabled?'每个种子词最多查4次站长之家排名。':'未配置站长之家排名接口。'):'每词最多调用2次拓词接口和4次排名接口。'}</small>}
         {!!ideas.length&&<SeoClusterList rows={ideas} readers={readers} brand={researchBrand} editor={clusterForm} editing={editing?.original}
           onPick={choose} onEdit={row=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}/>}
-        <FilteredKeywords items={filteredTerms}/>
+        {routing&&<SeoKeywordRouting routing={routing} rows={ideas} disabled={!!editing} onAssign={assignTerm}/>}
         {editing&&!editing.original?clusterForm:<div className="term-filters"><button disabled={!!editing||clusters.length>=maxClusters}
           onClick={()=>{setEditing({name:'',queries:''});setError('')}}><Plus size={15}/>补充关键词簇</button></div>}
         {api&&<div className="term-filters source-options" role="group" aria-label="关键词查询方式">

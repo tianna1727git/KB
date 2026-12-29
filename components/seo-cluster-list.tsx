@@ -1,9 +1,11 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {flowLabels,maxClusters,queryKey} from '../lib/studio/cluster-selection.mjs';
+import {maxClusterTerms,queryIntentKey} from '../lib/studio/research-clusters.mjs';
 import {researchCategory} from '../lib/studio/research-category.mjs';
 import {noData,seoText} from './seo-display';
+import {UIFeedback} from './ui-feedback';
 import './seo-cluster-list.css';
 
 type Keyword={keyword:string;reason:string;label:string;category:string;verifiedDemand:boolean;historyVolume?:number|'<5';historyPeriod?:string};
@@ -13,7 +15,8 @@ type Cluster={
   coveredTitle?:string;coveredURL?:string;
 };
 export type ClusterChoice=Cluster&{picked:string[]};
-export type FilteredTerm={keyword:string;reason:string};
+export type RoutingTerm={keyword:string;reason:string;from?:string;to?:string;targets?:string[]};
+export type KeywordRouting={reassigned:RoutingTerm[];pending:RoutingTerm[];filtered:RoutingTerm[]};
 
 // Preserve the proposed order for both the manual copy list and the API seed budget.
 export function priorityTerms(row:Cluster){
@@ -97,9 +100,64 @@ export function SeoClusterList({rows,brand,readers,editing,editor,onEdit,onPick}
   </table></div>;
 }
 
-export function FilteredKeywords({items}:{items:FilteredTerm[]}){
-  if(!items.length)return null;
-  return <details className="seed-details sc-filtered"><summary>已过滤{items.length}个关键词 · 查看原因<ChevronDown size={14} aria-hidden="true"/></summary>
-    <dl>{items.map(({keyword,reason})=><div key={keyword}><dt>{seoText(keyword)}</dt><dd>{seoText(reason)}</dd></div>)}</dl>
-  </details>;
+type Assign=(term:RoutingTerm,target:string)=>boolean;
+function AssignKeyword({term,rows,disabled,onAssign}:{term:RoutingTerm;rows:ClusterChoice[];disabled:boolean;onAssign:Assign}){
+  const [choice,setChoice]=useState('');
+  // Only the destinations returned for this specific keyword are eligible.
+  const options=rows.filter(r=>term.targets?.includes(r.name));
+  if(!options.length)return null;
+  const target=options.length===1?options[0]:options.find(r=>r.name===choice);
+  const full=options.every(r=>r.terms.length>=maxClusterTerms);
+  return <div className="term-filters sc-assign">
+    {options.length===1?<span>目标簇：{seoText(options[0].name)}{full?'（已满）':''}</span>:<span className="launch-select">
+      <select disabled={disabled||full} aria-label={'选择'+term.keyword+'的关键词簇'} value={target?.name||''}
+        onChange={e=>setChoice(e.target.value)}>
+        <option value="">{full?'可选簇已满':'选择关键词簇'}</option>
+        {options.map(r=><option key={r.name} value={r.name} disabled={r.terms.length>=maxClusterTerms}>
+          {seoText(r.name)}{r.terms.length>=maxClusterTerms?'（已满）':''}
+        </option>)}
+      </select>
+      <ChevronDown size={14} aria-hidden="true"/>
+    </span>}
+    <button type="button" className="launch-primary" disabled={disabled||!target||target.terms.length>=maxClusterTerms}
+      aria-label={'加入并选中'+term.keyword} onClick={()=>target&&onAssign(term,target.name)}>加入并选中</button>
+  </div>;
+}
+
+export function SeoKeywordRouting({routing,rows,disabled,onAssign}:{
+  routing:KeywordRouting;rows:ClusterChoice[];disabled:boolean;onAssign:Assign;
+}){
+  const [notice,setNotice]=useState('');
+  useEffect(()=>{
+    if(!notice)return;
+    const timer=setTimeout(()=>setNotice(''),3200);
+    return ()=>clearTimeout(timer);
+  },[notice]);
+  const assign:Assign=(term,target)=>{
+    const ok=onAssign(term,target);
+    setNotice(ok?seoText('已将「'+term.keyword+'」加入「'+target+'」并选中。'):'');
+    return ok;
+  };
+  // Reconcile with edits as well as direct assignments, without changing the original audit.
+  const known=new Set(rows.flatMap(r=>r.terms.map(queryIntentKey)));
+  const unresolved=(term:RoutingTerm)=>!known.has(queryIntentKey(term.keyword));
+  const sections=[
+    {title:'自动调整归属',items:routing.reassigned.filter(t=>rows.some(r=>r.name===t.to&&r.terms.includes(t.keyword)))},
+    {title:'待确认关键词',items:routing.pending.filter(unresolved),pending:true},
+    {title:'已过滤关键词',items:routing.filtered.filter(unresolved)}
+  ];
+  return <>
+    {sections.map(({title,items,pending})=>items.length>0&&<details key={title} className="seed-details sc-routing">
+      <summary>{title}<span className="inna-count">{items.length}</span><ChevronDown size={14} aria-hidden="true"/></summary>
+      {pending&&<small>未确认的词不参与查量，可跳过。{items.some(t=>!rows.some(r=>t.targets?.includes(r.name)))&&'暂无匹配簇的词，可手动补充关键词簇或编辑已有簇。'}</small>}
+      <ul aria-label={title} tabIndex={0}>{items.map(term=><li key={term.keyword}>
+        <div><strong>{seoText(term.keyword)}</strong>
+          {term.from&&<span>{term.to?seoText(term.from)+' → '+seoText(term.to):'原簇：'+seoText(term.from)}</span>}
+          <small>{seoText(term.reason)}</small>
+        </div>
+        {!!term.targets?.length&&<AssignKeyword term={term} rows={rows} disabled={disabled} onAssign={assign}/>}
+      </li>)}</ul>
+    </details>)}
+    {notice&&<UIFeedback tone="success" variant="toast" onDismiss={()=>setNotice('')}>{notice}</UIFeedback>}
+  </>;
 }
