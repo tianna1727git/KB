@@ -1,6 +1,9 @@
 import {expandLongTail,writeReport,reportReady} from './seo-report-generation.mjs';
 import {analyzeKeywordStep} from './seo-keyword-analysis.mjs';
-import {canUse} from './knowledge.mjs';
+import {canUse,rank} from './knowledge.mjs';
+import {readRules} from './agent-rule-store.mjs';
+import {researchPolicy} from './research-guide.mjs';
+import {isSocialSource} from './source-scope.mjs';
 import {seoConfig,SEO_DEFAULTS,BAIDU_ENDPOINTS,seedRequest,metricRequest,baiduRows,emptyKeyword,mergeKeywords,normalizedKeyword,baiduWordLength,importKeywords,inspectKeywordImport,keywordTemplate,validateKeywordAnalysis,attachAnalysis,csvExport,keywordStats} from './seo-keywords.mjs';
 import {keywordReport} from './seo-keyword-report.mjs';
 import {resolveModelEnv} from './model-settings';
@@ -56,11 +59,18 @@ export async function seoKeywordsAPI(req:Request,env:R,ctx:R){const {uid,get,lis
    }else{for(const row of rows)if(row.lookup_status==='pending'){const container=raw?.data??raw?.body?.data??{};const actual=container.actualWordList;row.lookup_status=Array.isArray(actual)&&!actual.includes(row.keyword_original)?'failed':'no_data';row.retrieved_at=time;row.source_record_id='snapshot-'+snapshots.length;row.lookup_note='本次流量查询未返回该词指标，未补为零';}stage=rounds<job.config.expansionRounds&&rows.length<job.config.candidateLimit?'expand':'analysis';}
    if(!settings.testedAt){settings=await save(settings,{testedAt:time});}
   }else if(['ideation','analysis','synthesis','report'].includes(stage)){
-   const modelEnv=await resolveModelEnv(env,uid);usage.attempts++;const documents=await list('document');const approved=(await list('chunk')).filter((r:R)=>canUse(r,documents)).slice(0,10).map((r:R)=>({title:r.title,body:r.body.slice(0,600)}));
+   const [modelEnv,policy]=await Promise.all([resolveModelEnv(env,uid),readRules(env.DB,uid,researchPolicy)]);
+   // Settings are resolved per step, never trusted from a submitted job or written into historical records.
+   const modelJob={...job,editorialProfile:policy.profile};
+   usage.attempts++;
    const onUsage=(u:R)=>{if(u){usage.input+=u.prompt_tokens||0;usage.output+=u.completion_tokens||0;usage.total+=u.total_tokens||0;}};
-   if(stage==='report'){const narrative=await writeReport(modelEnv,job,onUsage);job=await save(job,{narrative,pipelineVersion:'seo-v3',stage:'complete',usage,error:''},'partial');return json({...job,reportReady:true,report:keywordReport(job)});}
-   if(stage==='ideation'||stage==='analysis'&&job.sourceMode==='upload'&&job.expandLongTail!==false&&!job.longTailExpanded){const update=await expandLongTail(modelEnv,job,onUsage);job=await save(job,{...update,pipelineVersion:'seo-v3',usage,error:''},'waiting');return json({...job,reportReady:false,report:keywordReport(job)});}
-   const update=await analyzeKeywordStep(modelEnv,job,approved,onUsage);if(update.stage==='complete')update.stage='report';
+   if(stage==='report'){const narrative=await writeReport(modelEnv,modelJob,onUsage);job=await save(job,{narrative,pipelineVersion:'seo-v3',stage:'complete',usage,error:''},'partial');return json({...job,reportReady:true,report:keywordReport(job)});}
+   if(stage==='ideation'||stage==='analysis'&&job.sourceMode==='upload'&&job.expandLongTail!==false&&!job.longTailExpanded){const update=await expandLongTail(modelEnv,modelJob,onUsage);job=await save(job,{...update,pipelineVersion:'seo-v3',usage,error:''},'waiting');return json({...job,reportReady:false,report:keywordReport(job)});}
+   const [documents,chunks]=await Promise.all([list('document'),list('chunk')]);
+   const allowed=documents.filter((d:R)=>!isSocialSource(d)&&d.purpose!=='rule');
+   const candidates=chunks.filter((c:R)=>!isSocialSource(c)&&c.purpose!=='rule'&&canUse(c,allowed));
+   const approved=rank(job.seed,candidates,10).map((r:R)=>({id:r.id,title:r.title,body:r.body.slice(0,600)}));
+   const update=await analyzeKeywordStep(modelEnv,modelJob,approved,onUsage);if(update.stage==='complete')update.stage='report';
    job=await save(job,{...update,pipelineVersion:'seo-v3',usage,error:''},'waiting');return json({...job,reportReady:false,report:keywordReport(job)});
   }else throw Error('研究阶段无效');
   job=await save(job,{rows,notes,stage,snapshots,rounds,expandedSeeds,analysis,usage,error:''},stage==='complete'?'partial':'waiting');return json({...job,report:keywordReport(job)});

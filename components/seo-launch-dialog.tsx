@@ -189,8 +189,8 @@ function Highlight({text,terms}:{text:string;terms:string[]}){
   const escaped=[...terms].sort((a,b)=>b.length-a.length).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
   return <>{text.split(new RegExp('('+escaped.join('|')+')','gi')).map((part,i)=>i%2?<mark key={i}>{part}</mark>:part)}</>;
 }
-function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
-  const types:Record<string,string>={wechat:'微信公众号',website:a.isOwned?'官网':'网站或栏目',rss:'RSS/Atom',faq:'FAQ'};
+function SourceResult({article:a}:{article:Row}){
+  const types:Record<string,string>={website:a.isOwned?'官网':'网站或栏目',rss:'RSS/Atom',faq:'FAQ'};
   const terms:string[]=a.matched||[];
   const time=Date.parse(a.publishedAt);
   const published=Number.isFinite(time)?new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Shanghai'}).format(time)+'（北京时间）':'未提供';
@@ -199,7 +199,7 @@ function SourceResult({article:a,fetchFull}:{article:Row;fetchFull:()=>void}){
     <small>{[types[a.sourceType]||'其他信源',a.sourceName||'来源名称未提供','发布时间：'+published,...(a.snapshotDate?['官网正文快照 · '+a.snapshotDate]:[])].join(' · ')}</small>
   </summary>
   {a.matchEvidence&&<blockquote>命中原文 · <Highlight text={a.matchEvidence} terms={terms}/></blockquote>}
-  {a.content||a.body?<p><Highlight text={a.content||a.body} terms={terms}/></p>:<><p>尚未采集全文。</p>{a.excerpt&&<p>摘要 · <Highlight text={a.excerpt} terms={terms}/></p>}{a.provider==='mangyun'&&a.url&&<button onClick={fetchFull}>获取全文（按实时价格计费）</button>}</>}
+  {a.content||a.body?<p><Highlight text={a.content||a.body} terms={terms}/></p>:a.excerpt&&<p>摘要 · <Highlight text={a.excerpt} terms={terms}/></p>}
   {a.url&&<a href={a.url} target="_blank" rel="noreferrer">打开原文</a>}</details>;
 }
 
@@ -569,10 +569,6 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     setSiteNotice(['本轮读取'+result.readCount+'篇官网文章',...errors].join(' · '));
     await loadArticles(1);
   });}
-  function fetchFull(article:Row){void run('正在获取全文…',async()=>{
-    await request('insightsArticleContent',{url:article.url});
-    await loadArticles(articles?.page||1);
-  });}
   const stopRanks=useRef(false);
   async function updateOpportunities(changes?:Row,words?:string[],action:'seoRanks'|'seoVolumes'='seoRanks'){
     if(lock.current)throw Error('请等待当前操作完成。');
@@ -854,7 +850,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       </>}
       {(step==='intent'||step==='sources')&&<>
         {step==='intent'&&<details className="research-evidence"><summary>参考文章 · 已选{picked.length}篇<ChevronDown size={16}/></summary><section className="term-panel evidence-picker">
-          <div ref={pickerRef} className="term-heading"><strong>选择参考文章<span>可选</span></strong><small>按发布时间或更新时间筛选</small></div>
+          <div ref={pickerRef} className="term-heading"><strong>选择参考文章<span>可选</span></strong><small>优先参考官网。其他站点仅供学习内容结构和表达。</small></div>
           <div className="launch-controls">
             <label>1. 选择信源<SelectFrame><select value={sourceId} onChange={e=>{setSourceId(e.target.value);setPeriod(0);setScope('related');setArticles(null);setGuides(false);setSiteNotice('');}}>
               <option value="">请选择信源</option>
@@ -866,7 +862,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
             </select></SelectFrame></label>
           </div>
           {sourceError&&<UIFeedback tone="error">{sourceError}</UIFeedback>}
-          {!sourceError&&!sources.length&&<small>请在Settings的Sources中启用信源。</small>}
+          {!sourceError&&!sources.length&&<small>请在Settings的Sources中启用官网或其他网页信源。</small>}
           {!!period&&<>
             <div className="term-filters">
               <button aria-pressed={scope==='related'} onClick={()=>browse(1,period,'related')}>{report.campaign?'主题与核心词相关':'与「'+keyword+'」相关'}</button>
@@ -883,7 +879,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
                 const checked=picked.some(item=>item.id===a.id),ready=!!(a.content||a.body)?.trim();
                 return <div className="evidence-row" key={a.id}>
                   <input type="checkbox" aria-label={'学习'+a.title} disabled={!!suggestion||!ready||(!checked&&picked.length>=5)} checked={checked} onChange={()=>setPicked(checked?picked.filter(item=>item.id!==a.id):[...picked,{id:a.id,title:a.title,url:a.url,sourceName:a.sourceName,sourceId:a.sourceId}])}/>
-                  <div><SourceResult article={a} fetchFull={()=>fetchFull(a)}/>{!ready&&<small>暂无正文，不能用于学习</small>}</div>
+                  <div><SourceResult article={a}/>{!ready&&<small>暂无正文，不能用于学习</small>}</div>
                 </div>;
               })}</div>
               {articles.pages>1&&<div className="term-heading"><button disabled={articles.page<=1} onClick={()=>browse(articles.page-1)}>上一页</button><small>第{articles.page}/{articles.pages}页</small><button disabled={articles.page>=articles.pages} onClick={()=>browse(articles.page+1)}>下一页</button></div>}

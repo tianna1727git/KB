@@ -55,7 +55,7 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
    const next=await request('geoRefresh',{id:study.id});
    setStudy(current=>current?.id===next.id?next:current);
    if(!refs.length&&next.refs.length){
-    const items=(await request('writingSupport',{keyword:next.prompt})).items;
+    const items=(await request('writingSupport',{taskType:'GEO',keyword:next.prompt})).items;
     setChunks(items);setIds(items.map((k:Row)=>k.id));
    }
   }catch(e:any){setRefreshError(e.message);}
@@ -79,7 +79,7 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
   const result=await request(action,body);
   show(result);setChunks([]);setIds([]);
   if(result.refs.length){
-   const items=(await request('writingSupport',{keyword:result.prompt})).items;
+   const items=(await request('writingSupport',{taskType:'GEO',keyword:result.prompt})).items;
    setChunks(items);setIds(result.analysis?.snapshots.map((k:Row)=>k.id).filter((id:string)=>items.some((k:Row)=>k.id===id))||items.map((k:Row)=>k.id));
   }
   await load();
@@ -117,7 +117,7 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
    refreshError={refreshError} onBack={back}/>
   {!locked&&!!refs.length&&<>
    <Picker chunks={chunks} selected={ids} change={setIds} recheck={()=>run('正在检查知识库…',async()=>{
-    const items=(await request('writingSupport',{keyword:study.prompt})).items;
+    const items=(await request('writingSupport',{taskType:'GEO',keyword:study.prompt})).items;
     setChunks(items);setIds(ids.filter(id=>items.some((k:Row)=>k.id===id)));
    })}/>
    {!valid&&<>
