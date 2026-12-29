@@ -13,7 +13,8 @@ import {opportunityRows} from '../lib/studio/seo-opportunities.mjs';
 import {SiteAudit} from './plan-placement';
 import {PlanEditor} from './seo-plan-editor';
 import {invalidCore} from '../lib/studio/campaign.mjs';
-import {clusterScope,expandClusterTerms,flowLabels,maxClusters,maxCandidates,queryKey,selectClusters} from '../lib/studio/cluster-selection.mjs';
+import {clusterScope,expandClusterTerms,maxClusters,maxCandidates,queryKey,selectClusters} from '../lib/studio/cluster-selection.mjs';
+import {SeoClusterList,FilteredKeywords,priorityTerms,type ClusterChoice,type FilteredTerm} from './seo-cluster-list';
 import {readerLabel} from '../lib/studio/article-reader.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {placementFor,preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
@@ -43,6 +44,24 @@ type Row = Record<string,any>;
 const researchServices=(data:Row)=>({baiduMarketing:!!data.baiduMarketing,chinazEnabled:!!data.chinazEnabled,rankEnabled:!!data.rankEnabled});
 const thisMonth=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,7);
 const canPlanKeyword=(r:Row)=>!r.filtered&&!r.reviewOnly&&r.planningEligible!==false;
+const selectedClusters=(rows:ClusterChoice[])=>rows.filter(r=>r.picked.length)
+  .map(({name,scenario,picked})=>({name,scenario,terms:picked}));
+
+// A pair of distinct clusters may have the same subset of priority terms.
+// Keep the first valid selection and leave any overlap available to adjust.
+function addPriorityTerms(rows:ClusterChoice[],topic:string,brand?:Row){
+  const next=[...rows];
+  let skipped=0;
+  rows.forEach((row,index)=>{
+    const priority=priorityTerms(row);
+    const picked=row.terms.filter(t=>row.picked.includes(t)||priority.includes(t));
+    if(picked.length===row.picked.length)return;
+    next[index]={...row,picked};
+    try{selectClusters(selectedClusters(next),topic,brand)}
+    catch{next[index]=row;skipped++}
+  });
+  return {next,skipped};
+}
 type Reader = {id:string;name:string;title:string};
 function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
   options:Reader[];selected:Reader[];onChange:(ids:string[])=>void;
@@ -360,7 +379,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         setSaved(result.items||[]);setServices(researchServices(result));
       }
       if(!savedMode)setPersonas(((await request('personaSettings')).personas||[]).filter((p:Row)=>p.enabled));
-      resetBatch();setFeedback('');setScope('related');setFromSaved(savedMode);setContext('');setSuggestion('');setReport({});resetLearning();setChunks([]);resetPlan();setClusterNames([]);setResearchBrand(undefined);setEditing(null);setArticles(null);setKeyword('');setPersonaIds([]);setSavedAudience('');setDays(15);
+      resetBatch();setFeedback('');setScope('related');setFromSaved(savedMode);setContext('');setSuggestion('');setReport({});resetLearning();setChunks([]);resetPlan();setIdeas([]);setFilteredTerms([]);setResearchBrand(undefined);setEditing(null);setArticles(null);setKeyword('');setPersonaIds([]);setSavedAudience('');setDays(15);
       go(savedMode?'saved':'brief');
     });
   }
@@ -380,14 +399,13 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     return ()=>observer.disconnect();
   },[step]);
   useEffect(()=>()=>analysisRequest.current?.abort(),[]);
-  const [ideas,setIdeas]=useState<Row[]>([]),[clusterNames,setClusterNames]=useState<string[]>([]);
+  const [ideas,setIdeas]=useState<ClusterChoice[]>([]),[filteredTerms,setFilteredTerms]=useState<FilteredTerm[]>([]);
   const [researchBrand,setResearchBrand]=useState<Row>();
   const [editing,setEditing]=useState<{name:string,queries:string,original?:string}|null>(null);
   const [showClusterHelp,setShowClusterHelp]=useState(false);
   const [context,setContext]=useState('');
   const identity=JSON.stringify(researchInput);
-  const chosenClusters=ideas.filter(r=>clusterNames.includes(r.name));
-  const clusters=chosenClusters.map(({name,scenario,terms})=>({name,scenario,terms}));
+  const clusters=selectedClusters(ideas);
   const selection=(step==='seeds'||step==='volumes')&&clusters.length?selectClusters(clusters,keyword.trim(),researchBrand):null;
   const currentScope=!manual&&selection?clusterScope(keyword.trim(),selection.clusters):null;
   const paid=selection?.seeds.filter((term:string)=>currentScope?.canExpand({keyword:term}))||[];
@@ -399,10 +417,10 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const batchValid=parsed.entries.length>0&&!parsed.errors.length&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(volumeMonth);
   const signature=(items:Row[])=>JSON.stringify(items.map(r=>[r.name,r.terms.map(queryKey)]));
   const reuse=report.campaign?.topic===keyword.trim()&&!!report.campaign.clusters&&
-    signature(report.campaign.clusters)===signature(chosenClusters)&&context===identity;
+    signature(report.campaign.clusters)===signature(clusters)&&context===identity;
   const reuseResult=reuse&&(manual?submittedBatch===JSON.stringify(batch):
     !submittedBatch&&(report.demand?.provider??'chinaz')===keywordSource);
-  const recommended=ideas.filter(r=>r.label==='优先推荐'&&!clusterNames.includes(r.name));
+  const hasMorePriority=ideas.some(r=>priorityTerms(r).some(t=>!r.picked.includes(t)));
   const editingTerms=editing?.queries.split(/[、,，;；\t\n]/).map(s=>s.trim()).filter(Boolean)||[];
   const originalCluster=editing?.original?ideas.find(r=>r.name===editing.original):undefined;
   const entered=new Set(editingTerms.map(queryKey));
@@ -410,21 +428,19 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     ?expandClusterTerms(editingTerms,keyword,editing.name.trim(),originalCluster?.scenario,researchBrand)
       .filter((term:string)=>!entered.has(queryKey(term)))
     :[];
-  function choose(names:string[]){
+  function choose(row:ClusterChoice,picked:string[]){
     setError('');
     try{
-      if(names.length)selectClusters(ideas.filter(r=>names.includes(r.name)),keyword,researchBrand);
-      setClusterNames(names);
+      const next=ideas.map(r=>r===row?{...r,picked}:r);
+      const list=selectedClusters(next);
+      if(list.length)selectClusters(list,keyword.trim(),researchBrand);
+      setIdeas(next);
     }catch(e){setError((e as Error).message)}
   }
   function chooseRecommended(){
-    const next=[...chosenClusters];
-    for(const row of recommended){
-      if(next.length>=maxClusters)break;
-      if(new Set([...next,row].flatMap(r=>r.terms.map(queryKey))).size<=maxCandidates)next.push(row);
-    }
-    if(next.length===chosenClusters.length){setError('已达到查询上限，请先减少关键词簇或关键词。');return}
-    choose(next.map(r=>r.name));
+    const {next,skipped}=addPriorityTerms(ideas,keyword.trim(),researchBrand);
+    setIdeas(next);
+    setError(skipped?skipped+'个簇未能补选，请检查重复词或选择上限。':'');
   }
   function saveCluster(){
     if(!editing)return;
@@ -432,12 +448,18 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     const name=editing.name.trim(),terms=editingTerms;
     if(!original&&ideas.some(r=>queryKey(r.name)===queryKey(name))){setError('该关键词簇已存在，可直接编辑关键词。');return}
     try{
-      const {clusters:[checked]}=selectClusters([{name,terms,scenario:original?.scenario}],keyword,researchBrand);
-      const row={...(original||{label:'自定义',reason:'手动补充，待研究验证。'}),...checked};
-      const selected=original?clusterNames:[...clusterNames,name];
+      const {clusters:[checked]}=selectClusters([{name,terms,scenario:original?.scenario}],keyword.trim(),researchBrand);
+      const previous=new Set(original?.terms.map(queryKey));
+      const retained=new Set(original?.picked.map(queryKey));
+      const picked=terms.filter(t=>!previous.has(queryKey(t))||retained.has(queryKey(t)));
+      // New wording must not inherit another query's measured demand or product evidence.
+      const keywords=original?.keywords?.filter(k=>terms.includes(k.keyword));
+      const row={...(original&&keywords?.length?original:{reason:'手动补充，待研究验证。'}),...checked,picked,keywords,
+        label:keywords?.length?keywords.some(k=>k.label==='优先研究')?'优先研究':'建议研究':'自定义'};
       const rows=original?ideas.map(r=>r===original?row:r):[...ideas,row];
-      if(selected.length)selectClusters(rows.filter(r=>selected.includes(r.name)),keyword,researchBrand);
-      setIdeas(rows);setClusterNames(selected);setEditing(null);setError('');
+      const list=selectedClusters(rows);
+      if(list.length)selectClusters(list,keyword.trim(),researchBrand);
+      setIdeas(rows);setEditing(null);setError('');
     }catch(e){setError((e as Error).message)}
   }
   function recommend(){
@@ -452,10 +474,12 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       try{
         const data=await request('campaignSeeds',{...researchInput,mode:'clusters'},controller.signal);
         if(controller.signal.aborted)return;
-        const rows:Row[]=data.clusters||[];
+        const rows:ClusterChoice[]=(data.clusters||[]).map((row:ClusterChoice)=>({...row,picked:[]}));
         setServices(researchServices(data));
         setReport({});resetPlan();resetLearning();setSelected([]);setChunks([]);
-        resetBatch();setResearchBrand(data.researchBrand);setIdeas(rows);setClusterNames([]);
+        resetBatch();setResearchBrand(data.researchBrand);
+        setIdeas(addPriorityTerms(rows,keyword.trim(),data.researchBrand).next);
+        setFilteredTerms(data.filtered||[]);
         setContext(identity);setEditing(null);setShowClusterHelp(false);go('seeds');
       }catch(e){if(!controller.signal.aborted)throw e}
       finally{analysisRequest.current=null}
@@ -655,11 +679,13 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       onChange={e=>setEditing({...editing,name:e.target.value})}/></label>}
     <label>关键词<textarea rows={2} autoFocus={!!editing.original} required maxLength={810} placeholder="1至10个词，用逗号或换行分隔" value={editing.queries}
       onChange={e=>setEditing({...editing,queries:e.target.value})}/></label>
+    {editing.original&&<small>新增词自动勾选，原有词保留勾选状态。</small>}
     {!!suggestions.length&&<div className="term-filters" role="group" aria-label="建议单独研究的关键词">
       <small>建议单独研究</small>
       {suggestions.map((term:string)=><button type="button" key={queryKey(term)} aria-label={'添加关键词'+term}
         onClick={()=>{setEditing({...editing,queries:[...editingTerms,term].join('、')});setError('')}}><Plus size={14} aria-hidden="true"/>{seoText(term)}</button>)}
     </div>}
+    {error&&<UIFeedback tone="error">{error}</UIFeedback>}
     <div className="term-filters">
       <button className="launch-primary" disabled={!editing.name.trim()||!editing.queries.trim()}>{editing.original?'保存关键词':'添加并选中'}</button>
       <button type="button" onClick={()=>{setEditing(null);setError('')}}>取消</button>
@@ -726,40 +752,19 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       </ol>}
       {stageIndex>0&&stageIndex<4&&(version||Object.keys(plans).length>0)&&<small>重新拓词或发送补充要求会重做研究并替换原规划。仅切换步骤不会重做研究。</small>}
       {step==='seeds'&&<section className="term-panel campaign-panel">
-        <div className="term-heading"><strong>推荐关键词簇<span aria-live="polite">已选{clusters.length}/{maxClusters}</span>
+        <div className="term-heading"><strong>推荐关键词簇<span aria-live="polite">已选{clusters.length}簇·{termCount}个词</span>
           <button type="button" className="topic-help-toggle" aria-expanded={showClusterHelp} aria-label="关键词与调用次数说明" onClick={()=>setShowClusterHelp(!showClusterHelp)}><CircleHelp size={16}/></button></strong>
           {!!ideas.length&&<div className="term-filters">
-            <button disabled={!!editing||!recommended.length||clusters.length>=maxClusters} onClick={chooseRecommended}>选择推荐簇</button>
-            <button disabled={!!editing||!clusters.length} onClick={()=>choose([])}>清空</button>
+            <button disabled={!!editing||!hasMorePriority} onClick={chooseRecommended}>补选优先词</button>
+            <button disabled={!!editing||!clusters.length} onClick={()=>{setIdeas(ideas.map(row=>({...row,picked:[]})));setError('')}}>清空</button>
           </div>}
         </div>
-        <small>{ideas.length?'按业务场景选簇，勾选后可编辑或补充关键词。':'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
-        {showClusterHelp&&<small>品牌、产品和场景分开研究。每簇可填1至10个词，跨簇去重。
-          {manual?'下一步复制全部已选关键词，手动查询月均搜索量。':baiduMarketing?'每个种子词最多保留50个拓展词。符合条件的关键词去重后统一查量。'+(rankEnabled?'每个种子词最多查4次站长之家排名。':'未配置站长之家排名接口。'):'每词最多调用2次拓词接口和4次排名接口。'}</small>}
-        {!!ideas.length&&<div className="candidate-scroll"><table className="inna-records candidate-table" aria-label="关键词簇">
-          <thead><tr><th scope="col">关键词簇</th><th scope="col">关联产品或服务</th><th scope="col">推荐理由</th></tr></thead>
-          <tbody>{ideas.map(row=>{
-            const on=clusterNames.includes(row.name);
-            const matches=readers.filter(p=>row.readerIds?.includes(p.id));
-            const hasReaders=readers.length>1&&!!matches.length;
-            return <tr key={row.name} data-picked={on}><td><label className="seed-choice"><input type="checkbox" checked={on}
-              disabled={!!editing||(!on&&clusters.length>=maxClusters)} aria-label={row.name}
-              onChange={()=>choose(on?clusterNames.filter(s=>s!==row.name):[...clusterNames,row.name])}/>
-              <span>{seoText(row.name)}<small>{flowLabels[row.flow as keyof typeof flowLabels]} · {row.label==='优先推荐'?'建议研究':row.label}</small></span></label></td>
-              <td data-label="关联服务">{row.url?<a href={row.url} target="_blank" rel="noopener noreferrer">{seoText(row.product)} ↗</a>:seoText(row.product)||noData}
-                {row.scenario!==row.name&&<small>{seoText(row.scenario)}</small>}</td>
-              <td>{seoText(row.reason)}
-                {on&&<small className="seed-preview">{seoText(row.terms.join('、'))}</small>}
-                {(hasReaders||row.source||row.coveredTitle||!on)&&<details className="seed-details"><summary>{on?'查看依据':row.terms.length+'个关键词'}{row.coveredTitle?' · 官网已有相近内容':''}<ChevronDown size={14}/></summary>
-                  {!on&&<small>{seoText(row.terms.join('、'))}</small>}
-                  {hasReaders&&<small>目标读者：{seoText(matches.map(p=>p.title).join('、'))}</small>}
-                  {row.source&&<small>知识切片：{seoText(row.source)}</small>}
-                  {row.coveredTitle&&<small>{row.coveredURL?<a href={row.coveredURL} target="_blank" rel="noopener noreferrer">{seoText(row.coveredTitle)} ↗</a>:seoText(row.coveredTitle)}</small>}
-                </details>}
-                {on&&(editing?.original===row.name?clusterForm:<div className="term-filters seed-edit"><button type="button" className="launch-primary" disabled={!!editing} onClick={()=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}>编辑关键词</button></div>)}
-              </td></tr>
-          })}</tbody>
-        </table></div>}
+        <small>{ideas.length?'默认勾选优先研究词。勾选簇可全选，展开可逐词调整。':'暂无匹配的关键词簇。可手动补充，或返回调整Campaign和目标读者。'}</small>
+        {showClusterHelp&&<small>优先研究直接需求，建议研究相关品类及上下游需求。关联服务仅供参考，历史数据不代表本月搜索量。最多选择{maxClusters}个簇，每簇1至10个词，去重后最多{maxCandidates}个词。
+          {manual?'下一步复制已选关键词，手动查询月均搜索量。':baiduMarketing?'每个种子词最多保留50个拓展词。符合条件的关键词去重后统一查量。'+(rankEnabled?'每个种子词最多查4次站长之家排名。':'未配置站长之家排名接口。'):'每词最多调用2次拓词接口和4次排名接口。'}</small>}
+        {!!ideas.length&&<SeoClusterList rows={ideas} readers={readers} brand={researchBrand} editor={clusterForm} editing={editing?.original}
+          onPick={choose} onEdit={row=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}/>}
+        <FilteredKeywords items={filteredTerms}/>
         {editing&&!editing.original?clusterForm:<div className="term-filters"><button disabled={!!editing||clusters.length>=maxClusters}
           onClick={()=>{setEditing({name:'',queries:''});setError('')}}><Plus size={15}/>补充关键词簇</button></div>}
         {api&&<div className="term-filters source-options" role="group" aria-label="关键词查询方式">
@@ -908,7 +913,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       </>}
     </fieldset>
     {step==='board'&&busy==='准备生成…'&&<button style={{position:'sticky',bottom:12,zIndex:3}} type="button" onClick={()=>{stopping.current=true;setBusy('停止中')}}>完成当前篇后停止</button>}
-    {busy&&!busy.startsWith('查询百度排名')&&step!=='brief'&&step!=='board'&&!(step==='geo'&&/^(正在拆解|正在保存系列|正在学习引用)/.test(busy))&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}{error&&<UIFeedback tone="error">{error}</UIFeedback>}
+    {busy&&!busy.startsWith('查询百度排名')&&step!=='brief'&&step!=='board'&&!(step==='geo'&&/^(正在拆解|正在保存系列|正在学习引用)/.test(busy))&&<p role="status">{step==='pending'?<span className="prompt-thinking-label">{busy}</span>:busy}{step==='pending'&&<button type="button" onClick={()=>analysisRequest.current?.abort()}>停止等待分析</button>}</p>}
+    {error&&(step!=='seeds'?<UIFeedback tone="error">{error}</UIFeedback>:!editing&&<UIFeedback tone="error" variant="toast" onDismiss={()=>setError('')}>{error}</UIFeedback>)}
     {back[step]&&<footer><button className="launch-back" disabled={!!busy} onClick={()=>step==='sources'||step==='intent'?void run('正在保存参考资料…',async()=>{await saveNotes();go(back[step]!) }):leave(()=>go(back[step]!))}><ArrowLeft size={16} aria-hidden="true"/>上一步</button>
       {step==='seeds'&&<button className="launch-primary intent-next" disabled={!!busy||!clusters.length||!!editing} onClick={analyze}>
         {manual?'下一步：查询月均搜索量':reuseResult?'查看研究结果':'开始关键词研究'}<ArrowRight size={16}/></button>}

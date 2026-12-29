@@ -44,8 +44,11 @@ test('company-wide popularity cannot boost a specific product or mark a topic as
  const history=[{opportunities:{entries:[{keyword:'派安盈',volume:11973},{keyword:'随心付',volume:95}]}}];
  const getCard=rows=>rows.find(r=>r.product==='随心付解决方案');
  const card=getCard(suggest(campaign,{history,titles:['派安盈官网','随心付']}));
- assert.deepEqual(card.terms,['派安盈随心付','派安盈','随心付','Payoneer']);
- assert.equal(card.score,getCard(suggest(campaign)).score);
+ assert.equal(card.terms[0],'随心付');
+ assert.deepEqual(new Set(card.terms),new Set(['派安盈随心付','派安盈','随心付','Payoneer']));
+ const brandOnly=[{opportunities:{entries:[{keyword:'派安盈',volume:11973}]}}];
+ assert.equal(getCard(suggest(campaign,{history:brandOnly})).score,getCard(suggest(campaign)).score);
+ assert.equal(card.keywords.find(t=>t.keyword==='派安盈随心付').verifiedDemand,false);
  assert.equal(card.coveredTitle,undefined);
 });
 
@@ -83,7 +86,9 @@ test('AI card campaign produces distinct buyer jobs with grounded products and r
  assert.ok(rows.every(r=>!r.terms.includes(r.name)&&!r.terms.includes(campaign)));
  assert.deepEqual(rows.find(r=>r.name.includes('财务')).readerIds,['finance-lead']);
  assert.ok(rows.some(r=>r.product==='随心付解决方案'));
- assert.deepEqual(suggest(campaign,{index:[]}),[]);
+ const withoutIndex=suggest(campaign,{index:[]});
+ assert.ok(withoutIndex.some(r=>r.terms.includes('ChatGPT订阅')));
+ assert.ok(withoutIndex.every(r=>!r.url&&!r.product));
  assert.ok(!suggest('AI平台卖家收款').some(r=>r.flow==='outbound'));
 });
 
@@ -93,8 +98,12 @@ test('keeps distinct search needs without padding or counting paraphrases',()=>{
   {name:'境外供应商付款异常',terms:['供应商付款失败','供应商付款失败？','商家回款']}
  ];
  const rows=suggest('全球付款',{ideas});
- assert.deepEqual(rows.find(r=>r.name===ideas[0].name).terms,['供应商付款','供应商如何付款','供应商付款费用','供应商付款币种','供应商付款到账时间','供应商付款条款']);
- assert.deepEqual(rows.find(r=>r.name===ideas[1].name).terms,['供应商付款','供应商付款失败']);
+ assert.equal(rows.length,2);
+ const terms=rows.find(r=>r.name===ideas[0].name).terms;
+ for(const word of ['供应商付款','供应商付款方式','供应商付款费用','供应商付款币种','供应商付款到账时间','供应商付款条款'])
+  assert.ok(terms.includes(word),word);
+ assert.ok(!terms.some(t=>/如何|怎么/.test(t)));
+ assert.deepEqual(rows.find(r=>r.name===ideas[1].name).terms,['供应商付款失败']);
 });
 
 test('merges reader IDs, screens invalid queries, and ignores forged product evidence',()=>{
@@ -104,7 +113,8 @@ test('merges reader IDs, screens invalid queries, and ignores forged product evi
  const rows=suggest('跨境收款',{ideas:[{...valid,readerIds:['finance-lead','fake']},
   {...valid,readerIds:['trade-business-owner']},{name:'供应商付款',terms:['供应商付款方式','全球付款手续费']}]});
  const row=rows.find(r=>r.name===valid.name);
- assert.deepEqual(row.terms,['电商收款','店铺收款','电商收款条件','店铺收款费用']);
+ assert.deepEqual(new Set(row.terms),new Set(['电商收款','店铺收款','电商收款条件','店铺收款费用']));
+ assert.equal(row.terms.length,4);
  assert.equal(row.product,'本地收款账户');
  assert.deepEqual(row.readerIds,['finance-lead','trade-business-owner']);
  assert.ok(rows.every(r=>r.flow==='inbound'));
@@ -117,10 +127,13 @@ test('merges reader IDs, screens invalid queries, and ignores forged product evi
 test('respects primary site and previous editorial coverage while ranking by distinct reader task',()=>{
  const topic='1688跨境直采',brand={...defaults,sites:[...defaults.sites].reverse()};
  const fallback=suggest(topic,{brand,index:brandIndex(brand,[],[])});
- assert.ok(fallback.length&&fallback.every(r=>r.label==='待验证'));
- const rows=suggest(topic,{published:coverage,history:[{demand:{keywords:[
-  {keyword:'1688采购换汇',metrics:{longkeyword:{pcSearchVolume:200}}},
-  {keyword:'1688采购汇兑损失',metrics:{longkeyword:{pcSearchVolume:200}}}
+ assert.ok(fallback.length&&fallback.every(r=>!r.url&&!r.product));
+ const unmeasured=suggest(topic,{history:[{demand:{keywords:[
+  {keyword:'1688采购换汇',metrics:{longkeyword:{pcSearchVolume:200}}}
+ ]}}]});
+ assert.ok(unmeasured.flatMap(c=>c.keywords).every(t=>!t.verifiedDemand));
+ const rows=suggest(topic,{published:coverage,history:[{opportunities:{entries:[
+  {keyword:'1688采购换汇',volume:200}
  ]}}]});
  assert.equal(rows[0].flow,'exchange');
  assert.equal(rows[0].product,'优汇解决方案');

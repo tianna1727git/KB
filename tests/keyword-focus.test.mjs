@@ -56,7 +56,9 @@ test('recommendations use concise seeds even when the model supplies Plus varian
  const suggested=recommendClusters({topic,ideas,brand:defaults,index:brandIndex(defaults,[],[])});
  const {seeds}=selectClusters(suggested,topic);
  assert.ok(seeds.includes('派安盈随心付')&&seeds.includes('ChatGPT订阅'));
- assert.ok(!suggested.flatMap(c=>c.terms).some(t=>/怎么|plus|订阅量|随心付卡/i.test(t)));
+ const terms=suggested.flatMap(c=>c.terms);
+ assert.ok(terms.some(t=>/^chatgpt plus$/i.test(t))&&!seeds.some(t=>/plus/i.test(t)));
+ assert.ok(!terms.some(t=>/怎么|plus订阅|订阅量|随心付卡/i.test(t)));
 });
 
 test('limited ranking slots prioritize different core terms over duplicates and questions',async t=>{
