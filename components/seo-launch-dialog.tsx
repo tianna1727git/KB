@@ -9,6 +9,7 @@ import type {Board} from '../lib/studio/seo-board';
 import {SeoOpportunities} from './seo-opportunities';
 import {ManualVolumes} from './manual-volumes';
 import {parseManualVolumes} from '../lib/studio/manual-volumes.mjs';
+import {normalizedKeyword} from '../lib/studio/seo-keywords.mjs';
 import {opportunityRows} from '../lib/studio/seo-opportunities.mjs';
 import {SiteAudit} from './plan-placement';
 import {PlanEditor} from './seo-plan-editor';
@@ -47,6 +48,18 @@ const thisMonth=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,7);
 const canPlanKeyword=(r:Row)=>!r.filtered&&!r.reviewOnly&&r.planningEligible!==false;
 const selectedClusters=(rows:ClusterChoice[])=>rows.filter(r=>r.picked.length)
   .map(({name,scenario,picked})=>({name,scenario,terms:picked}));
+
+// A pasted term follows the same review rules as the inline assignment button.
+// A pending term without any eligible destination can still be placed manually.
+function checkPlacement(routing:KeywordRouting|undefined,term:string,name:string){
+  if(!routing)return;
+  const id=queryIntentKey(term);
+  const filtered=routing.filtered.find(t=>queryIntentKey(t.keyword)===id);
+  if(filtered&&!filtered.targets?.length)throw Error('「'+term+'」'+filtered.reason);
+  const review=filtered||routing.pending.find(t=>queryIntentKey(t.keyword)===id);
+  if(review?.targets?.length&&!review.targets.includes(name))
+    throw Error('「'+term+'」请加入推荐的目标簇：'+review.targets.join('、')+'。');
+}
 
 // A pair of distinct clusters may have the same subset of priority terms.
 // Keep the first valid selection and leave any overlap available to adjust.
@@ -385,6 +398,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     });
   }
   function restore(item:Row){
+    if(item.id!==report.savedId)setFeedback('');
     setChunks([]);setSelected([]);resetLearning(item.report);setKeyword(item.keyword);setSavedAudience(item.audience||'');setDays(item.days||15);
     setPersonaIds(item.report?.campaign?.readers?.map((r:Reader)=>r.id)||[]);
     setReport({...item.report,savedId:item.id,savedAt:item.savedAt});
@@ -416,7 +430,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const parsed=parseManualVolumes(step==='volumes'?volumeText:'',words);
   const batch={period:volumeMonth,entries:parsed.entries};
   const batchValid=parsed.entries.length>0&&!parsed.errors.length&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(volumeMonth);
-  const signature=(items:Row[])=>JSON.stringify(items.map(r=>[r.name,r.terms.map(queryKey)]));
+  const signature=(items:Row[])=>JSON.stringify(items.map(r=>[r.name,r.terms.map(normalizedKeyword)]));
   const reuse=report.campaign?.topic===keyword.trim()&&!!report.campaign.clusters&&
     signature(report.campaign.clusters)===signature(clusters)&&context===identity;
   const reuseResult=reuse&&(manual?submittedBatch===JSON.stringify(batch):
@@ -424,11 +438,13 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const hasMorePriority=ideas.some(r=>priorityTerms(r).some(t=>!r.picked.includes(t)));
   const editingTerms=editing?.queries.split(/[、,，;；\t\n]/).map(s=>s.trim()).filter(Boolean)||[];
   const originalCluster=editing?.original?ideas.find(r=>r.name===editing.original):undefined;
-  const entered=new Set(editingTerms.map(queryKey));
-  const suggestions=editing&&editingTerms.length&&editingTerms.length<10
-    ?expandClusterTerms(editingTerms,keyword,editing.name.trim(),originalCluster?.scenario,researchBrand)
-      .filter((term:string)=>!entered.has(queryKey(term)))
-    :[];
+  const suggestions=(()=>{
+    if(!editing||!editingTerms.length||editingTerms.length>=10)return [];
+    const known=new Set([...editingTerms,...ideas.flatMap(row=>row.terms)].map(queryIntentKey));
+    for(const entry of [...routing?.pending||[],...routing?.filtered||[]])known.add(queryIntentKey(entry.keyword));
+    return expandClusterTerms(editingTerms,keyword,editing.name.trim(),originalCluster?.scenario,researchBrand)
+      .filter((term:string)=>!known.has(queryIntentKey(term)));
+  })();
   function choose(row:ClusterChoice,picked:string[]){
     setError('');
     try{
@@ -456,10 +472,15 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     try{
       const {clusters:[checked]}=selectClusters([{name,terms,scenario:original?.scenario}],keyword.trim(),researchBrand);
       const previous=new Set(original?.terms.map(queryKey));
+      for(const term of terms)if(!previous.has(queryKey(term)))checkPlacement(routing,term,name);
       const retained=new Set(original?.picked.map(queryKey));
       const picked=terms.filter(t=>!previous.has(queryKey(t))||retained.has(queryKey(t)));
       // New wording must not inherit another query's measured demand or product evidence.
-      const keywords=original?.keywords?.filter(k=>terms.includes(k.keyword));
+      const wording=new Map(terms.map(t=>[normalizedKeyword(t),t]));
+      const keywords=original?.keywords?.flatMap(k=>{
+        const keyword=wording.get(normalizedKeyword(k.keyword));
+        return keyword?[{...k,keyword}]:[];
+      });
       const row={...(original&&keywords?.length?original:{reason:'手动补充，待研究验证。'}),...checked,picked,keywords,
         label:keywords?.length?keywords.some(k=>k.label==='优先研究')?'优先研究':'建议研究':'自定义'};
       const rows=original?ideas.map(r=>r===original?row:r):[...ideas,row];
@@ -482,7 +503,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         if(controller.signal.aborted)return;
         const rows:ClusterChoice[]=(data.clusters||[]).map((row:ClusterChoice)=>({...row,picked:[]}));
         setServices(researchServices(data));
-        setReport({});resetPlan();resetLearning();setSelected([]);setChunks([]);
+        setReport({});setFeedback('');resetPlan();resetLearning();setSelected([]);setChunks([]);
         resetBatch();setResearchBrand(data.researchBrand);
         setIdeas(addPriorityTerms(rows,keyword.trim(),data.researchBrand).next);
         setRouting({reassigned:data.reassigned||[],pending:data.pending||[],filtered:data.filtered||[]});

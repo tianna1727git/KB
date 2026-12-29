@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {ChevronDown} from 'lucide-react';
-import {flowLabels,maxClusters,queryKey} from '../lib/studio/cluster-selection.mjs';
+import {flowLabels,maxCandidates,maxClusters,queryKey} from '../lib/studio/cluster-selection.mjs';
 import {maxClusterTerms,queryIntentKey} from '../lib/studio/research-clusters.mjs';
 import {researchCategory} from '../lib/studio/research-category.mjs';
 import {noData,seoText} from './seo-display';
@@ -101,25 +101,25 @@ export function SeoClusterList({rows,brand,readers,editing,editor,onEdit,onPick}
 }
 
 type Assign=(term:RoutingTerm,target:string)=>boolean;
-function AssignKeyword({term,rows,disabled,onAssign}:{term:RoutingTerm;rows:ClusterChoice[];disabled:boolean;onAssign:Assign}){
+function AssignKeyword({term,rows,disabled,onAssign,limit}:{term:RoutingTerm;rows:ClusterChoice[];disabled:boolean;onAssign:Assign;limit:(row:ClusterChoice)=>string}){
   const [choice,setChoice]=useState('');
   // Only the destinations returned for this specific keyword are eligible.
   const options=rows.filter(r=>term.targets?.includes(r.name));
   if(!options.length)return null;
   const target=options.length===1?options[0]:options.find(r=>r.name===choice);
-  const full=options.every(r=>r.terms.length>=maxClusterTerms);
+  const full=options.every(r=>limit(r));
   return <div className="term-filters sc-assign">
-    {options.length===1?<span>目标簇：{seoText(options[0].name)}{full?'（已满）':''}</span>:<span className="launch-select">
+    {options.length===1?<span>目标簇：{seoText(options[0].name)}{limit(options[0])}</span>:<span className="launch-select">
       <select disabled={disabled||full} aria-label={'选择'+term.keyword+'的关键词簇'} value={target?.name||''}
         onChange={e=>setChoice(e.target.value)}>
-        <option value="">{full?'可选簇已满':'选择关键词簇'}</option>
-        {options.map(r=><option key={r.name} value={r.name} disabled={r.terms.length>=maxClusterTerms}>
-          {seoText(r.name)}{r.terms.length>=maxClusterTerms?'（已满）':''}
+        <option value="">{full?'已达选择上限':'选择关键词簇'}</option>
+        {options.map(r=><option key={r.name} value={r.name} disabled={!!limit(r)}>
+          {seoText(r.name)}{limit(r)}
         </option>)}
       </select>
       <ChevronDown size={14} aria-hidden="true"/>
     </span>}
-    <button type="button" className="launch-primary" disabled={disabled||!target||target.terms.length>=maxClusterTerms}
+    <button type="button" className="launch-primary" disabled={disabled||!target||!!limit(target)}
       aria-label={'加入并选中'+term.keyword} onClick={()=>target&&onAssign(term,target.name)}>加入并选中</button>
   </div>;
 }
@@ -141,8 +141,13 @@ export function SeoKeywordRouting({routing,rows,disabled,onAssign}:{
   // Reconcile with edits as well as direct assignments, without changing the original audit.
   const known=new Set(rows.flatMap(r=>r.terms.map(queryIntentKey)));
   const unresolved=(term:RoutingTerm)=>!known.has(queryIntentKey(term.keyword));
+  const selected=rows.filter(r=>r.picked.length);
+  const count=new Set(selected.flatMap(r=>r.picked.map(queryKey))).size;
+  const limit=(r:ClusterChoice)=>r.terms.length>=maxClusterTerms?'（已满）':
+    count>=maxCandidates?'（已选'+maxCandidates+'个词）':
+    !r.picked.length&&selected.length>=maxClusters?'（已选'+maxClusters+'个簇）':'';
   const sections=[
-    {title:'自动调整归属',items:routing.reassigned.filter(t=>rows.some(r=>r.name===t.to&&r.terms.includes(t.keyword)))},
+    {title:'自动调整归属',items:routing.reassigned.filter(t=>rows.some(r=>r.name===t.to&&r.terms.some(word=>queryKey(word)===queryKey(t.keyword))))},
     {title:'待确认关键词',items:routing.pending.filter(unresolved),pending:true},
     {title:'已过滤关键词',items:routing.filtered.filter(unresolved)}
   ];
@@ -155,7 +160,7 @@ export function SeoKeywordRouting({routing,rows,disabled,onAssign}:{
           {term.from&&<span>{term.to?seoText(term.from)+' → '+seoText(term.to):'原簇：'+seoText(term.from)}</span>}
           <small>{seoText(term.reason)}</small>
         </div>
-        {!!term.targets?.length&&<AssignKeyword term={term} rows={rows} disabled={disabled} onAssign={assign}/>}
+        {!!term.targets?.length&&<AssignKeyword term={term} rows={rows} disabled={disabled} onAssign={assign} limit={limit}/>}
       </li>)}</ul>
     </details>)}
     {notice&&<UIFeedback tone="success" variant="toast" onDismiss={()=>setNotice('')}>{notice}</UIFeedback>}
