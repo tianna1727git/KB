@@ -20,9 +20,23 @@ fi
 test -s dist/server/wrangler.stage.json
 test -d node_modules
 sudo -v
-git fetch origin codex/stage-settings-typescript
+# By default use the shared Payo staging branch. Only the reviewed editorial
+# release may be staged from its PR before it is promoted to that branch.
+source_ref=${2:-codex/stage-settings-typescript}
+case "$source_ref" in
+  codex/stage-settings-typescript) ;;
+  codex/payo-seo-editorial-agents-20261229) ;;
+  *) echo 'Not an approved Payo Stage branch.' >&2; exit 1 ;;
+esac
+git fetch origin "$source_ref"
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  git merge-base --is-ancestor 96c24f858c384548c25c008dfa174f917c2d4475 "$target"
+  git diff --quiet 96c24f858c384548c25c008dfa174f917c2d4475 "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
+    echo 'App files differ from the verified editorial release; stopped.' >&2; exit 1
+  }
+fi
 # Permit the server's local pnpm settings only when the feature has not changed
 # the tracked version. Git switch will retain the local modification in place.
 git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
@@ -30,7 +44,9 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 46b243a6ea4fa5382c82533fe1558199ab2d5f16 ||
+[[ "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
+   "$previous" == 96c24f858c384548c25c008dfa174f917c2d4475 ||
+   "$previous" == 46b243a6ea4fa5382c82533fe1558199ab2d5f16 ||
    "$previous" == 7655327ca137481261472089b614e60f553eee4e ||
    "$previous" == ebeb55a8bf9454c21735cf14323338c4ffb5f3ec ||
    "$previous" == 637342502270d1204c6c38da6a3f8e7a07d7fd51 ||
@@ -95,6 +111,23 @@ ln -s "$repo/node_modules" "$build_dir/node_modules"
 test -s "$build_dir/dist/server/index.js"
 test -s "$build_dir/dist/server/__vite_rsc_assets_manifest.js"
 test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
+# Check generated assets, not merely the source checkout. A 401 by itself
+# cannot distinguish a new route from an old worker behind the gateway.
+python3 - "$build_dir/dist" <<'PY'
+import sys
+from pathlib import Path
+for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1']),
+                        ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1'])]:
+    missing = set(markers)
+    for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
+        data = asset.read_bytes()
+        missing = {m for m in missing if m.encode() not in data}
+        if not missing:
+            break
+    if missing:
+        raise SystemExit(f'Incomplete {folder} build: {sorted(missing)}')
+    print(f'Payo {folder} verified: {", ".join(markers)}')
+PY
 python3 - "$backup/wrangler.stage.json" "$build_dir/dist/server/wrangler.stage.json" <<'PY'
 import json, sys
 from pathlib import Path
@@ -118,7 +151,7 @@ mv "$build_dir/dist" "$repo/dist"
 sudo systemctl restart "$service"
 healthy=false
 for attempt in {1..15}; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 1 --max-time 2 http://127.0.0.1:5184/api/studio/seoResearchSettings || true)
+  code=$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 1 --max-time 2 'http://127.0.0.1:5184/api/studio/editorialProfile?channel=seo&role=research' || true)
   if [[ "$code" == 401 ]] && systemctl is-active --quiet "$service"; then healthy=true; break; fi
   sleep 2
 done
@@ -126,5 +159,6 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
-echo 'SEO discovery now checks coverage, query boundaries and payment roles per task. Refresh https://stage.tianna.net.cn/ and start a new campaign.'
+echo "Payo service: $(systemctl is-active "$service")"
+echo 'Check Settings > Agents > SEO at https://stage.tianna.net.cn/'
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
