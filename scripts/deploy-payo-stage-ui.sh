@@ -32,8 +32,9 @@ git fetch origin "$source_ref"
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  git merge-base --is-ancestor 96c24f858c384548c25c008dfa174f917c2d4475 "$target"
-  git diff --quiet 96c24f858c384548c25c008dfa174f917c2d4475 "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
+  reviewed_app=050b07386acaaeaa5a419004ad63019b59b5e280
+  git merge-base --is-ancestor "$reviewed_app" "$target"
+  git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
     echo 'App files differ from the verified editorial release; stopped.' >&2; exit 1
   }
 fi
@@ -45,6 +46,8 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
 }
 previous=$(git rev-parse HEAD)
 [[ "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
+   "$previous" == 1b18e4a4638659a05eb4e22297ccdc8db01cbb15 ||
+   "$previous" == 050b07386acaaeaa5a419004ad63019b59b5e280 ||
    "$previous" == 96c24f858c384548c25c008dfa174f917c2d4475 ||
    "$previous" == 46b243a6ea4fa5382c82533fe1558199ab2d5f16 ||
    "$previous" == 7655327ca137481261472089b614e60f553eee4e ||
@@ -107,6 +110,9 @@ cp -p "$backup/pnpm-workspace.yaml" "$build_dir/pnpm-workspace.yaml"
 # This update changes no dependency versions. Refuse reuse if lockfiles differ.
 cmp pnpm-lock.yaml "$build_dir/pnpm-lock.yaml"
 ln -s "$repo/node_modules" "$build_dir/node_modules"
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  node --test "$build_dir/tests/seo-source-scope.test.mjs"
+fi
 (cd "$build_dir" && npm run typecheck && npm run build)
 test -s "$build_dir/dist/server/index.js"
 test -s "$build_dir/dist/server/__vite_rsc_assets_manifest.js"
@@ -160,5 +166,5 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
-echo 'Check Settings > Agents > SEO at https://stage.tianna.net.cn/'
+echo 'Check SEO keyword selection and reopen the saved research at https://stage.tianna.net.cn/'
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
