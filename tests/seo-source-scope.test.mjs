@@ -5,6 +5,7 @@ import {runResearchAgent} from '../lib/studio/research-runtime.mjs';
 import {brandSite,isSocialSource,seoLearning} from '../lib/studio/source-scope.mjs';
 import {planningRules} from '../lib/studio/research-guide.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
+import {opportunityRows} from '../lib/studio/seo-opportunities.mjs';
 
 const keyword='海外供应商付款';
 const sources=[
@@ -38,6 +39,44 @@ test('SEO browser prioritizes the target site, excludes social pages behind RSS 
  for(const action of ['insightsLearn','insightsLearnSave'])for(const id of ['0','1']){
   await assert.rejects(()=>api(action,{savedId:'report',savedAt:'v1',ids:[id]}),/SEO学习/);
  }
+});
+
+test('keyword edits and volume backfills regroup saved research using only enabled SEO pages',async()=>{
+ const terms=['ChatGPT订阅','AI平台跨境付款','Claude订阅'];
+ const campaign={topic:'AI平台订阅与付款',seeds:terms,clusters:[
+  {name:'AI工具订阅',terms,flow:'outbound',researchVersion:3}
+ ]};
+ const entries=terms.slice(0,2).map((keyword,i)=>({keyword,volume:i?2:2055,selected:!i,period:'2026-12',source:'百度'}));
+ let report={campaign,opportunities:{version:0,entries}};
+ const DB={prepare:()=>({bind:payload=>({first:async()=>null,run:async()=>{
+  report=JSON.parse(payload);
+  return {meta:{changes:1}};
+ }})})};
+ const sites=[...sources,{id:'off',type:'website',enabled:false}];
+ const pages=sites.map(s=>({sourceId:s.id,title:terms[1],url:'https://www.payoneer.cn/product/'+s.id+'/'}));
+ const post=(action,version,body)=>insightsAPI(new Request('https://test.invalid/'+action,{
+  method:'POST',body:JSON.stringify({savedId:'report',savedAt:'v1',version,...body})
+ }),{DB},{
+  uid:'user',json:v=>v,fail:message=>{throw Error(message);},
+  get:async(id,kind)=>kind==='insightsSettings'?{sources:sites}:{id,savedAt:'v1',report:structuredClone(report)},
+  list:async kind=>kind==='insightArticle'?pages:[],researchKnowledge:async()=>[]
+ });
+ const select=(version,flags)=>post('seoMeasures',version,{changes:{
+  entries:entries.map((entry,i)=>({...entry,selected:flags[i]}))
+ }});
+ const selected=()=>opportunityRows(report).filter(r=>r.selected).map(r=>r.keyword).sort();
+ const patch=await select(0,[true,true]);
+ assert.deepEqual(selected(),terms.slice(0,2).sort());
+ assert.deepEqual(patch.keywordClusters,report.keywordClusters);
+ const matches=patch.keywordClusters.flatMap(g=>g.brandMatches).filter(m=>m.title===terms[1]);
+ assert.deepEqual(matches.map(m=>m.url),['https://www.payoneer.cn/product/primary/']);
+ await assert.rejects(()=>select(0,[false,false]),/研究数据已变化/);
+ await select(1,[false,false]);
+ assert.deepEqual(selected(),[]);
+ await post('seoVolumes',2,{keywords:[terms[2]],browserResearch:{expansions:[],volumes:[{keyword:terms[2],volume:329}]}});
+ assert.equal(report.opportunities.version,3);
+ const rows=opportunityRows(report);
+ assert.deepEqual(terms.map(term=>rows.find(r=>r.keyword===term).volume),[2055,2,329]);
 });
 
 test('SEO learning accepts real website text in site order, never a social sample',async t=>{
