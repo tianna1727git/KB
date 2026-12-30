@@ -1,7 +1,7 @@
 import {profileAPI,readProfile,profileRole} from './editorial-profiles.mjs';
 import {draftPatch,invalidateReview,reviewInput,reviewPatch,scopedSources,scopedTask} from './editorial-workflow.mjs';
 import {canApproveSeo,writerFormat,SEO_RUBRICS} from './seo-editorial.mjs';
-import {isSocialSource,seoLearning} from './source-scope.mjs';
+import {isSocialSource,seoLearning,matchesSource} from './source-scope.mjs';
 import {ruleIssue} from './schedule';
 import {boardList,writingLinks,insertWritingTask} from './board-tasks.mjs';
 import {invalidCore,readerHints} from './campaign.mjs';
@@ -21,7 +21,7 @@ import {rulesAPI as agentRulesAPI} from './agent-rule-store.mjs';
 import {researchPolicy} from './research-guide.mjs';
 import {seoKeywordsAPI} from './seo-keywords-api';
 import {faqCandidates,finishFAQ,validateFAQ} from './article-faq.mjs';
-import {insightDays,withInsightPolicy,insightPolicyKey} from './insights-policy.mjs';
+import {insightDays,withInsightPolicy,channelSources,currentInsight,insightArticles} from './insights-policy.mjs';
 import {publicationPackage} from './publishing.mjs';
 import {titleOptions,TITLE_FORMAT} from './title-options.mjs';
 import {normalizeOutline,OUTLINE_FORMAT} from './outline.mjs';
@@ -35,7 +35,7 @@ import {boardOpportunities} from './seo-measures.mjs';
 import {ctaCandidates,appendCTAs,validateArticleLinks} from './content-cta.mjs';
 import {articleHTML,articleMarkdown,stripReferences} from './article-output.mjs';
 import {matchInsights} from './insights.mjs';
-import {resolvePublicEvidence} from './public-evidence.mjs';
+import {resolvePublicEvidence,citationURLAllowed} from './public-evidence.mjs';
 import {usageAPI} from './usage-api.mjs';
 import {sourceUsage,withSourceUsage,inheritUsage,isPublicEvidence,REFERENCE_POLICY,publicReferenceURL,validUsageScope} from './usage-scope.mjs';
 import {retrieveKnowledge,writingMatches} from './retrieval.mjs';
@@ -121,7 +121,10 @@ export async function api(req:Request,env:any){try{
   return geo?items:items.filter((item:R)=>!isSocialSource(item));
  }
  async function insightSources(){try{return (await get('insights-settings:'+uid,'insightsSettings')).sources||[];}catch(e:any){if(e.code!==404)throw e;return [];}}
- async function insightCatalog(geo=false){const sources=await insightSources();return (await list('insightArticle')).filter((a:R)=>sources.some((s:R)=>s.id===a.sourceId&&s.enabled&&(geo||(!isSocialSource(s)&&!isSocialSource(a))))).map((a:R)=>withInsightPolicy(a,sources));}
+ async function insightCatalog(geo=false,configured?:R[]){
+  const channel=geo?'geo':'seo';
+  return insightArticles(await list('insightArticle'),channelSources(configured??await insightSources(),channel),channel);
+ }
  async function referencePolicy(){const saved=(await list('referenceSettings'))[0];return {...saved,...REFERENCE_POLICY,allowAlternativePublicSources:saved?.allowAlternativePublicSources??true};}
  async function knowledgeDocuments(){const [documents,libraries,metadata]=await Promise.all([docs(),list('library'),list('libraryMetadata')]);return withCurrentSourceCategories(documents,libraries,metadata);}
  async function prepareFAQ(t:R){const entries=faqCandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,await usable(t.taskType==='GEO'),await knowledgeDocuments());const materials=[...(t.materials||[])];const faqEntries=entries.map((entry:R)=>{let material=materials.find((m:R)=>m.id===entry.id);if(!material){material={...entry,materialRef:'M'+(Math.max(0,...materials.map((m:R)=>Number(String(m.materialRef||'').slice(1))||0))+1)};materials.push(material);}return {...entry,materialRef:material.materialRef};});return {materials,faqEntries,faqPolicyVersion:t.taskType==='GEO'?1:2};}
@@ -147,7 +150,14 @@ export async function api(req:Request,env:any){try{
  if(t.stage==='review'&&t.seoReview&&t.taskType!=='GEO'){
    t={...t,seoReviewOutdated:t.seoReview.profileRevision!==(await profileFor(t,'checker')).revision};
  }
- if(t.demoKnowledgeMode){const records=await list('demoKnowledge');return {...t,stale:(t.evidence||[]).filter((s:R)=>!records.some((d:R)=>d.id===s.docId&&d.revision===s.docRevision&&d.hash===s.sourceHash)).map((s:R)=>s.ref)};}if(![...(t.materials||[]),...(t.rules||[]),...(t.evidence||[]),...(t.ctas||[])].length)return {...t,evidence:[],stale:[]};const sourcePolicies=await insightSources();const snapshots=[...(t.materials||[]),...(t.rules||[]),...(t.evidence||[])],ids=[...new Set(snapshots.filter((s:R)=>!s.externalPublic&&!s.insightSourceId).map((s:R)=>s.id))] as string[];const ds=await knowledgeDocuments();const chunkRows:R[]=[];for(let i=0;i<ids.length;i+=80){const batch=ids.slice(i,i+80),result=await env.DB.prepare('SELECT * FROM studio_records WHERE owner=? AND kind="chunk" AND id IN ('+batch.map(()=>'?').join(',')+')').bind(uid,...batch).all();chunkRows.push(...result.results.map(parse));}const ks=inheritUsage(chunkRows,ds),currentCTAs=t.ctas?.length?await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO'):[];return {...t,evidence:(t.evidence||[]).filter(isPublicEvidence),stale:[...new Map([...(t.materials||[]),...(t.rules||[]),...(t.evidence||[])].map((s:R)=>[s.id,s])).values()].filter((s:R)=>{if(s.insightSourceId){const source=sourcePolicies.find((x:R)=>x.id===s.insightSourceId);return !source?.enabled||s.insightPolicyKey!==insightPolicyKey(source);}if(s.kind==='insightArticle'||s.sourceId&&s.externalPublic){const source=sourcePolicies.find((x:R)=>x.id===s.sourceId);return !source?.enabled||(s.canCite&&!source.canCite);}if(s.externalPublic)return !isPublicEvidence(s)||!s.publicVerifiedAt;const k=ks.find((x:R)=>x.id===s.id);return !!t.faqEntries?.some((f:R)=>f.id===s.id)&&ds.find((d:R)=>d.id===s.docId)?.libraryCategory!=='FAQ'||!k||k.revision!==s.revision||!canUse(k,ds)||(s.ref&&(!isPublicEvidence(k)||!isPublicEvidence(s)||s.usageRevision!==k.usageRevision))||(s.usageRevision!==undefined&&s.usageRevision!==k.usageRevision);}).map((s:R)=>s.ref||'规则：'+s.title).concat((t.ctas||[]).filter((c:R)=>!currentCTAs.some((current:R)=>current.id===c.id&&current.url===c.url&&current.sourceRevision===c.sourceRevision)).map((c:R)=>'CTA：'+c.label))};}
+ if(t.demoKnowledgeMode){const records=await list('demoKnowledge');return {...t,stale:(t.evidence||[]).filter((s:R)=>!records.some((d:R)=>d.id===s.docId&&d.revision===s.docRevision&&d.hash===s.sourceHash)).map((s:R)=>s.ref)};}
+ const snapshots=[...(t.insightContext||[]),...(t.materials||[]),...(t.rules||[]),...(t.evidence||[])];
+ if(!snapshots.length&&!t.ctas?.length)return {...t,evidence:[],stale:[]};
+ const channel=t.taskType==='GEO'?'geo':'seo',configured=await insightSources(),sourcePolicies=channelSources(configured,channel);
+ const ids=[...new Set(snapshots.filter((s:R)=>!s.externalPublic&&!s.insightSourceId).map((s:R)=>s.id))] as string[];const ds=await knowledgeDocuments();const chunkRows:R[]=[];for(let i=0;i<ids.length;i+=80){const batch=ids.slice(i,i+80),result=await env.DB.prepare('SELECT * FROM studio_records WHERE owner=? AND kind="chunk" AND id IN ('+batch.map(()=>'?').join(',')+')').bind(uid,...batch).all();chunkRows.push(...result.results.map(parse));}const ks=inheritUsage(chunkRows,ds),currentCTAs=t.ctas?.length?await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO'):[];return {...t,evidence:(t.evidence||[]).filter(isPublicEvidence),stale:[...new Map(snapshots.map((s:R)=>[s.id,s])).values()].filter((s:R)=>{
+ if(s.ref&&[s.requestedURL,s.referenceURL].some(url=>url&&!citationURLAllowed(url,configured,channel)))return true;
+ if(s.insightSourceId||s.kind==='insightArticle'||s.sourceId&&s.externalPublic)return !currentInsight(s,sourcePolicies,channel);
+ if(s.externalPublic)return !isPublicEvidence(s)||!s.publicVerifiedAt;const k=ks.find((x:R)=>x.id===s.id);return !!t.faqEntries?.some((f:R)=>f.id===s.id)&&ds.find((d:R)=>d.id===s.docId)?.libraryCategory!=='FAQ'||!k||k.revision!==s.revision||!canUse(k,ds)||(s.ref&&(!isPublicEvidence(k)||!isPublicEvidence(s)||s.usageRevision!==k.usageRevision))||(s.usageRevision!==undefined&&s.usageRevision!==k.usageRevision);}).map((s:R)=>s.ref||'规则：'+s.title).concat((t.ctas||[]).filter((c:R)=>!currentCTAs.some((current:R)=>current.id===c.id&&current.url===c.url&&current.sourceRevision===c.sourceRevision)).map((c:R)=>'CTA：'+c.label))};}
  if(action==='libraryCategoryBatchUpdate')return await libraryCategoryBatchAPI(req,env,{list,fail,json,uid});
  if(action==='libraryCategoryUpdate'){
  if(req.method!=='POST')fail('请求方法无效',405);const b:any=await req.json();if(!await validMaterialCategory(env,b.libraryCategory,uid))fail('请选择有效的资料分类');if(!Number.isInteger(b.categoryRevision)||b.categoryRevision<0)fail('分类版本无效');
@@ -234,7 +244,7 @@ export async function api(req:Request,env:any){try{
   const [brand,configured,articles,chunks]=await Promise.all([
    readBrand(env.DB,uid),insightSources(),list('insightArticle'),researchKnowledge('','',true)
   ]);
-  const websites:R[]=configured.filter((s:R)=>s.enabled&&s.type==='website'&&!isSocialSource(s));
+  const websites:R[]=channelSources(configured,'seo').filter((s:R)=>s.type==='website');
   const sources=websites.filter(s=>official(s.url||s.feedURL));
   const active=new Map(websites.map(s=>[s.id,s]));
   const scoped=articles.filter((a:R)=>!isSocialSource(a)&&active.has(a.sourceId)&&scopeAllows(active.get(a.sourceId),a.url));
@@ -473,7 +483,8 @@ export async function api(req:Request,env:any){try{
    return {saved:{...board,report},group:report.keywordClusters?.[work.article.groups[0]],notes:report.learningNotes||'',article:work.article,work};
   }
   const saved=await get(ref.id,'insightsResearchSaved');
-  const notes=saved.report.learningNotes||'';
+  const learning=seoLearning(saved.report,await insightSources());
+  const notes=learning.learningNotes;
   if(saved.keyword!==keyword||saved.savedAt!==ref.savedAt||notes!==ref.notes)fail('研究或学习笔记已更新，请重新打开研究',409);
   const group=saved.report.keywordClusters?.[ref.cluster];
   if(!Number.isInteger(ref.cluster)||(saved.report.keywordClusters?.length?!group:ref.cluster!==-1))fail('请重新选择搜索意图');
@@ -481,7 +492,7 @@ export async function api(req:Request,env:any){try{
   const article:Article|undefined=ref.articleId?plan?.items.find((a:Article)=>a.included&&a.id===ref.articleId):undefined;
   if(ref.articleId&&(!article||article.groups[0]!==ref.cluster||saved.planVersion!==ref.version||plan.current!==article.id))fail('规划已更新，请重新确认选题',409);
   checkKeywords(saved.report,article);
-  const report={...saved.report,...seoLearning(saved.report,await insightSources())};
+  const report={...saved.report,...learning};
   return {saved:{...saved,report},notes:report.learningNotes,group,article,work:undefined};
  }
  function readBrief(value:R,generated=false){
@@ -531,10 +542,7 @@ export async function api(req:Request,env:any){try{
   return json({brief});
  }
  if(action.startsWith('geo'))return await geoAPI(action,b,env,{get,save,create,uid,fail,json,selectedSupport:(keyword:string)=>selectedSupport(keyword,true),today,
-  insightCatalog:async()=>{
-   const sources=await insightSources();
-   return (await list('insightArticle')).filter((a:R)=>sources.some((s:R)=>s.id===a.sourceId&&s.enabled&&scopeAllows(s,a.url)));
-  }});
+  insightCatalog:()=>insightCatalog(true)});
  if(action==='writingSupport'){
   const keyword=String(b.keyword||'').trim();if(!keyword||keyword.length>200)fail('请输入有效关键词');
   return json({items:await writingSupport(keyword,b.taskType==='GEO')});
@@ -546,7 +554,7 @@ export async function api(req:Request,env:any){try{
  const candidates=found.slice(0,60).map((k:R)=>({...k,body:k.body.slice(0,2000),excerpt:k.body.length>2000,sourceName:sourceDocs.find((d:R)=>d.id===k.docId)?.name,sourceVersion:sourceDocs.find((d:R)=>d.id===k.docId)?.sourceVersion||1}));
  return json(await save(t,{sourceCandidates:candidates,sourceCandidateIds:found.map((k:R)=>k.id),sourceDiagnostics:diagnostics,queries,sourceCount:found.length,sourceRetrieval:{directCount:retrieval.directCount,contextCount:retrieval.contextCount},missing:candidates.length?['候选可分批加载，不限于前60条；单篇文章最多选择20条证据。请核对时间、地区、账户条件及流程版本。']:[diagnostics.eligible?'有可引用知识，但当前主题未匹配到结果。':'当前没有有效的写作素材或参考引用，请核对来源审核状态。']}));
  }
- if(action==='confirmInsightSources'){const t=await get(b.id,'task');if(t.stage!=='sources'||t.revision!==b.revision||!t.insightContext?.length)fail('任务或选题来源已变化',409);return json(await save(t,{sourcesConfirmed:true,selectedSourceIds:[],selectedSourceSnapshots:[],stage:'research'},'waiting'));}
+ if(action==='confirmInsightSources'){const t=await get(b.id,'task');if(t.stage!=='sources'||t.revision!==b.revision||!t.insightContext?.length)fail('任务或选题来源已变化',409);if((await taskView(t)).stale.length)fail('信源已变化，请重新选择。',409);return json(await save(t,{sourcesConfirmed:true,selectedSourceIds:[],selectedSourceSnapshots:[],stage:'research'},'waiting'));}
  if(action==='confirmSources'){const t=await get(b.id,'task');if(t.stage!=='sources'||t.revision!==b.revision)fail('任务状态已变化',409);if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>20)fail('请选择1–20条写作来源');const valid=(await usable(t.taskType==='GEO')).filter((k:R)=>k.purpose!=='rule');if(b.ids.some((rid:string)=>{const current=valid.find((k:R)=>k.id===rid),snapshot=(b.snapshots||t.sourceCandidates||[]).find((k:R)=>k.id===rid);return !current||!snapshot||!(t.sourceCandidateIds||t.sourceCandidates?.map((k:R)=>k.id)||[]).includes(rid)||snapshot.revision!==current.revision||snapshot.docRevision!==undefined&&snapshot.docRevision!==current.docRevision||snapshot.usageRevision!==undefined&&snapshot.usageRevision!==current.usageRevision;}))fail('来源已失效或无权引用，请重新检索');return json(await save(t,{selectedSourceSnapshots:valid.filter((k:R)=>b.ids.includes(k.id)).map((k:R)=>({id:k.id,revision:k.revision,docId:k.docId,docRevision:k.docRevision,usageRevision:k.usageRevision,usageScope:k.usageScope})),selectedSourceIds:[...new Set(b.ids)],sourcesConfirmed:true,stage:'research'},'waiting'));}
  if(action==='libraryImport'){
  if(email.toLowerCase()!=='tianna1727@gmail.com')fail('无权导入此资料集',403);
@@ -618,7 +626,7 @@ export async function api(req:Request,env:any){try{
  if(action==='revoke'){const k=await get(b.id,'chunk');return json(await save(k,{confirmedAt:null},'pending'));}
  if(action==='createTask'){
  if(b.demoFlow===true||b.demoKnowledgeMode===true)fail('Demo 功能已移除',400);
- const keyword=String(b.keyword||'').trim();if(!keyword||keyword.length>200)fail('请输入不超过200字的主题关键词');const platform=String(b.platform||'官网'),audience=String(b.audience||'');if(!CONTENT_PLATFORMS.includes(platform)||audience.length>300||String(b.description||'').length>3000)fail('写作需求格式无效');let persona:any=null;if(b.personaId){const configured=(await list('personaSettings'))[0]?.personas||DEFAULT_PERSONAS;persona=configured.find((p:R)=>p.id===b.personaId&&p.enabled);if(persona&&persona.name===LEGACY_PERSONA_NAMES[persona.id as keyof typeof LEGACY_PERSONA_NAMES])persona={...persona,name:DEFAULT_PERSONAS.find((d:R)=>d.id===persona.id)?.name||persona.name};if(!persona)fail('所选 Persona 已停用或不存在，请重新选择');}const writingRules=String(b.writingRules||'').trim();if(writingRules.length>5000)fail('写作规则最多5000字');const requestedSources=Array.isArray(b.sourceIds)?b.sourceIds.slice(0,20):[];const topic=String(b.topic||keyword).trim();if(!topic||topic.length>200)fail('主题最多200字');if(b.insightIds!==undefined&&(!Array.isArray(b.insightIds)||b.insightIds.length>10||new Set(b.insightIds).size!==b.insightIds.length))fail('Insights选题来源无效');const insightContext=[];const selectedDays=insightDays(b.insightDays||15),sourcePolicies=await insightSources();for(const rid of b.insightIds||[]){const article=await get(rid,'insightArticle');if(!sourcePolicies.some((s:R)=>s.id===article.sourceId&&s.enabled))fail('Insights来源已停用，请重新选择');if(!matchInsights('',[article],selectedDays).length)fail('选题来源已超过所选时间范围，请重新选择');insightContext.push(withInsightPolicy(article,sourcePolicies));}
+ const keyword=String(b.keyword||'').trim();if(!keyword||keyword.length>200)fail('请输入不超过200字的主题关键词');const platform=String(b.platform||'官网'),audience=String(b.audience||'');if(!CONTENT_PLATFORMS.includes(platform)||audience.length>300||String(b.description||'').length>3000)fail('写作需求格式无效');let persona:any=null;if(b.personaId){const configured=(await list('personaSettings'))[0]?.personas||DEFAULT_PERSONAS;persona=configured.find((p:R)=>p.id===b.personaId&&p.enabled);if(persona&&persona.name===LEGACY_PERSONA_NAMES[persona.id as keyof typeof LEGACY_PERSONA_NAMES])persona={...persona,name:DEFAULT_PERSONAS.find((d:R)=>d.id===persona.id)?.name||persona.name};if(!persona)fail('所选 Persona 已停用或不存在，请重新选择');}const writingRules=String(b.writingRules||'').trim();if(writingRules.length>5000)fail('写作规则最多5000字');const requestedSources=Array.isArray(b.sourceIds)?b.sourceIds.slice(0,20):[];const topic=String(b.topic||keyword).trim();if(!topic||topic.length>200)fail('主题最多200字');if(b.insightIds!==undefined&&(!Array.isArray(b.insightIds)||b.insightIds.length>10||new Set(b.insightIds).size!==b.insightIds.length))fail('Insights选题来源无效');const insightContext:R[]=[];
  let writingBrief=null;
  if(b.researchSelection){
   const ref=b.researchSelection,saved=await get(ref.id,'insightsResearchSaved');
@@ -668,7 +676,18 @@ export async function api(req:Request,env:any){try{
    channel:choice.channel,channelReason:choice.reason,knowledgeIds:items.map((k:R)=>k.id),sourceUsage:'外部样本仅参考结构和表达，产品事实限已确认素材。'};
   geoFields={taskType:'GEO',platformRulesVersion:GEO_VERSION,geoResearchId:study.id,platform:choice.channel};
  }
- if(geoFields.taskType!=='GEO'&&insightContext.some((a:R)=>isSocialSource(a)||sourcePolicies.some((s:R)=>s.id===a.insightSourceId&&isSocialSource(s))))fail('SEO请使用官网或原始资料。');
+ // A confirmed brief can determine the task type. Resolve it before selecting sources.
+ const channel=geoFields.taskType==='GEO'?'geo':'seo',selectedDays=insightDays(b.insightDays||15);
+ if(b.insightIds?.length){
+  const sourcePolicies=channelSources(await insightSources(),channel);
+  for(const rid of b.insightIds){
+   const article=await get(rid,'insightArticle');
+   if(!matchesSource(sourcePolicies.find((s:R)=>s.id===article.sourceId),article,channel))
+    fail('该信源已停用或不属于当前渠道，请重新选择。',409);
+   if(!matchInsights('',[article],selectedDays).length)fail('选题来源已超过所选时间范围，请重新选择');
+   insightContext.push(withInsightPolicy(article,sourcePolicies));
+  }
+ }
  const payload={writingBrief,topic,insightContext,titleSelection:b.titleSelection===true,autoProduce:b.autoProduce===true,platformRulesVersion:SEO_RULES.version,secondaryKeywords:[],writingRules,requestedSources:writingBrief?.knowledgeIds||requestedSources,draftVersion:0,keyword,platform,...geoFields,audience:persona?`${persona.name}｜${persona.title}`:audience,persona:persona?{id:persona.id,name:persona.name,title:persona.title,careerStage:persona.careerStage,goals:persona.goals,challenges:persona.challenges,decisionCriteria:persona.decisionCriteria,communicationStyle:persona.communicationStyle,typicalQuestion:persona.typicalQuestion,notes:persona.notes}:null,description:String(b.description||''),title:topic+'写作任务',executionMode:'api',stage:'sources',...confirmedSupport,events:[],queries:[],evidence:[],rules:[],outline:'',markdown:'',missing:[],issues:[],error:'',round:0};
  if(writingBrief?.boardId){
   const taskId=id();
@@ -723,7 +742,7 @@ export async function api(req:Request,env:any){try{
   if(t.seoReview.profileRevision!==(await profileFor(t,'checker')).revision)fail('审核规则已更新，请重新审核。',409);
  }
  if(!b.confirmed)fail('请确认已人工审核正文、来源和待补充项');return json(await save(t,{stage:'done',approvedAt:now()},'done'));}
- if(action==='restartResearch'){const t=await get(b.id,'task');if(t.state==='running'||t.revision!==b.revision)fail('任务状态已变化',409);await captureDraft(t);await create('history',{taskId:t.id,markdown:t.markdown,outline:t.outline,evidence:t.evidence},'saved');return json(await save(t,{...invalidateReview(t),editorial:null,previousSeoIssues:[],materials:[],...(t.taskType==='GEO'?{}:{insightContext:(t.insightContext||[]).filter((s:R)=>!isSocialSource(s))}),ctas:[],evidence:[],rules:[],markdown:'',outline:'',issues:[],error:'',round:0,sourcesConfirmed:false,selectedSourceIds:[],sourceCandidates:[],stage:'sources'},'waiting'));}
+ if(action==='restartResearch'){const t=await get(b.id,'task'),channel=t.taskType==='GEO'?'geo':'seo';if(t.state==='running'||t.revision!==b.revision)fail('任务状态已变化',409);await captureDraft(t);await create('history',{taskId:t.id,markdown:t.markdown,outline:t.outline,evidence:t.evidence},'saved');return json(await save(t,{...invalidateReview(t),editorial:null,previousSeoIssues:[],materials:[],insightContext:insightArticles(t.insightContext||[],channelSources(await insightSources(),channel),channel),ctas:[],evidence:[],rules:[],markdown:'',outline:'',issues:[],error:'',round:0,sourcesConfirmed:false,selectedSourceIds:[],sourceCandidates:[],stage:'sources'},'waiting'));}
  if(action==='run'){
  let t=await get(b.id,'task');if(t.revision!==b.revision||t.state==='running')fail('任务正在执行或已更新',409);if(!['research','titles','write','check','revise'].includes(t.stage))fail('当前步骤需要人工确认');if(t.stage==='write'&&!(t.titleSelection?t.titleConfirmedAt:t.outlineApprovedAt))fail('请先选择文章标题',409);if(!env.AI_URL||!env.AI_MODEL)fail('文章模型尚未配置。任务已保存，可在服务配置完成后继续。',503);
  if(t.stage!=='research'&&(await taskView(t)).stale.length)fail('引用知识已变化或失效，请重新研究');t=await save(t,{error:''},'running');const locked=t;const stage=t.stage;
@@ -745,7 +764,8 @@ export async function api(req:Request,env:any){try{
  if(t.writingBrief?.researchId||t.taskType==='GEO')plan.intent=t.writingBrief.intent;
  const searchDocuments=await docs();const queries=[t.writingBrief?.seo?.coreKeyword||t.keyword,...plan.queries],hits=new Map();for(const q of queries)for(const k of retrieveKnowledge(q,facts,searchDocuments).items)hits.set(k.id,k);const primary=[...hits.values()].sort((a:any,b:any)=>b.score-a.score).slice(0,10) as R[];const contextHits=new Map(primary.map(k=>[k.id,k]));for(const k of primary)for(const neighbor of facts.filter((x:R)=>x.docId===k.docId&&Math.abs(x.order-k.order)<=1))contextHits.set(neighbor.id,neighbor);const found=(t.sourcesConfirmed?facts:[...contextHits.values()]) as R[];
  if(!found.length&&!t.insightContext?.length)throw Error('没有找到相关的可用写作素材，请补充资料或修改关键词');
- const ds=await docs();const snap=(k:R)=>({id:k.id,revision:k.revision,docId:k.docId,docRevision:k.docRevision,title:k.title,body:k.body,originalBody:k.originalBody,statement:k.statement,purpose:k.purpose,heading:k.heading,region:k.region,source:ds.find((d:R)=>d.id===k.docId)?.source,sourceVersion:ds.find((d:R)=>d.id===k.docId)?.sourceVersion||1,type:k.type,products:k.products,platforms:k.platforms,start:k.start,end:k.end,...sourceUsage(ds.find((d:R)=>d.id===k.docId)),usageRevision:k.usageRevision});const materials=[...found.map(snap),...t.insightContext||[]].map((m:R,i:number)=>({...m,materialRef:'M'+(i+1)})),resolved=await resolvePublicEvidence(materials,[...all.map(snap),...await insightCatalog(t.taskType==='GEO')],await referencePolicy(),env,editorialProfile),evidence=resolved.evidence,ruleSnaps=rules.map(snap);
+ const configuredSources=await insightSources();
+ const ds=await docs();const snap=(k:R)=>({id:k.id,revision:k.revision,docId:k.docId,docRevision:k.docRevision,title:k.title,body:k.body,originalBody:k.originalBody,statement:k.statement,purpose:k.purpose,heading:k.heading,region:k.region,source:ds.find((d:R)=>d.id===k.docId)?.source,sourceVersion:ds.find((d:R)=>d.id===k.docId)?.sourceVersion||1,type:k.type,products:k.products,platforms:k.platforms,start:k.start,end:k.end,...sourceUsage(ds.find((d:R)=>d.id===k.docId)),usageRevision:k.usageRevision});const materials=[...found.map(snap),...t.insightContext||[]].map((m:R,i:number)=>({...m,materialRef:'M'+(i+1)})),resolved=await resolvePublicEvidence(materials,[...all.map(snap),...await insightCatalog(t.taskType==='GEO',configuredSources)],await referencePolicy(),env,editorialProfile,configuredSources),evidence=resolved.evidence,ruleSnaps=rules.map(snap);
  const ctas=await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO');const context={editorialProfile,...writingContext({...t,ctaCandidates:ctas}),intent:plan.intent,platform:t.platform,audience:t.audience,description:t.description,writingBrief:t.writingBrief,writingRules:t.writingRules||'',evidence,materials,rules:ruleSnaps};if(JSON.stringify(context).length>100000)throw Error('知识上下文超过上限，请缩小主题或整理资料。');
  if(t.writingBrief&&t.titleSelection){
  const title=t.writingBrief.title;

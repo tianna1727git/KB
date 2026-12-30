@@ -1,41 +1,262 @@
 'use client';
-import {OfficialSiteStatus} from './official-site-status';
-import {WorkspaceLoading} from './workspace-loading';
-
-import {INSIGHT_DAYS} from '../lib/studio/insights-policy.mjs';
 import {useEffect,useRef,useState} from 'react';
-import {Plus,X,RefreshCw,Search,CheckCircle2,AlertCircle,} from 'lucide-react';
+import {CheckCircle2,ChevronDown,Plus,RefreshCw,Search,X} from 'lucide-react';
+import {INSIGHT_DAYS,sourceChannels,sourceIdentity} from '../lib/studio/insights-policy.mjs';
+import {isSocialSource} from '../lib/studio/source-scope.mjs';
+import {OfficialSiteStatus} from './official-site-status';
+import {UIFeedback} from './ui-feedback';
+import {WorkspaceLoading} from './workspace-loading';
+import './insights-settings.css';
+
 const INTERVALS=[1,3,7,14,30];
+const CHANNELS=['seo','geo','smo'] as const;
+type Channel=typeof CHANNELS[number];
+type Rule={enabled:boolean;canCite:boolean;citationPriority:number|''};
+type Source=Record<string,any>&{id:string;channels:Partial<Record<Channel,Rule>>};
+const TYPES={website:'官网或栏目',faq:'FAQ',rss:'RSS/Atom',wechat:'微信公众号',social:'其他社媒公开页'};
+const HINTS={
+ seo:'添加官网、栏目、FAQ或RSS。未勾选引用的信源仅供学习。',
+ geo:'添加官网和公开文章等信源。可单独设置GEO内容的引用权限。',
+ smo:'添加微信公众号、社媒公开页等信源。可单独设置SMO内容的引用权限。',
+};
+const defaults=():Rule=>({enabled:true,canCite:false,citationPriority:100});
+const assigned=(s:Source)=>CHANNELS.filter(c=>s.channels[c]);
+const drafts=(rows:Source[])=>rows.map(s=>({...s,channels:sourceChannels(s)})) as Source[];
+async function request(path:string,body?:any){
+ const r=await fetch('/api/studio/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
+ const data=await r.json() as Record<string,any>;
+ if(!r.ok)throw Error(data.error||'请求失败，请重试');
+ return data;
+}
+function checkSource(s:Source){
+ if(s.channels.seo&&isSocialSource(s))return 'SEO不使用社媒信源，请填写官网或其他公开网页。';
+ if(s.type==='wechat'&&s.collectorSourceId)return '';
+ if(!s.url?.trim()&&!s.feedURL?.trim())return '请填写信源网址。';
+ for(const url of [s.url,s.feedURL].filter(Boolean)){
+  try{if(new URL(url).protocol!=='https:')throw Error();}
+  catch{return '请填写以https://开头的公开网址。';}
+ }
+ if(s.type!=='wechat'&&!s.name?.trim())return '请填写信源名称。';
+ return '';
+}
+
 export function InsightsSettings({onConnect}:{onConnect:()=>void}){
- const [config,setConfig]=useState<any>(null),[sources,setSources]=useState<any[]>([]),[days,setDays]=useState(15),[weekly,setWeekly]=useState(false),[interval,setInterval]=useState(7),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[results,setResults]=useState<Record<string,any>>({}),[run,setRun]=useState<any>(null),[mangyun,setMangyun]=useState<any>(null);
- const pending=useRef(new Set<string>()),urls=useRef<Record<string,string>>({});
- async function request(path:string,body?:any){const r=await fetch('/api/studio/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined),data=await r.json() as Record<string,any>;if(!r.ok)throw Error(data.error||'请求失败，请重试');return data;}
- async function load(){setBusy(true);try{const [data,keyState]=await Promise.all([request('insightsSettings'),request('insightsMangyunSettings')]);setConfig(data);setSources(data.sources);urls.current=Object.fromEntries(data.sources.map((s:any)=>[s.id,s.url||'']));setDays(data.defaultDays);setWeekly(data.weeklyEnabled);setInterval(data.autoUpdateDays||7);setRun(data.lastRun);setResults({});setMangyun(keyState);setError('');setNotice(data.removedLegacyWechatSources?`已移除 ${data.removedLegacyWechatSources} 个旧we-mp-rss来源设置；已采集的文章数据保留。`:'' );}catch(e:any){setError(e.message);}finally{setBusy(false);}}
- useEffect(()=>{void load();const refreshSources=()=>{void load();};window.addEventListener('insights-sources-changed',refreshSources);return()=>window.removeEventListener('insights-sources-changed',refreshSources);},[]);
- function change(id:string,key:string,value:any){if(key==='url'||key==='type'){if(key==='url')urls.current[id]=value;setResults(current=>{const next={...current};delete next[id];return next;});}setSources(current=>current.map(s=>s.id===id?{...s,[key]:value,...(['url','type'].includes(key)?{account:null,accountOriginalId:''}:{})}:s));}
- async function resolve(source:any,throwOnError=false){const url=(source.url||'').trim();if(!url)return null;if(pending.current.has(source.id)){if(throwOnError)throw Error('公众号识别仍在进行，请稍后再保存。');return null;}pending.current.add(source.id);setResults(c=>({...c,[source.id]:{state:'loading',message:'正在通过文章链接识别公众号…'}}));try{const data=await request('insightsResolveWechatSource',{url});if((urls.current[source.id]||'').trim()!==url)return null;setSources(c=>c.map(s=>s.id===source.id?{...s,name:data.account.name||s.name,account:data.account,accountOriginalId:data.account.originalId||''}:s));setResults(c=>({...c,[source.id]:{...data,state:'identified'}}));return data.account;}catch(e:any){if((urls.current[source.id]||'').trim()===url)setResults(c=>({...c,[source.id]:{state:'failed',message:e.message}}));if(throwOnError)throw e;return null;}finally{pending.current.delete(source.id);}}
- async function save(update=false){setBusy(true);setError('');setNotice('');try{const normalized=[...sources];for(let i=0;i<normalized.length;i++){const s=normalized[i];if(s.type==='wechat'&&!s.collectorSourceId&&s.url&&(!s.accountOriginalId||!s.account)){const account=await resolve(s,true);if(!account)throw Error('公众号识别未完成；请查看来源卡片中的原因。');normalized[i]={...s,name:account.name||s.name,account,accountOriginalId:account.originalId};}if(!normalized[i].name?.trim())throw Error('请填写来源名称，或先识别公众号。');}
- const data=await request('insightsSettings',{revision:config.revision,sources:normalized,defaultDays:days,weeklyEnabled:weekly,autoUpdateDays:interval});setConfig(data);setSources(data.sources);if(update){const result=await request('insightsRefresh',{});setRun(result);const failed=result.details?.filter((d:any)=>d.state==='failed').length||0;if(result.state==='failed')setError('设置已保存，但本次更新失败。请查看逐来源原因。');else setNotice(result.state==='partial'?'设置已保存；部分来源更新失败，请查看逐来源结果。':`设置已保存并完成更新，近${result.days}天纳入 ${result.count} 篇内容。`);}else setNotice('设置已保存。首次公众号更新只建立文章信息基线，后续发现的新文章才会读取全文。');}catch(e:any){setError(e.message);}finally{setBusy(false);}}
+ const [config,setConfig]=useState<any>(null),[sources,setSources]=useState<Source[]>([]);
+ const [channel,setChannel]=useState<Channel>('seo'),[open,setOpen]=useState('');
+ const [days,setDays]=useState(15),[weekly,setWeekly]=useState(false),[interval,setInterval]=useState(7);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [results,setResults]=useState<Record<string,any>>({}),[run,setRun]=useState<any>(null),[mangyun,setMangyun]=useState<any>(null);
+ const urlField=useRef<HTMLInputElement>(null);
+ const title=channel.toUpperCase();
+ const displayed=sources.filter(s=>s.channels[channel]);
+ const reusable=sources.filter(s=>!s.channels[channel]&&(channel!=='seo'||!isSocialSource(s))&&s.name&&!!(s.url||s.feedURL||s.collectorSourceId));
+ const saved=(s:Source)=>config?.sources.find((item:Source)=>item.id===s.id);
+ const changed=(s:Source)=>!!saved(s)&&sourceIdentity(saved(s))!==sourceIdentity(s);
+
+ function clearFeedback(){setNotice('');setError('');}
+ async function load(){
+  setBusy(true);
+  try{
+   const [data,keyState]=await Promise.all([request('insightsSettings'),request('insightsMangyunSettings')]);
+   setConfig(data);setSources(drafts(data.sources));setOpen('');
+   setDays(data.defaultDays);setWeekly(data.weeklyEnabled);setInterval(data.autoUpdateDays||7);
+   setRun(data.lastRun);setResults({});setMangyun(keyState);setError('');
+   setNotice(data.removedLegacyWechatSources?`已移除${data.removedLegacyWechatSources}个旧采集设置，已采集的文章保留。`:'');
+  }catch(e:any){setError(e.message);}finally{setBusy(false);}
+ }
+ useEffect(()=>{
+  void load();
+  const refresh=()=>void load();
+  window.addEventListener('insights-sources-changed',refresh);
+  return()=>window.removeEventListener('insights-sources-changed',refresh);
+ },[]);
+ function patch(s:Source,fields:Record<string,any>){
+  clearFeedback();
+  if('url' in fields||'type' in fields){
+   setResults(current=>({...current,[s.id]:null}));
+   fields={...fields,account:null,accountOriginalId:'',collectorClientId:'',collectorSourceId:''};
+   if(s.type==='wechat'||fields.type==='wechat')fields.name='';
+   if('type' in fields)fields.feedURL='';
+   if(fields.type==='wechat'||fields.type==='social')fields.isOwned=false;
+  }
+  setSources(rows=>rows.map(item=>item.id===s.id?{...item,...fields}:item));
+ }
+ function editRule(s:Source,fields:Partial<Rule>){
+  patch(s,{channels:{...s.channels,[channel]:{...s.channels[channel],...fields}}});
+ }
+ function add(id?:string){
+  clearFeedback();
+  const found=sources.find(s=>s.id===id);
+  if(found){
+   editRule(found,defaults());
+   setOpen(found.id);
+   setNotice('已复用'+found.name+'，默认仅供学习。保存后生效。');
+  }else{
+   const source={id:crypto.randomUUID(),type:channel==='smo'?'wechat':'website',name:'',url:'',channels:{[channel]:defaults()}};
+   setSources(rows=>[source,...rows]);setOpen(source.id);
+  }
+  requestAnimationFrame(()=>urlField.current?.focus());
+ }
+ function remove(s:Source){
+  const channels={...s.channels};
+  delete channels[channel];
+  if(Object.keys(channels).length)patch(s,{channels});
+  else{clearFeedback();setSources(rows=>rows.filter(item=>item.id!==s.id));}
+  if(open===s.id)setOpen('');
+  setNotice('已从'+title+'移除，保存后生效。');
+ }
+ async function identify(s:Source){
+  if(!mangyun?.configured)throw Error('请先连接曼格云，再识别公众号。');
+  const data=await request('insightsResolveWechatSource',{url:s.url.trim()});
+  const account=data.account;
+  const next={...s,name:account.name||s.name,account,accountOriginalId:account.originalId||''};
+  setSources(rows=>rows.map(item=>item.id===s.id?next:item));
+  setResults(prev=>({...prev,[s.id]:data}));
+  return next;
+ }
+ async function resolve(s:Source){
+  clearFeedback();setBusy(true);
+  try{await identify(s);}catch(e:any){setError(e.message);}finally{setBusy(false);}
+ }
+ function invalid(s:Source,message:string,c:Channel=s.channels[channel]?channel:assigned(s)[0]){
+  setChannel(c);setOpen(s.id);
+  requestAnimationFrame(()=>urlField.current?.scrollIntoView({block:'center'}));
+  throw Error(c.toUpperCase()+' · '+(s.name||'新增信源')+'：'+message);
+ }
+ async function save(update=false){
+  setBusy(true);clearFeedback();
+  try{
+   const normalized=[];
+   for(let s of sources){
+    const issue=checkSource(s);
+    if(issue)invalid(s,issue);
+    if((!saved(s)||changed(s))&&sources.some(row=>row.id!==s.id&&sourceIdentity(row)===sourceIdentity(s)))
+     invalid(s,'该网址已存在，请移除重复项，使用“复用已有信源”。');
+    if(s.type==='wechat'&&!s.collectorSourceId&&(!saved(s)||changed(s))&&(!s.accountOriginalId||!s.account)){
+     try{s=await identify(s);}catch(e:any){invalid(s,e.message);}
+    }
+    if(!s.name?.trim())invalid(s,'请填写信源名称或识别公众号。');
+    const channels:Source['channels']={};
+    for(const key of assigned(s)){
+     const rule=s.channels[key]!;
+     const canCite=rule.canCite&&!changed(s);
+     const priority=rule.citationPriority;
+     if(canCite&&(!priority||!Number.isInteger(priority)||priority<1||priority>999))invalid(s,'引用优先级须为1至999的整数。',key);
+     channels[key]={...rule,canCite,citationPriority:priority&&priority>=1&&priority<=999&&Number.isInteger(priority)?priority:100};
+    }
+    const row:Source={...s,channels,enabled:assigned(s).some(c=>channels[c]?.enabled)};
+    // Do not send a stale global citation permission alongside channel rules.
+    delete row.canCite;delete row.citationPriority;
+    normalized.push(row);
+   }
+   const data=await request('insightsSettings',{revision:config.revision,sources:normalized,defaultDays:days,weeklyEnabled:weekly,autoUpdateDays:interval});
+   setConfig(data);setSources(drafts(data.sources));
+   setNotice('信源设置已保存。');
+   if(update){
+    const result=await request('insightsRefresh',{});
+    setRun(result);
+    if(result.state==='failed'){setNotice('');setError('设置已保存，但本次更新失败。请查看更新记录。');}
+    else setNotice(result.state==='partial'?'设置已保存，部分信源更新失败，请查看更新记录。':`已保存并更新，近${result.days}天纳入${result.count}篇内容。`);
+   }
+  }catch(e:any){setError(e.message);}finally{setBusy(false);}
+ }
  if(!config&&!error)return <WorkspaceLoading/>;
  return <section className="panel insights-settings" id="insights-settings">
-  <div className="panel-heading"><div><h2>Insights来源与更新</h2><p>添加公开网页、RSS或公众号文章链接；公众号按文章链接识别账号，增量发现新文章并读取正文。</p></div><button type="button" disabled={busy} onClick={load}><RefreshCw size={15}/>重新加载设置</button></div>
-  {!mangyun?.configured&&<div className="connection-hint">采集公众号文章需要连接曼格云。<button type="button" className="text-btn" onClick={onConnect}>前往服务设置 →</button></div>}
-  <form onSubmit={e=>{e.preventDefault();save();}}>
-   <div className="insights-setting-options"><label className="field"><span>默认展示范围</span><select aria-label="Insights默认范围" value={days} onChange={e=>setDays(Number(e.target.value))}>{INSIGHT_DAYS.map(day=><option key={day} value={day}>近{day}天</option>)}</select></label><label className="check-label"><input aria-label="自动更新Insights" type="checkbox" checked={weekly} onChange={e=>setWeekly(e.target.checked)} disabled={busy}/>自动更新</label>{weekly&&<label className="field"><span>更新间隔</span><select aria-label="公众号自动更新间隔" value={interval} onChange={e=>setInterval(Number(e.target.value))}>{INTERVALS.map(day=><option key={day} value={day}>每{day}天</option>)}</select></label>}<span className="subtle">到期后由定时更新任务触发；手动更新不重置周期。</span></div>
-   <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}><div className="insights-source-editor">{sources.map(source=>{const result=results[source.id],account=result?.account||source.account;return <div key={source.id} className="insights-source-card">
-    <div className="insights-source-fields"><label className="field"><span>来源类型</span><select aria-label={'来源类型 '+source.id} value={source.type} onChange={e=>change(source.id,'type',e.target.value)}><optgroup label="官网"><option value="website">官网或栏目</option><option value="faq">FAQ</option><option value="rss">RSS / Atom</option></optgroup><optgroup label="社媒"><option value="wechat">微信公众号</option><option value="social">其他社媒公开页</option></optgroup></select></label>
-    {source.type==='wechat'&&source.collectorSourceId?<label className="field insights-source-url"><span>旧采集来源</span><input aria-label={'旧采集来源 '+source.id} value={source.name+' · '+source.collectorSourceId} readOnly/></label>:<label className="field insights-source-url"><span>{source.type==='wechat'?'公众号任意一篇公开文章链接':source.type==='faq'?'FAQ页面网址':'来源网址'}</span><input type="url" aria-label={'来源网址 '+source.id} required={!source.feedURL&&source.type!=='wechat'} placeholder={source.type==='wechat'?'https://mp.weixin.qq.com/s/…':'https://'} value={source.url||''} onChange={e=>change(source.id,'url',e.target.value)} onBlur={()=>{if(source.type==='wechat'&&source.url&&!source.account&&result?.state!=='identified')void resolve(source);}}/></label>}
-    {source.type==='wechat'&&!source.collectorSourceId?<button type="button" disabled={!source.url||result?.state==='loading'||!mangyun?.configured} title={!mangyun?.configured?'请先配置曼格云API Key':''} onClick={()=>void resolve(source)}><Search size={15}/>{result?.state==='loading'?'识别中…':'识别公众号'}</button>:source.type!=='wechat'&&<label className="field"><span>来源名称</span><input aria-label={'来源名称 '+source.id} value={source.name} required maxLength={100} onChange={e=>change(source.id,'name',e.target.value)}/></label>}
-    <label className="check-label"><input type="checkbox" checked={source.enabled} onChange={e=>change(source.id,'enabled',e.target.checked)}/>启用</label><button type="button" aria-label={'移除来源 '+source.name} onClick={()=>setSources(c=>c.filter(s=>s.id!==source.id))}><X size={16}/></button></div>
-    {source.type==='website'&&<><div className="insights-source-fields">{[['includePaths','采集栏目（留空包含全站）'],['excludePaths','排除栏目']].map(([key,label])=><label className="field" key={key}><span>{label}</span><input value={source[key]||''} placeholder="多个站内路径用空格分隔" onChange={e=>change(source.id,key,e.target.value)}/></label>)}</div>{config?.sources?.some((s:any)=>s.id===source.id)&&<OfficialSiteStatus sourceId={source.id}/>}</>}
-    <div className="insights-citation-options">{source.type!=='wechat'&&<label className="check-label"><input type="checkbox" checked={source.isOwned===true} onChange={e=>change(source.id,'isOwned',e.target.checked)}/>Payoneer官网内容（用于内链建议）</label>}<label className="check-label"><input type="checkbox" checked={source.canCite===true} onChange={e=>change(source.id,'canCite',e.target.checked)}/>可作为参考引用</label>{source.canCite&&<label className="field"><span>引用优先级（数字越小越优先）</span><input aria-label={'引用优先级 '+source.id} type="number" min={1} max={999} step={1} value={source.citationPriority??100} onChange={e=>change(source.id,'citationPriority',e.target.value===''?'':Number(e.target.value))}/></label>}</div>
-    {source.type==='wechat'&&<div className="insights-source-status" aria-live="polite">{source.collectorSourceId?<p><AlertCircle size={16}/>这是旧we-mp-rss来源。为改用文章链接采集，请删除后重新添加并识别一篇文章。</p>:account?<p><CheckCircle2 size={16}/>已识别公众号：<strong>{account.name||'名称未返回'}</strong>{account.originalId&&<span>公众号原始ID：{account.originalId}</span>}</p>:<p>{result?.message||'添加任意一篇可公开访问的公众号文章，识别后即可持续跟踪该账号。'}</p>}{result?.items!==undefined&&<p className="subtle">识别成功；接口返回最新文章{result.items}篇。首次同步只保存文章信息，后续新增文章才获取全文。{result.consumption!==null&&result.consumption!==undefined?' 本次识别实际费用 ¥'+Number(result.consumption).toFixed(4):''}</p>}{result?.article&&<p className="subtle">用于识别的文章：{result.article.title}</p>}</div>}
-   </div>;})}</div></fieldset>
-   <p className="subtle">公众号文章列表按每页20篇增量检查，遇到已保存文章即停止翻页；首次建立基线不批量读取历史正文。新文章通过正文接口获取纯文本全文。正文和文章链接属于第三方公开内容，使用前请核实来源和引用条件。</p>
-   <div className="actions"><button type="button" disabled={busy||sources.length>=12} onClick={()=>setSources(c=>[...c,{id:crypto.randomUUID(),type:'wechat',name:'',url:'',feedURL:'',enabled:true,canCite:false,isOwned:false,citationPriority:100}])}><Plus size={15}/>添加来源</button><button disabled={busy||!config} type="submit">保存设置</button><button className="primary" disabled={busy||!config} type="button" onClick={()=>save(true)}>{busy?'处理中…':'保存并更新内容'}</button></div>
-   {error&&<p className="banner error" role="alert">{error}</p>}{notice&&<p className="banner" role="status">{notice}</p>}
-   {run&&typeof run==='object'&&<div className="insights-source-status"><h3>最近一次更新</h3>{run.details?.map((d:any)=><p key={d.sourceId}><strong>{d.account?.name||d.name}</strong>：{d.state==='failed'?d.error:d.siteStats?'本轮新增'+d.siteStats.added+'篇，更新'+d.siteStats.updated+'篇，正文未变'+d.siteStats.unchanged+'篇':d.baseline?'已建立文章信息基线；尚未读取历史正文。':`新增并读取 ${d.storedCount??d.count} 篇文章，近${d.days||run.days||14}天纳入 ${d.count} 篇`}{d.state==='partial'&&' · '+d.error}{d.cost!==null&&d.cost!==undefined?`；实际费用 ¥${Number(d.cost).toFixed(4)}`:''}</p>)}</div>}
-   {config?.nextRun&&<p className="subtle">下次到期时间：{new Date(config.nextRun).toLocaleString('zh-CN')}</p>}
+  <div className="panel-heading">
+   <div><h2>信源管理</h2><p>同一信源可以在多个渠道使用，启用状态、引用权限和优先级分别设置。</p></div>
+   <button type="button" disabled={busy} onClick={load}><RefreshCw size={15}/>重新加载设置</button>
+  </div>
+  <form noValidate onSubmit={e=>{e.preventDefault();void save();}}>
+   <fieldset className="source-settings-fields" disabled={busy||!config}>
+    <div className="source-toolbar">
+     <div className="source-tabs" role="group" aria-label="信源分类">
+      {CHANNELS.map(c=><button type="button" key={c} aria-pressed={channel===c} onClick={()=>{setChannel(c);setOpen('');clearFeedback();}}>
+       {c.toUpperCase()}<span>{sources.filter(s=>s.channels[c]).length}</span>
+      </button>)}
+     </div>
+     <div className="actions">
+      {!!reusable.length&&<select aria-label="复用已有信源" value="" onChange={e=>add(e.target.value)}>
+       <option value="" disabled>复用已有信源</option>
+       {reusable.map(s=><option key={s.id} value={s.id}>{s.name}（{assigned(s).join('、').toUpperCase()}）</option>)}
+      </select>}
+      <button type="button" disabled={sources.length>=12} onClick={()=>add()}><Plus size={15}/>添加信源</button>
+     </div>
+    </div>
+    <p className="source-hint">{HINTS[channel]}{sources.length>=12&&'已达12个信源上限。'}</p>
+    {!displayed.length&&<div className="source-empty">暂无{title}信源</div>}
+    {displayed.map(s=>{
+     const rule=s.channels[channel]!,reset=changed(s),other=assigned(s).filter(c=>c!==channel);
+     const wechat=s.type==='wechat',editing=open===s.id;
+     const name=s.name||'新增信源',result=results[s.id];
+     const address=s.feedURL||s.url;
+     return <section key={s.id} className="source-entry" aria-label={name}>
+      <div className="source-line">
+       <button className="source-expand" type="button" aria-expanded={editing} onClick={()=>setOpen(editing?'':s.id)}>
+        <ChevronDown size={16}/><span><strong>{name}</strong><small>{TYPES[s.type as keyof typeof TYPES]}{address&&' · '+address}</small></span>
+       </button>
+       <label className="check-label"><input type="checkbox" checked={rule.enabled} onChange={e=>editRule(s,{enabled:e.target.checked})}/>启用</label>
+       <label className="check-label"><input type="checkbox" disabled={reset} checked={!reset&&rule.canCite} onChange={e=>editRule(s,{canCite:e.target.checked})}/>允许{title}引用</label>
+       <div className="source-rank">{!reset&&rule.canCite?<label title="数字越小越优先">优先级<input type="number" min={1} max={999} step={1} value={rule.citationPriority}
+        aria-label={name+'的'+title+'引用优先级'} onChange={e=>editRule(s,{citationPriority:e.target.value===''?'':Number(e.target.value)})}/></label>:<small>仅供学习</small>}</div>
+       <button className="icon-btn" type="button" aria-label={'从'+title+'移除'+name} title={'从'+title+'移除'} onClick={()=>remove(s)}><X size={16}/></button>
+      </div>
+      {reset&&<UIFeedback>网址或类型已修改，保存后各渠道的引用权限将关闭，请重新确认。</UIFeedback>}
+      {editing&&<div className="source-editor">
+       {!!other.length&&<small>与{other.join('、').toUpperCase()}共用信源信息。修改下方信息会同步到这些渠道。</small>}
+       <div className="source-inputs">
+        <label className="field"><span>信源类型</span>
+         <select value={s.type} onChange={e=>patch(s,{type:e.target.value})}>
+          {Object.entries(TYPES).map(([type,label])=>s.channels.seo&&['wechat','social'].includes(type)?null:<option key={type} value={type}>{label}</option>)}
+         </select>
+        </label>
+        {wechat&&s.collectorSourceId?<label className="field"><span>旧采集来源</span><input readOnly value={s.name+' · '+s.collectorSourceId}/></label>:
+         <label className="field"><span>{wechat?'公众号公开文章链接':s.type==='faq'?'FAQ页面网址':'信源网址'}</span>
+          <input type="url" ref={urlField} placeholder={wechat?'https://mp.weixin.qq.com/s/…':'https://'} required={!s.feedURL}
+           value={s.url||''} onChange={e=>patch(s,{url:e.target.value})}/>
+         </label>}
+        {wechat?!s.collectorSourceId&&<button type="button" disabled={!s.url||!mangyun?.configured} onClick={()=>void resolve(s)}><Search size={15}/>识别公众号</button>:
+         <label className="field"><span>信源名称</span><input value={s.name} required maxLength={100} onChange={e=>patch(s,{name:e.target.value})}/></label>}
+       </div>
+       {s.feedURL&&<label className="field"><span>订阅地址</span><input type="url" value={s.feedURL} onChange={e=>patch(s,{feedURL:e.target.value})}/></label>}
+       {wechat?<div aria-live="polite" className="source-wechat">
+        {!mangyun?.configured&&<p>采集公众号文章需连接曼格云。<button className="text-btn" type="button" onClick={onConnect}>前往服务设置</button></p>}
+        {s.collectorSourceId?<p>旧采集方式，请通过公开文章链接重新添加公众号。</p>:
+         s.account?<p><CheckCircle2 size={16}/>已识别：{s.account.name||'名称未返回'}{s.account.originalId&&'（'+s.account.originalId+'）'}</p>:<p>首次更新只记录文章列表，后续读取新增文章正文。</p>}
+        {result?.items!==undefined&&<p>最新文章{result.items}篇{result.consumption!=null&&'，本次识别费用¥'+Number(result.consumption).toFixed(4)}</p>}
+        {result?.article&&<p>用于识别的文章：{result.article.title}</p>}
+       </div>:s.type!=='social'&&<label className="check-label"><input type="checkbox" checked={!!s.isOwned} onChange={e=>patch(s,{isOwned:e.target.checked})}/>Payoneer官网内容（用于内链建议）</label>}
+       {s.type==='website'&&<>
+        <details><summary>采集范围</summary><div className="source-paths">{[['includePaths','采集栏目（留空包含全站）'],['excludePaths','排除栏目']].map(([key,label])=>
+         <label className="field" key={key}><span>{label}</span><input value={s[key]||''} placeholder="多个站内路径用空格分隔" onChange={e=>patch(s,{[key]:e.target.value})}/></label>)}</div>
+        </details>
+        {saved(s)&&!reset&&<OfficialSiteStatus sourceId={s.id}/>}
+       </>}
+      </div>}
+     </section>;
+    })}
+    <details className="source-schedule">
+     <summary>全部信源的更新设置<small>近{days}天 · {weekly?'每'+interval+'天自动更新':'手动更新'}</small></summary>
+     <div className="insights-setting-options">
+      <label className="field"><span>默认展示范围</span><select value={days} onChange={e=>{clearFeedback();setDays(Number(e.target.value));}}>{INSIGHT_DAYS.map(day=><option key={day} value={day}>近{day}天</option>)}</select></label>
+      <label className="check-label"><input type="checkbox" checked={weekly} onChange={e=>{clearFeedback();setWeekly(e.target.checked);}}/>自动更新</label>
+      {weekly&&<label className="field"><span>更新间隔</span><select value={interval} onChange={e=>{clearFeedback();setInterval(Number(e.target.value));}}>{INTERVALS.map(day=><option key={day} value={day}>每{day}天</option>)}</select></label>}
+      <small>手动更新不重置周期。{weekly&&config?.nextRun&&config.autoUpdateDays===interval&&'下次到期：'+new Date(config.nextRun).toLocaleString('zh-CN')}</small>
+     </div>
+    </details>
+   </fieldset>
+   {error&&<UIFeedback tone="error">{error}</UIFeedback>}
+   {notice&&<UIFeedback>{notice}</UIFeedback>}
+   <div className="actions">
+    <button className="primary" disabled={busy||!config} type="submit">{busy?'处理中…':'保存设置'}</button>
+    <button disabled={busy||!config} type="button" onClick={()=>void save(true)}>保存并更新内容</button>
+    <small>保存全部渠道的设置</small>
+   </div>
+   {run&&<details className="source-history">
+    <summary>更新记录</summary>
+    <div className="insights-source-status">
+     {run.details?.map((d:any)=><p key={d.sourceId}><strong>{d.account?.name||d.name}</strong>：{d.state==='failed'?d.error:d.siteStats?'本轮新增'+d.siteStats.added+'篇，更新'+d.siteStats.updated+'篇，正文未变'+d.siteStats.unchanged+'篇':d.baseline?'已建立文章信息基线；尚未读取历史正文。':`新增并读取${d.storedCount??d.count}篇文章，近${d.days||run.days||14}天纳入${d.count}篇`}{d.state==='partial'&&' · '+d.error}{d.cost!=null&&`；实际费用¥${Number(d.cost).toFixed(4)}`}</p>)}
+    </div>
+   </details>}
   </form>
  </section>;
 }

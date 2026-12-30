@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {INSIGHT_DAYS,insightDays,withInsightPolicy} from '../lib/studio/insights-policy.mjs';
+import {INSIGHT_DAYS,insightDays,withInsightPolicy,configuredSource,channelSources} from '../lib/studio/insights-policy.mjs';
 import {matchInsights,collectSource} from '../lib/studio/insights.mjs';
 import {resolvePublicEvidence,validatePublicReferences} from '../lib/studio/public-evidence.mjs';
 import {articleMarkdown} from '../lib/studio/article-output.mjs';
@@ -24,4 +24,41 @@ test('related source results require passage evidence for platform and purchasin
  assert.equal(found[1].matchEvidence,items[5].title);
  assert.equal(found[1].content,'海外买家在1688平台采购商品。');
  assert.equal(matchInsights('',items,7,now).length,items.length);
+});
+
+test('legacy sites and social accounts keep their original permissions without sharing edits',()=>{
+ const website=configuredSource({id:'site',url:'https://www.company.com',type:'website',enabled:true,canCite:true,citationPriority:2});
+ const social=configuredSource({id:'wx',url:'https://mp.weixin.qq.com/s/article',type:'wechat',enabled:true,canCite:false});
+ assert.deepEqual(Object.keys(website.channels),['seo','geo']);
+ assert.deepEqual(Object.keys(social.channels),['geo','smo']);
+ website.channels.seo.canCite=false;
+ assert.equal(channelSources([website,social],'seo').length,1);
+ assert.equal(channelSources([website,social],'geo')[0].canCite,true);
+ assert.equal(channelSources([website,social],'geo')[0].citationPriority,2);
+ assert.equal(channelSources([website,social],'smo')[0].canCite,false);
+ const moved=configuredSource({...website,url:'https://another.company.com'},website);
+ assert.notEqual(moved.id,website.id);
+ assert.ok(Object.values(moved.channels).every(rule=>!rule.canCite));
+});
+
+test('registered sites enforce permissions for alternative URLs, redirects and excluded paths',async()=>{
+ const quote='This article covers the conditions for a transfer.';
+ const configuredSources=[{type:'website',url:'https://publisher.com/',excludePaths:'/private',
+  channels:{seo:{enabled:true,canCite:false},geo:{enabled:true,canCite:true}}}];
+ const check=async(seo,url)=>{
+  const calls=[];
+  const fetcher=async target=>{
+   calls.push(target);
+   if(target==='https://external.com/redirect')return new Response(null,{status:302,headers:{location:'https://publisher.com/guide'}});
+   return new Response(quote);
+  };
+  const result=await validatePublicReferences([{id:'doc',usageScope:'writing'}],
+   [{url,quote,materialIds:['doc'],authorityReason:'公开原文'}],{allowAlternativePublicSources:true},
+   {fetcher,seo,configuredSources});
+  return [calls.length,result.evidence.length];
+ };
+ assert.deepEqual(await check(true,'https://publisher.com/guide'),[0,0]);
+ assert.deepEqual(await check(true,'https://external.com/redirect'),[1,0]);
+ assert.deepEqual(await check(false,'https://publisher.com/guide'),[1,1]);
+ assert.deepEqual(await check(false,'https://publisher.com/private/doc'),[0,0]);
 });
