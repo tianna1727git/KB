@@ -32,10 +32,10 @@ git fetch origin "$source_ref"
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  reviewed_app=07c472fd1e569783a0911fdc79077f78c185c7ab
+  reviewed_app=28f43b462656c20c511276687bbe0e81dbaed797
   git merge-base --is-ancestor "$reviewed_app" "$target"
   git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
-    echo 'App files differ from the verified editorial release; stopped.' >&2; exit 1
+    echo 'App files differ from the verified Sources release; stopped.' >&2; exit 1
   }
 fi
 # Permit the server's local pnpm settings only when the feature has not changed
@@ -45,7 +45,9 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
+[[ "$previous" == 77e45704bd16d27df6a08a5412211f49d6814b92 ||
+   "$previous" == 28f43b462656c20c511276687bbe0e81dbaed797 ||
+   "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
    "$previous" == b148ebfd0d427f8c9f601936573d77c20d02e7d7 ||
    "$previous" == 07c472fd1e569783a0911fdc79077f78c185c7ab ||
    "$previous" == 5f758a505719e80c82a7781798b78bfc93bbcd34 ||
@@ -115,8 +117,12 @@ cp -p "$backup/pnpm-workspace.yaml" "$build_dir/pnpm-workspace.yaml"
 cmp pnpm-lock.yaml "$build_dir/pnpm-lock.yaml"
 ln -s "$repo/node_modules" "$build_dir/node_modules"
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  node --test "$build_dir/tests/seo-source-scope.test.mjs" "$build_dir/tests/insights-policy.test.mjs"
-  (cd "$build_dir" && node tests/insights-channels.integration.mjs)
+  (
+    cd "$build_dir"
+    node --test tests/seo-source-scope.test.mjs tests/insights-policy.test.mjs tests/geo-reader.test.mjs
+    node tests/insights-collection.integration.mjs
+    node tests/insights-channels.integration.mjs
+  )
 fi
 (cd "$build_dir" && npm run typecheck && npm run build)
 test -s "$build_dir/dist/server/index.js"
@@ -124,11 +130,14 @@ test -s "$build_dir/dist/server/__vite_rsc_assets_manifest.js"
 test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
 # Check generated assets, not merely the source checkout. A 401 by itself
 # cannot distinguish a new route from an old worker behind the gateway.
-python3 - "$build_dir/dist" <<'PY'
+python3 - "$build_dir/dist" "$source_ref" <<'PY'
 import sys
 from pathlib import Path
 for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1', 'source-settings-fields', 'source-summary', 'brandSites']),
                         ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1', 'citationPriority', 'smo', 'brandSites'])]:
+    if sys.argv[2] == 'codex/payo-seo-editorial-agents-20261229':
+        markers += ['insightsAnalyze', 'source-preview']
+        markers += ['source-mode', 'source-insight-lines'] if folder == 'client' else ['sourceAttribute', 'insightUsage']
     missing = set(markers)
     for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
         data = asset.read_bytes()
@@ -171,5 +180,5 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
-echo 'Check Settings > Sources for automatic Brands site labels and separate SEO citation settings at https://stage.tianna.net.cn/'
+echo 'Check Settings > Sources for the shared library, SEO/GEO/SMO permissions and writing insights at https://stage.tianna.net.cn/'
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
