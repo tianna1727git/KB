@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {CheckCircle2,ChevronDown,Plus,RefreshCw,Search,X} from 'lucide-react';
 import {INSIGHT_DAYS,sourceChannels,sourceIdentity} from '../lib/studio/insights-policy.mjs';
-import {isSocialSource} from '../lib/studio/source-scope.mjs';
+import {isSocialSource,sourceBrandSite} from '../lib/studio/source-scope.mjs';
 import {OfficialSiteStatus} from './official-site-status';
 import {UIFeedback} from './ui-feedback';
 import {WorkspaceLoading} from './workspace-loading';
@@ -15,7 +15,7 @@ type Rule={enabled:boolean;canCite:boolean;citationPriority:number|''};
 type Source=Record<string,any>&{id:string;channels:Partial<Record<Channel,Rule>>};
 const TYPES={website:'官网或栏目',faq:'FAQ',rss:'RSS/Atom',wechat:'微信公众号',social:'其他社媒公开页'};
 const HINTS={
- seo:'添加官网、栏目、FAQ或RSS。未勾选引用的信源仅供学习。',
+ seo:'根据Brands自动识别自有官网。只有主站页面可推荐为内链，引用权限单独设置。',
  geo:'添加官网和公开文章等信源。可单独设置GEO内容的引用权限。',
  smo:'添加微信公众号、社媒公开页等信源。可单独设置SMO内容的引用权限。',
 };
@@ -77,7 +77,6 @@ export function InsightsSettings({onConnect}:{onConnect:()=>void}){
    fields={...fields,account:null,accountOriginalId:'',collectorClientId:'',collectorSourceId:''};
    if(s.type==='wechat'||fields.type==='wechat')fields.name='';
    if('type' in fields)fields.feedURL='';
-   if(fields.type==='wechat'||fields.type==='social')fields.isOwned=false;
   }
   setSources(rows=>rows.map(item=>item.id===s.id?{...item,...fields}:item));
  }
@@ -145,8 +144,8 @@ export function InsightsSettings({onConnect}:{onConnect:()=>void}){
      channels[key]={...rule,canCite,citationPriority:priority&&priority>=1&&priority<=999&&Number.isInteger(priority)?priority:100};
     }
     const row:Source={...s,channels,enabled:assigned(s).some(c=>channels[c]?.enabled)};
-    // Do not send a stale global citation permission alongside channel rules.
-    delete row.canCite;delete row.citationPriority;
+    // Only channel rules are editable. Ownership is derived from Brands.
+    delete row.canCite;delete row.citationPriority;delete row.isOwned;
     normalized.push(row);
    }
    const data=await request('insightsSettings',{revision:config.revision,sources:normalized,defaultDays:days,weeklyEnabled:weekly,autoUpdateDays:interval});
@@ -188,11 +187,19 @@ export function InsightsSettings({onConnect}:{onConnect:()=>void}){
      const rule=s.channels[channel]!,reset=changed(s),other=assigned(s).filter(c=>c!==channel);
      const wechat=s.type==='wechat',editing=open===s.id;
      const name=s.name||'新增信源',result=results[s.id];
-     const address=s.feedURL||s.url;
+     const address=s.type==='website'?s.url||s.feedURL:s.feedURL||s.url;
+     const site=sourceBrandSite(s,config.brandSites);
      return <section key={s.id} className="source-entry" aria-label={name}>
       <div className="source-line">
        <button className="source-expand" type="button" aria-expanded={editing} onClick={()=>setOpen(editing?'':s.id)}>
-        <ChevronDown size={16}/><span><strong>{name}</strong><small>{TYPES[s.type as keyof typeof TYPES]}{address&&' · '+address}</small></span>
+        <ChevronDown size={16}/>
+        <span className="source-summary">
+         <span className="source-name">
+          <strong>{name}</strong>
+          {site>=0&&<span className="badge">自有官网·{site===0?'主站':'补充站'}</span>}
+         </span>
+         <small>{TYPES[s.type as keyof typeof TYPES]}{address&&' · '+address}</small>
+        </span>
        </button>
        <label className="check-label"><input type="checkbox" checked={rule.enabled} onChange={e=>editRule(s,{enabled:e.target.checked})}/>启用</label>
        <label className="check-label"><input type="checkbox" disabled={reset} checked={!reset&&rule.canCite} onChange={e=>editRule(s,{canCite:e.target.checked})}/>允许{title}引用</label>
@@ -218,13 +225,13 @@ export function InsightsSettings({onConnect}:{onConnect:()=>void}){
          <label className="field"><span>信源名称</span><input value={s.name} required maxLength={100} onChange={e=>patch(s,{name:e.target.value})}/></label>}
        </div>
        {s.feedURL&&<label className="field"><span>订阅地址</span><input type="url" value={s.feedURL} onChange={e=>patch(s,{feedURL:e.target.value})}/></label>}
-       {wechat?<div aria-live="polite" className="source-wechat">
+       {wechat&&<div aria-live="polite" className="source-wechat">
         {!mangyun?.configured&&<p>采集公众号文章需连接曼格云。<button className="text-btn" type="button" onClick={onConnect}>前往服务设置</button></p>}
         {s.collectorSourceId?<p>旧采集方式，请通过公开文章链接重新添加公众号。</p>:
          s.account?<p><CheckCircle2 size={16}/>已识别：{s.account.name||'名称未返回'}{s.account.originalId&&'（'+s.account.originalId+'）'}</p>:<p>首次更新只记录文章列表，后续读取新增文章正文。</p>}
         {result?.items!==undefined&&<p>最新文章{result.items}篇{result.consumption!=null&&'，本次识别费用¥'+Number(result.consumption).toFixed(4)}</p>}
         {result?.article&&<p>用于识别的文章：{result.article.title}</p>}
-       </div>:s.type!=='social'&&<label className="check-label"><input type="checkbox" checked={!!s.isOwned} onChange={e=>patch(s,{isOwned:e.target.checked})}/>Payoneer官网内容（用于内链建议）</label>}
+       </div>}
        {s.type==='website'&&<>
         <details><summary>采集范围</summary><div className="source-paths">{[['includePaths','采集栏目（留空包含全站）'],['excludePaths','排除栏目']].map(([key,label])=>
          <label className="field" key={key}><span>{label}</span><input value={s[key]||''} placeholder="多个站内路径用空格分隔" onChange={e=>patch(s,{[key]:e.target.value})}/></label>)}</div>

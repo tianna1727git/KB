@@ -2,12 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {insightsAPI} from '../lib/studio/insights-api.mjs';
 import {runResearchAgent} from '../lib/studio/research-runtime.mjs';
-import {brandSite,isSocialSource,seoLearning} from '../lib/studio/source-scope.mjs';
+import {brandSite,isSocialSource,seoLearning,sourceBrandSite} from '../lib/studio/source-scope.mjs';
+import {insightArticles} from '../lib/studio/insights-policy.mjs';
 import {planningRules} from '../lib/studio/research-guide.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
 import {opportunityRows} from '../lib/studio/seo-opportunities.mjs';
 
 const keyword='海外供应商付款';
+test('source ownership follows the configured website, path and actual feed article, not a checkbox or display name',()=>{
+ const sites=['https://brand.test/cn/','https://global.test/help/'];
+ const feed={id:'rss',type:'rss',feedURL:'https://BRAND.test/cn/feed.xml',enabled:true,isOwned:false,canCite:false};
+ const outside={...feed,id:'outside',name:'品牌官网',feedURL:'https://news.test/feed',isOwned:true,canCite:true};
+ assert.equal(sourceBrandSite(feed,sites),0);
+ assert.equal(sourceBrandSite({...feed,type:'social'},sites),-1);
+ assert.equal(sourceBrandSite({type:'faq',url:'https://global.test/help?a=1'},sites),1);
+ for(const url of ['https://brand.test/cn-fake','https://brand.test.evil.test/cn','https://brand.test@evil.test/cn',
+  'https://brand.test/cn/../outside','https://brand.test:444/cn/','https://news.test/?url=https://brand.test/cn/','']){
+  assert.equal(sourceBrandSite({type:'website',url,isOwned:true},sites),-1);
+ }
+ const items=insightArticles([
+  {sourceId:'rss',url:'https://brand.test/cn/product',isOwned:false},
+  {sourceId:'rss',url:'https://external.test/page',isOwned:true},
+  {sourceId:'outside',url:'https://brand.test/cn/product',isOwned:true}
+ ],[feed,outside],'seo',sites);
+ assert.deepEqual(items.map(a=>[a.isOwned,a.canCite]),[[true,false],[false,false],[false,true]]);
+});
+
 const sources=[
  {id:'chat',name:'微信',type:'wechat',enabled:true},
  {id:'feed',name:'行业动态',type:'rss',enabled:true,feedURL:'https://news.example.com/feed'},

@@ -1,7 +1,7 @@
 import {profileAPI,readProfile,profileRole} from './editorial-profiles.mjs';
 import {draftPatch,invalidateReview,reviewInput,reviewPatch,scopedSources,scopedTask} from './editorial-workflow.mjs';
 import {canApproveSeo,writerFormat,SEO_RUBRICS} from './seo-editorial.mjs';
-import {isSocialSource,seoLearning,matchesSource} from './source-scope.mjs';
+import {brandSite,sourceBrandSite,isSocialSource,seoLearning,matchesSource} from './source-scope.mjs';
 import {ruleIssue} from './schedule';
 import {boardList,writingLinks,insertWritingTask} from './board-tasks.mjs';
 import {invalidCore,readerHints} from './campaign.mjs';
@@ -123,7 +123,8 @@ export async function api(req:Request,env:any){try{
  async function insightSources(){try{return (await get('insights-settings:'+uid,'insightsSettings')).sources||[];}catch(e:any){if(e.code!==404)throw e;return [];}}
  async function insightCatalog(geo=false,configured?:R[]){
   const channel=geo?'geo':'seo';
-  return insightArticles(await list('insightArticle'),channelSources(configured??await insightSources(),channel),channel);
+  const [articles,sources,brand]=await Promise.all([list('insightArticle'),configured??insightSources(),readBrand(env.DB,uid)]);
+  return insightArticles(articles,channelSources(sources,channel),channel,brand.sites);
  }
  async function referencePolicy(){const saved=(await list('referenceSettings'))[0];return {...saved,...REFERENCE_POLICY,allowAlternativePublicSources:saved?.allowAlternativePublicSources??true};}
  async function knowledgeDocuments(){const [documents,libraries,metadata]=await Promise.all([docs(),list('library'),list('libraryMetadata')]);return withCurrentSourceCategories(documents,libraries,metadata);}
@@ -245,7 +246,7 @@ export async function api(req:Request,env:any){try{
    readBrand(env.DB,uid),insightSources(),list('insightArticle'),researchKnowledge('','',true)
   ]);
   const websites:R[]=channelSources(configured,'seo').filter((s:R)=>s.type==='website');
-  const sources=websites.filter(s=>official(s.url||s.feedURL));
+  const sources=websites.filter(s=>sourceBrandSite(s,brand.sites)===0&&official(s.url||s.feedURL));
   const active=new Map(websites.map(s=>[s.id,s]));
   const scoped=articles.filter((a:R)=>!isSocialSource(a)&&active.has(a.sourceId)&&scopeAllows(active.get(a.sourceId),a.url));
   // Product evidence may come from another configured site. Publication targets stay on .cn.
@@ -258,7 +259,7 @@ export async function api(req:Request,env:any){try{
   const pages:Page[]=[];
   for(const a of scoped){
    const url=official(a.url);
-   if(!url||urls.has(url)||!sources.some(s=>s.id===a.sourceId))continue;
+   if(!url||urls.has(url)||!sources.some(s=>s.id===a.sourceId)||brandSite(a,brand.sites)!==0)continue;
    urls.add(url);
    pages.push({url,title:String(a.title||url).slice(0,240),excerpt:String(a.content||a.summary||'').slice(0,4000)});
   }
@@ -679,13 +680,14 @@ export async function api(req:Request,env:any){try{
  // A confirmed brief can determine the task type. Resolve it before selecting sources.
  const channel=geoFields.taskType==='GEO'?'geo':'seo',selectedDays=insightDays(b.insightDays||15);
  if(b.insightIds?.length){
-  const sourcePolicies=channelSources(await insightSources(),channel);
+  const [configured,brand]=await Promise.all([insightSources(),readBrand(env.DB,uid)]);
+  const sourcePolicies=channelSources(configured,channel);
   for(const rid of b.insightIds){
    const article=await get(rid,'insightArticle');
    if(!matchesSource(sourcePolicies.find((s:R)=>s.id===article.sourceId),article,channel))
     fail('该信源已停用或不属于当前渠道，请重新选择。',409);
    if(!matchInsights('',[article],selectedDays).length)fail('选题来源已超过所选时间范围，请重新选择');
-   insightContext.push(withInsightPolicy(article,sourcePolicies));
+   insightContext.push(withInsightPolicy(article,sourcePolicies,brand.sites));
   }
  }
  const payload={writingBrief,topic,insightContext,titleSelection:b.titleSelection===true,autoProduce:b.autoProduce===true,platformRulesVersion:SEO_RULES.version,secondaryKeywords:[],writingRules,requestedSources:writingBrief?.knowledgeIds||requestedSources,draftVersion:0,keyword,platform,...geoFields,audience:persona?`${persona.name}｜${persona.title}`:audience,persona:persona?{id:persona.id,name:persona.name,title:persona.title,careerStage:persona.careerStage,goals:persona.goals,challenges:persona.challenges,decisionCriteria:persona.decisionCriteria,communicationStyle:persona.communicationStyle,typicalQuestion:persona.typicalQuestion,notes:persona.notes}:null,description:String(b.description||''),title:topic+'写作任务',executionMode:'api',stage:'sources',...confirmedSupport,events:[],queries:[],evidence:[],rules:[],outline:'',markdown:'',missing:[],issues:[],error:'',round:0};
@@ -742,7 +744,15 @@ export async function api(req:Request,env:any){try{
   if(t.seoReview.profileRevision!==(await profileFor(t,'checker')).revision)fail('审核规则已更新，请重新审核。',409);
  }
  if(!b.confirmed)fail('请确认已人工审核正文、来源和待补充项');return json(await save(t,{stage:'done',approvedAt:now()},'done'));}
- if(action==='restartResearch'){const t=await get(b.id,'task'),channel=t.taskType==='GEO'?'geo':'seo';if(t.state==='running'||t.revision!==b.revision)fail('任务状态已变化',409);await captureDraft(t);await create('history',{taskId:t.id,markdown:t.markdown,outline:t.outline,evidence:t.evidence},'saved');return json(await save(t,{...invalidateReview(t),editorial:null,previousSeoIssues:[],materials:[],insightContext:insightArticles(t.insightContext||[],channelSources(await insightSources(),channel),channel),ctas:[],evidence:[],rules:[],markdown:'',outline:'',issues:[],error:'',round:0,sourcesConfirmed:false,selectedSourceIds:[],sourceCandidates:[],stage:'sources'},'waiting'));}
+ if(action==='restartResearch'){
+  const t=await get(b.id,'task'),channel=t.taskType==='GEO'?'geo':'seo';
+  if(t.state==='running'||t.revision!==b.revision)fail('任务状态已变化',409);
+  const [configured,brand]=await Promise.all([insightSources(),readBrand(env.DB,uid)]);
+  const insightContext=insightArticles(t.insightContext||[],channelSources(configured,channel),channel,brand.sites);
+  await captureDraft(t);
+  await create('history',{taskId:t.id,markdown:t.markdown,outline:t.outline,evidence:t.evidence},'saved');
+  return json(await save(t,{...invalidateReview(t),editorial:null,previousSeoIssues:[],materials:[],insightContext,ctas:[],evidence:[],rules:[],markdown:'',outline:'',issues:[],error:'',round:0,sourcesConfirmed:false,selectedSourceIds:[],sourceCandidates:[],stage:'sources'},'waiting'));
+ }
  if(action==='run'){
  let t=await get(b.id,'task');if(t.revision!==b.revision||t.state==='running')fail('任务正在执行或已更新',409);if(!['research','titles','write','check','revise'].includes(t.stage))fail('当前步骤需要人工确认');if(t.stage==='write'&&!(t.titleSelection?t.titleConfirmedAt:t.outlineApprovedAt))fail('请先选择文章标题',409);if(!env.AI_URL||!env.AI_MODEL)fail('文章模型尚未配置。任务已保存，可在服务配置完成后继续。',503);
  if(t.stage!=='research'&&(await taskView(t)).stale.length)fail('引用知识已变化或失效，请重新研究');t=await save(t,{error:''},'running');const locked=t;const stage=t.stage;

@@ -27,7 +27,10 @@
 }
 #insights-settings .source-expand:hover:enabled {background:#f5f5f5}
 .source-expand[aria-expanded=true] svg {transform:rotate(180deg)}
-.source-expand span {min-width:0;display:grid;gap:3px}
+.source-expand>svg {flex-shrink:0}
+.source-summary {min-width:0;display:grid;gap:3px}
+.source-name {min-width:0;display:flex;align-items:center;gap:8px}
+.source-name .badge {flex:none;font-weight:400}
 .source-expand :is(strong,small) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .source-expand strong {font-size:14px;line-height:1.6;font-weight:600}
 #insights-settings .check-label {cursor:pointer;display:flex;align-items:center;gap:8px;min-height:34px}
