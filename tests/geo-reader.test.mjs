@@ -1,10 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readGeoSample} from '../lib/studio/geo-reader.mjs';
+import {safeAnalysis} from '../lib/studio/geo-channels.mjs';
+import {insightURLAllowed} from '../lib/studio/source-scope.mjs';
 
 const ref={url:'https://publisher.org/a?id=13',title:'跨境采购',platforms:['豆包']};
 const article='备货时，先列出各笔订单的支付日期、采购数量与结算币种。收到发票后，再核对订单编号、应付金额和付款记录，最后登记差异。';
 const html=body=>readGeoSample(ref,{fetcher:async()=>new Response(body,{headers:{'content-type':'text/html'}})});
+
+test('GEO opt-out blocks cached excerpts, direct reads and redirects before fallback can expose a snippet',async()=>{
+ const feed={id:'feed',type:'rss',url:'https://publisher.org/index.xml',channels:{seo:{enabled:true}},
+  articleURLs:new Set([ref.url])};
+ const allowed=url=>insightURLAllowed(url,[feed],'geo');
+ const pages=[{url:ref.url,content:article,sourceId:feed.id}];
+ const calls=[];
+ const fetcher=async url=>{
+  calls.push(url);
+  return new Response(null,{status:302,headers:{location:ref.url+'&utm_campaign=test'}});
+ };
+ for(const url of [ref.url,'https://other.org/r']){
+  await assert.rejects(readGeoSample({url,snippet:'公开摘要'},{allowed,pages,fetcher}),{code:409});
+ }
+ assert.deepEqual(calls,['https://other.org/r']);
+ feed.channels.geo={enabled:true,canCite:false};
+ const result=await readGeoSample(ref,{allowed,pages,fetcher});
+ assert.equal(result.sourceId,feed.id);
+ assert.equal(result.text,article);
+ assert.equal(calls.length,1);
+});
+
+test('GEO permissions are checked again for combined notes, original and redirected sites and venue suggestions',()=>{
+ const url='https://www.amz123.com/example';
+ const site={id:'publisher',type:'website',url,channels:{geo:{enabled:true,canCite:true}}};
+ const sample={url,mode:'原文节选',text:article};
+ const report={learning:'合并笔记',samples:[sample],channels:[{channel:'www.amz123.com'}]};
+ const scoped=safeAnalysis(report,{},[site]);
+ assert.equal(scoped.samples[0].sourceId,site.id);
+ assert.equal(scoped.channels.length,2);
+ const competitor=safeAnalysis(scoped,{},[{...site,attribute:'competitor'}]);
+ assert.deepEqual(competitor.channels.map(c=>c.channel),['官网']);
+ assert.equal(competitor.samples[0].sourceAttribute,'competitor');
+ const redirected=safeAnalysis({...report,samples:[{...sample,url:ref.url,resolvedURL:url}]},{},[site]);
+ assert.equal(redirected.samples[0].resolvedSourceId,site.id);
+ for(const old of [scoped,redirected]){
+  for(const sources of [[],[{...site,paused:true}],[{...site,channels:{smo:{enabled:true}}}]]){
+   const view=safeAnalysis(old,{},sources);
+   assert.equal(view.restricted,true);
+   assert.deepEqual(view.samples,[]);
+   assert.doesNotMatch(view.learning,/合并笔记/);
+   assert.equal(old.samples[0].text,article);
+  }
+ }
+});
 
 test('uses a matching enabled indexed article before fetching; never reuses another article or a bare snippet',async()=>{
  const pages=[

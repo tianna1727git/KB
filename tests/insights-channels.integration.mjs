@@ -9,7 +9,7 @@ await build({entryPoints:['tests/worker.ts'],bundle:true,format:'esm',platform:'
 const mock=createFetchMock();
 mock.disableNetConnect();
 const mf=new Miniflare({scriptPath,modules:true,compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],
- d1Databases:['DB'],r2Buckets:['BUCKET'],fetchMock:mock});
+ bindings:{AI_MODEL:'fixture',AI_URL:'https://model.company.com/run'},d1Databases:['DB'],r2Buckets:['BUCKET'],fetchMock:mock});
 async function request(action,body,status=200){
  const response=await mf.dispatchFetch('https://studio.test/api/studio/'+action,{
   method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
@@ -158,7 +158,57 @@ try{
  await request('brandSettings',{...brand,sites:[roots[1],roots[0]]});
  assert.deepEqual(await inventory(),[roots[1]+'article']);
  assert.ok((await request('insightsSettings')).sources.every(s=>s.isOwned&&!s.channels.seo.canCite));
- console.log('PASS: Brands ownership, scoped internal links, channel settings, writing materials and citation revocation.');
+ // Opening the library must not rewrite a legacy account or orphan its articles.
+ const history=[
+  {id:'old:site',name:'历史网站',type:'website',enabled:true,url:'https://old.company.com/',canCite:true,citationPriority:3},
+  {id:'retired',name:'旧公众号',type:'wechat',enabled:true,collectorClientId:'we-mp-rss',collectorSourceId:'old'}
+ ];
+ await db.prepare("UPDATE studio_records SET payload=json_set(payload,'$.sources',json(?)) WHERE kind='insightsSettings'")
+  .bind(JSON.stringify(history)).run();
+ const legacy=await request('insightsSettings');
+ const stored=()=>db.prepare("SELECT payload FROM studio_records WHERE kind='insightsSettings'").first('payload');
+ assert.deepEqual(JSON.parse(await stored()).sources,history);
+ assert.equal(legacy.sources[1].paused,true);
+ assert.deepEqual(legacy.sources[0].channels,{seo:rule(true,3),geo:rule(true,3)});
+ await insert('old-item','insightArticle',{sourceId:history[0].id,sourceType:'website',url:history[0].url+'guide',
+  title:'业务指南',content:quote,publishedAt:time,fetchedAt:time});
+ const entry=legacy.sources[0];
+ entry.attribute='competitor';
+ entry.channels={seo:rule(false,3),geo:rule(true,4),smo:rule(false,5)};
+ const library=await request('insightsSettings',legacy);
+ assert.deepEqual(library.sources.map(s=>s.id),history.map(s=>s.id));
+ assert.equal(library.sources[1].collectorSourceId,'old');
+ const preview=channel=>'insights?view=source-preview&sourceId=old%3Asite&channel='+channel;
+ const analyze={channel:'seo',sourceId:entry.id,revision:library.revision,ids:['old-item']};
+ await request('insightsAnalyze',{...analyze,revision:legacy.revision},409);
+ await request('insightsAnalyze',{...analyze,ids:['item-shared']},409);
+ for(const [channel,label] of Object.entries({seo:'搜索意图',geo:'用户问法',smo:'读者痛点'})){
+  const sample=await request(preview(channel));
+  assert.deepEqual(sample.samples.map(s=>s.id),['old-item']);
+  let input;
+  mock.get('https://model.company.com').intercept({method:'POST',path:'/run'}).reply(200,async opts=>{
+   input=JSON.parse(JSON.parse(await new Response(opts.body).text()).messages[1].content);
+   const notes=[{label,text:'明确用户的业务场景',articleIds:['old-item']},
+    {label:input.fields[1],text:'未采集的来源',articleIds:['item-shared']},
+    {label:input.fields[2],text:'请看https://example.com',articleIds:['old-item']}];
+   return JSON.stringify({choices:[{message:{content:JSON.stringify({notes})}}]});
+  });
+  const out=await request('insightsAnalyze',{...analyze,channel});
+  assert.equal(input.insightChannel,channel);
+  assert.equal(input.fields[0],label);
+  assert.equal(input.articles[0].sourceAttribute,'competitor');
+  assert.equal(input.articles[0].insightUsage,channel==='geo'?'可核验后引用':'仅学习');
+  assert.deepEqual(out.notes.map(n=>n.label),[label]);
+ }
+ library.sources[0].paused=true;
+ const paused=await request('insightsSettings',library);
+ await request(preview('seo'),undefined,409);
+ await request('insightsAnalyze',{...analyze,revision:paused.revision},409);
+ paused.sources[0].paused=false;
+ const restored=await request('insightsSettings',paused);
+ assert.deepEqual(restored.sources[0].channels,entry.channels);
+ assert.equal((await request(preview('smo'))).samples[0].id,'old-item');
+ console.log('PASS: historical data, channel analysis, Brands ownership, internal links and citation revocation.');
 }finally{
  await mf.dispose();
  await mock.close();

@@ -34,12 +34,14 @@ export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs
       const chosen=selected.includes(r.url);
       const sample=samples.find(s=>s.url===r.url);
       const snippet=r.snippet||sample?.snippet;
-      const matches=allRefs.find(item=>item.url===r.url)?.platforms||[];
+      const summary=allRefs.find(item=>item.url===r.url);
+      const matches=summary?.platforms||[];
       return <div className="geo-reference" key={r.url} data-selected={chosen}>
-       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={readOnly||!chosen&&selected.length>=5} onChange={()=>toggle(r.url)}/>
+       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={readOnly||!chosen&&(summary?.restricted||selected.length>=5)} onChange={()=>toggle(r.url)}/>
        <div>
         {!grouped&&<small>{r.site&&r.site!==r.domain?r.site+' · ':''}{r.domain}</small>}
         <a href={r.url} target="_blank" rel="noopener noreferrer"><span>{r.title||r.url}</span><ArrowUpRight size={14} aria-hidden/></a>
+        {summary?.restricted&&<small>信源未启用GEO学习</small>}
         {(scope!=='current'||matches.length>1)&&matches.length>0&&<small className="geo-shared">{matches.join('、')}引用</small>}
         {sample&&<small>
          {[sample.source||sample.mode,sample.learningOnly?'仅供学习':'',sample.reason,sample.headings?.join(' → ')].filter(Boolean).join(' · ')}

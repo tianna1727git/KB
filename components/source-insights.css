@@ -1,0 +1,15 @@
+.insights-settings .source-insight,
+.insights-settings .source-insight-lines {
+ display:grid;
+ min-width:0;
+ gap:12px;
+ line-height:1.7;
+ overflow-wrap:anywhere;
+}
+.insights-settings .source-insight {margin-block:12px 4px}
+.insights-settings .source-insight-lines {max-width:68ch;font-size:14px;gap:8px}
+.insights-settings .source-insight-lines :is(p,ol) {margin:0;line-height:inherit}
+.insights-settings .source-insight-lines ol {padding-inline-start:1.7em}
+.insights-settings .source-insight-lines a {text-decoration:underline;text-underline-offset:3px}
+.insights-settings .source-insight-lines li+li {margin-top:4px}
+.insights-settings .source-insight-lines .actions {display:flex;align-items:center;flex-wrap:wrap;gap:10px}

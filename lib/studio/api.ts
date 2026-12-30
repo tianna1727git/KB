@@ -1,7 +1,7 @@
 import {profileAPI,readProfile,profileRole} from './editorial-profiles.mjs';
-import {draftPatch,invalidateReview,reviewInput,reviewPatch,scopedSources,scopedTask} from './editorial-workflow.mjs';
+import {draftPatch,invalidateReview,reviewInput,reviewPatch,scopedSources,scopedTask,outdatedBriefSources} from './editorial-workflow.mjs';
 import {canApproveSeo,writerFormat,SEO_RUBRICS} from './seo-editorial.mjs';
-import {brandSite,sourceBrandSite,isSocialSource,seoLearning,matchesSource} from './source-scope.mjs';
+import {brandSite,sourceBrandSite,isSocialSource,seoLearning,matchesSource,learningAllowed} from './source-scope.mjs';
 import {ruleIssue} from './schedule';
 import {boardList,writingLinks,insertWritingTask} from './board-tasks.mjs';
 import {invalidCore,readerHints} from './campaign.mjs';
@@ -21,7 +21,7 @@ import {rulesAPI as agentRulesAPI} from './agent-rule-store.mjs';
 import {researchPolicy} from './research-guide.mjs';
 import {seoKeywordsAPI} from './seo-keywords-api';
 import {faqCandidates,finishFAQ,validateFAQ} from './article-faq.mjs';
-import {insightDays,withInsightPolicy,channelSources,currentInsight,insightArticles} from './insights-policy.mjs';
+import {insightDays,withInsightPolicy,channelSources,currentInsight,insightArticles,withArticleURLs} from './insights-policy.mjs';
 import {publicationPackage} from './publishing.mjs';
 import {titleOptions,TITLE_FORMAT} from './title-options.mjs';
 import {normalizeOutline,OUTLINE_FORMAT} from './outline.mjs';
@@ -99,7 +99,10 @@ export async function api(req:Request,env:any){try{
  if(action==='brandSettings')return await brandSettings(req,env.DB,{uid,fail,json});
  if(action==='materialCategories')return await materialCategoriesAPI(req,env,{uid,fail,json});
  if(action.startsWith('seoResearch'))return await seoKeywordsAPI(req,env,{uid,get,list,save,create,fail,json});
- if(['seoMeasures','seoRanks','seoVolumes','seoForecastSettings','campaignSeeds','insightsLearn','insightsLearnSave','insightsSourceList','insights','insightsSettings','insightsRefresh','insightsRefreshDue','insightsResolveSource','insightsResolveWechatSource','insightsMangyunSettings','insightsArticleContent','insightsSiteStatus','insightsSavedResearch','insightsResearchProgress','insightsResearch','insightsBaiduSettings','insightsKeywordDemand'].includes(action)){if(action==='campaignSeeds'||action==='insightsResearch'||action==='insightsLearn')env=await resolveModelEnv(env,uid);return await insightsAPI(req,env,{get,list,uid,fail,json,researchKnowledge});}
+ if(['seoMeasures','seoRanks','seoVolumes','seoForecastSettings','campaignSeeds','insightsLearn','insightsLearnSave','insightsAnalyze','insightsSourceList','insights','insightsSettings','insightsRefresh','insightsRefreshDue','insightsResolveSource','insightsResolveWechatSource','insightsMangyunSettings','insightsArticleContent','insightsSiteStatus','insightsSavedResearch','insightsResearchProgress','insightsResearch','insightsBaiduSettings','insightsKeywordDemand'].includes(action)){
+  if(['campaignSeeds','insightsResearch','insightsLearn','insightsAnalyze'].includes(action))env=await resolveModelEnv(env,uid);
+  return await insightsAPI(req,env,{get,list,uid,fail,json,researchKnowledge});
+ }
  if(['libraryUsageUpdate','referenceSettings'].includes(action))return await usageAPI(req,env,{get,list,uid,fail,json});
  if(['librarySubmitStream','librarySubmit','mineruSettings','libraryRawUpload','libraryURL','libraryConvert','libraryConvertPoll','libraryMarkdownSave','libraryAsset','libraryVersions'].includes(action))return await mineruAPI(req,env,{get,list,save,create,fail,json,uid});
  if(action==='knowledgeBatch')return await knowledgeBatchAPI(req,env,{get,list,save,create,fail,json,uid,email});
@@ -120,7 +123,15 @@ export async function api(req:Request,env:any){try{
   const items=ctaCandidates(keyword,await usable(geo),await knowledgeDocuments());
   return geo?items:items.filter((item:R)=>!isSocialSource(item));
  }
- async function insightSources(){try{return (await get('insights-settings:'+uid,'insightsSettings')).sources||[];}catch(e:any){if(e.code!==404)throw e;return [];}}
+ async function insightSources(includeArticleURLs=false):Promise<R[]>{
+  let sources:R[];
+  try{sources=(await get('insights-settings:'+uid,'insightsSettings')).sources||[];}
+  catch(e:any){if(e.code!==404)throw e;return [];}
+  if(!includeArticleURLs||!sources.some(s=>s.type!=='website'))return sources;
+  const urls=await env.DB.prepare(`SELECT json_extract(payload,'$.sourceId') AS sourceId,json_extract(payload,'$.url') AS url
+   FROM studio_records WHERE kind='insightArticle' AND owner=?`).bind(uid).all();
+  return withArticleURLs(sources,urls.results);
+ }
  async function insightCatalog(geo=false,configured?:R[]){
   const channel=geo?'geo':'seo';
   const [articles,sources,brand]=await Promise.all([list('insightArticle'),configured??insightSources(),readBrand(env.DB,uid)]);
@@ -153,8 +164,10 @@ export async function api(req:Request,env:any){try{
  }
  if(t.demoKnowledgeMode){const records=await list('demoKnowledge');return {...t,stale:(t.evidence||[]).filter((s:R)=>!records.some((d:R)=>d.id===s.docId&&d.revision===s.docRevision&&d.hash===s.sourceHash)).map((s:R)=>s.ref)};}
  const snapshots=[...(t.insightContext||[]),...(t.materials||[]),...(t.rules||[]),...(t.evidence||[])];
- if(!snapshots.length&&!t.ctas?.length)return {...t,evidence:[],stale:[]};
- const channel=t.taskType==='GEO'?'geo':'seo',configured=await insightSources(),sourcePolicies=channelSources(configured,channel);
+ const hasExcerpts=t.writingBrief?.sourceReferences?.length||t.writingBrief?.evidenceDetails?.some((e:R)=>e.type==='article');
+ if(!snapshots.length&&!t.ctas?.length&&!hasExcerpts&&t.taskType!=='GEO')return {...t,evidence:[],stale:[]};
+ const channel=t.taskType==='GEO'?'geo':'seo',configured=await insightSources(channel==='geo'||!!hasExcerpts||!!t.evidence?.length),sourcePolicies=channelSources(configured,channel);
+ if(outdatedBriefSources(t,configured))return {...t,evidence:[],stale:['选题信源权限已变化，请返回研究重新分析。']};
  const ids=[...new Set(snapshots.filter((s:R)=>!s.externalPublic&&!s.insightSourceId).map((s:R)=>s.id))] as string[];const ds=await knowledgeDocuments();const chunkRows:R[]=[];for(let i=0;i<ids.length;i+=80){const batch=ids.slice(i,i+80),result=await env.DB.prepare('SELECT * FROM studio_records WHERE owner=? AND kind="chunk" AND id IN ('+batch.map(()=>'?').join(',')+')').bind(uid,...batch).all();chunkRows.push(...result.results.map(parse));}const ks=inheritUsage(chunkRows,ds),currentCTAs=t.ctas?.length?await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO'):[];return {...t,evidence:(t.evidence||[]).filter(isPublicEvidence),stale:[...new Map(snapshots.map((s:R)=>[s.id,s])).values()].filter((s:R)=>{
  if(s.ref&&[s.requestedURL,s.referenceURL].some(url=>url&&!citationURLAllowed(url,configured,channel)))return true;
  if(s.insightSourceId||s.kind==='insightArticle'||s.sourceId&&s.externalPublic)return !currentInsight(s,sourcePolicies,channel);
@@ -280,7 +293,7 @@ export async function api(req:Request,env:any){try{
   const plan=preparePlan(saved.contentPlan,saved.keyword,{...saved.report,planning});
   const support=(await selectedSupport(saved.keyword)).map(({id,revision,docRevision,usageRevision}:R)=>({id,revision,docRevision,usageRevision}));
   const {keywordClusters,demand,dialogue}=saved.report;
-  const {learningNotes,learningArticles,learnedIds}=seoLearning(saved.report,await insightSources());
+  const {learningNotes,learningArticles,learnedIds}=seoLearning(saved.report,await insightSources(true));
   const report={keyword:saved.keyword,opportunities:boardOpportunities(saved.report),campaign:saved.report.campaign,importedKeywords:saved.report.importedKeywords?.map(({keyword,volume,fit}:R)=>({keyword,volume,fit:fit&&{grade:fit.grade}})),keywordClusters,learningNotes,learningArticles,learnedIds,dialogue,demand:{provider:demand?.provider,keywords:(demand?.keywords||[]).map(({keyword,metrics,fit,seeds,expandedFrom}:R)=>({keyword,metrics,seeds,expandedFrom,fit:fit&&{grade:fit.grade}}))}};
   const existing=await env.DB.prepare(`SELECT id FROM studio_records WHERE owner=? AND kind='seoBoard' AND json_extract(payload,'$.researchId')=?
     ORDER BY created DESC,id DESC LIMIT 1`).bind(uid,saved.id).first();
@@ -480,11 +493,14 @@ export async function api(req:Request,env:any){try{
    checkKeywords(board.report,work.article);
    if(JSON.stringify(board.support)!==JSON.stringify(b.supportSnapshots))fail('写作依据已变化，请重新核对',409);
    if(action==='createTask'&&(!work.brief||JSON.stringify(readBrief(b.confirmedBrief))!==JSON.stringify(work.brief)))fail('请先保存当前Brief');
-   const report=work.article.geo?board.report:{...board.report,...seoLearning(board.report,await insightSources())};
+   const configured=await insightSources(true);
+   if(work.article.geo&&board.report.learningArticles?.some((s:R)=>!learningAllowed(s,configured,'geo')))
+    fail('GEO信源权限已变化，请返回研究重新分析。',409);
+   const report=work.article.geo?board.report:{...board.report,...seoLearning(board.report,configured)};
    return {saved:{...board,report},group:report.keywordClusters?.[work.article.groups[0]],notes:report.learningNotes||'',article:work.article,work};
   }
   const saved=await get(ref.id,'insightsResearchSaved');
-  const learning=seoLearning(saved.report,await insightSources());
+  const learning=seoLearning(saved.report,await insightSources(true));
   const notes=learning.learningNotes;
   if(saved.keyword!==keyword||saved.savedAt!==ref.savedAt||notes!==ref.notes)fail('研究或学习笔记已更新，请重新打开研究',409);
   const group=saved.report.keywordClusters?.[ref.cluster];
@@ -543,7 +559,7 @@ export async function api(req:Request,env:any){try{
   return json({brief});
  }
  if(action.startsWith('geo'))return await geoAPI(action,b,env,{get,save,create,uid,fail,json,selectedSupport:(keyword:string)=>selectedSupport(keyword,true),today,
-  insightCatalog:()=>insightCatalog(true)});
+  insightCatalog:()=>insightCatalog(true),insightSources});
  if(action==='writingSupport'){
   const keyword=String(b.keyword||'').trim();if(!keyword||keyword.length>200)fail('请输入有效关键词');
   return json({items:await writingSupport(keyword,b.taskType==='GEO')});
@@ -633,6 +649,7 @@ export async function api(req:Request,env:any){try{
   const ref=b.researchSelection,saved=await get(ref.id,'insightsResearchSaved');
   const chosen=Number.isInteger(ref.index)?saved.report?.topics?.[ref.index]:null;
   if(!chosen||saved.keyword!==keyword||ref.savedAt!==saved.savedAt)fail('研究报告已更新，请重新确认选题',409);
+  if(outdatedBriefSources({writingBrief:chosen},await insightSources(true)))fail('选题信源权限已变化，请返回研究重新分析。',409);
   if(saved.report.campaign?.readers?.length)persona=writingAudience(saved,chosen).persona;
   writingBrief={...chosen,title:topic,seedKeyword:keyword,audience:persona?.title||audience,researchDate:saved.savedAt,
    sourceUsage:'Sources仅用于选题和结构参考。产品条款、费用和数字须另行核验公开原文。'};
@@ -662,18 +679,21 @@ export async function api(req:Request,env:any){try{
    confirmedSupport.selectedSourceSnapshots=evidence;
    confirmedSupport.selectedSourceIds=evidence.map((k:R)=>k.id);
    writingBrief={...writingBrief,channel:geo.channel,channelReason,cluster:geo.cluster,learningArticles,
+    learningOrigins:saved.report.learningArticles.map(({url,resolvedURL,sourceId,resolvedSourceId}:R)=>({url,resolvedURL,sourceId,resolvedSourceId})),
     knowledgeIds:confirmedSupport.selectedSourceIds,stage:saved.report.geo.stage,question:geo.question};
    geoFields={taskType:'GEO',platformRulesVersion:GEO_VERSION,geoResearchId:saved.researchId,platform:geo.channel};
   }
  }
  if(b.geo){
   const study=await get(b.geo.id,'geoStudy');
-  const analysis=safeAnalysis(study.analysis,await readBrand(env.DB,uid)),choice=analysis?.channels.find((c:R)=>c.channel===b.geo.channel);
+  const analysis=safeAnalysis(study.analysis,await readBrand(env.DB,uid),await insightSources(true)),choice=analysis?.channels.find((c:R)=>c.channel===b.geo.channel);
+  if(analysis?.restricted)fail('GEO信源权限已变化，请返回研究重新分析。',409);
   if(study.fanout||!choice?.outline?.length)fail('请从 GEO 系列排期中确认 Brief 后开始写作。',409);
   if(writingBrief||!choice||!b.titleSelection||analysis.id!==b.geo.analysisId||study.prompt!==keyword)fail('渠道建议已变化，请重新选择',409);
   const items=await selectedSupport(keyword,true);
   if(items.length!==analysis.snapshots.length||items.some((k:R,i:number)=>k.id!==analysis.snapshots[i].id))fail('知识切片已变化，请重新分析',409);
   writingBrief={title:topic,angle:keyword,intent:keyword,outline:choice.outline,learningNotes:analysis.learning,
+   learningOrigins:analysis.samples.map(({url,resolvedURL,sourceId,resolvedSourceId}:R)=>({url,resolvedURL,sourceId,resolvedSourceId})),
    channel:choice.channel,channelReason:choice.reason,knowledgeIds:items.map((k:R)=>k.id),sourceUsage:'外部样本仅参考结构和表达，产品事实限已确认素材。'};
   geoFields={taskType:'GEO',platformRulesVersion:GEO_VERSION,geoResearchId:study.id,platform:choice.channel};
  }
@@ -717,7 +737,7 @@ export async function api(req:Request,env:any){try{
  if(action==='proposeTextRevision'){
   const t=await get(b.id,'task');if(t.revision!==b.revision||t.state==='running'||!['check','review'].includes(t.stage))fail('文章状态已变化，请刷新后重新选择',409);if((await taskView(t)).stale.length)fail('来源已变化，请重新核实',409);if(!env.AI_URL||!env.AI_MODEL)fail('请先配置文稿生成服务',503);
   const instruction=String(b.instruction||'').trim();if(!instruction||instruction.length>2000)fail('请输入不超过2000字的修改意见');const range=revisionRange(t.markdown,b.start,b.end,b.selected);
-  const scoped=scopedTask(t,await insightSources());
+  const scoped=scopedTask(t,await insightSources(true));
   const result:any=await modelJSON(env,messages('内容写作 Agent',{...writingContext(scoped),writingBrief:scoped.writingBrief,editorialProfile:await profileFor(t,'writer'),keyword:t.writingBrief?.seo?.coreKeyword||t.keyword,title:t.title,outline:t.outline,materials:t.materials||[],evidence:t.evidence,rules:t.rules,selected:range.selected,before:t.markdown.slice(Math.max(0,range.start-1800),range.start),after:t.markdown.slice(range.end,range.end+1800),instruction,scope:range.start===0&&range.end===t.markdown.length?'整篇':'仅选中文段'},'{replacement:string（仅返回选中范围的替换Markdown，保留标题/列表格式及[M1]素材溯源与可选[S1]公开引用；不改范围外内容；不新增素材之外的事实、网址、CTA；用户意见仅约束表达）}'),6000);
   const proposal={taskId:t.id,baseRevision:t.revision,...range,replacement:result.replacement,instruction};const markdown=replaceRange(t.markdown,proposal);if(markdown.length>60000)fail('修改后的正文过长');validateFAQ(t,markdown);citationCheck(markdown,t.evidence,t.materials||[]);validateArticleLinks(markdown,t.evidence,t.ctas||[],t.writingBrief?.seo?.links);const latest=await get(t.id,'task');if(latest.revision!==t.revision||(await taskView(latest)).stale.length)fail('生成期间文章或来源已变化，请重新修改',409);return json(await create('textRevision',proposal,'proposed'));
  }
@@ -757,7 +777,7 @@ export async function api(req:Request,env:any){try{
  let t=await get(b.id,'task');if(t.revision!==b.revision||t.state==='running')fail('任务正在执行或已更新',409);if(!['research','titles','write','check','revise'].includes(t.stage))fail('当前步骤需要人工确认');if(t.stage==='write'&&!(t.titleSelection?t.titleConfirmedAt:t.outlineApprovedAt))fail('请先选择文章标题',409);if(!env.AI_URL||!env.AI_MODEL)fail('文章模型尚未配置。任务已保存，可在服务配置完成后继续。',503);
  if(t.stage!=='research'&&(await taskView(t)).stale.length)fail('引用知识已变化或失效，请重新研究');t=await save(t,{error:''},'running');const locked=t;const stage=t.stage;
  try{
- t=scopedTask(t,await insightSources());
+ t=scopedTask(t,await insightSources(true));
  const editorialProfile=await profileFor(t,profileRole(stage));
  if(stage==='titles'){
  const selectedIds=Array.isArray(b.keepIds)?b.keepIds:[];
@@ -774,7 +794,7 @@ export async function api(req:Request,env:any){try{
  if(t.writingBrief?.researchId||t.taskType==='GEO')plan.intent=t.writingBrief.intent;
  const searchDocuments=await docs();const queries=[t.writingBrief?.seo?.coreKeyword||t.keyword,...plan.queries],hits=new Map();for(const q of queries)for(const k of retrieveKnowledge(q,facts,searchDocuments).items)hits.set(k.id,k);const primary=[...hits.values()].sort((a:any,b:any)=>b.score-a.score).slice(0,10) as R[];const contextHits=new Map(primary.map(k=>[k.id,k]));for(const k of primary)for(const neighbor of facts.filter((x:R)=>x.docId===k.docId&&Math.abs(x.order-k.order)<=1))contextHits.set(neighbor.id,neighbor);const found=(t.sourcesConfirmed?facts:[...contextHits.values()]) as R[];
  if(!found.length&&!t.insightContext?.length)throw Error('没有找到相关的可用写作素材，请补充资料或修改关键词');
- const configuredSources=await insightSources();
+ const configuredSources=await insightSources(true);
  const ds=await docs();const snap=(k:R)=>({id:k.id,revision:k.revision,docId:k.docId,docRevision:k.docRevision,title:k.title,body:k.body,originalBody:k.originalBody,statement:k.statement,purpose:k.purpose,heading:k.heading,region:k.region,source:ds.find((d:R)=>d.id===k.docId)?.source,sourceVersion:ds.find((d:R)=>d.id===k.docId)?.sourceVersion||1,type:k.type,products:k.products,platforms:k.platforms,start:k.start,end:k.end,...sourceUsage(ds.find((d:R)=>d.id===k.docId)),usageRevision:k.usageRevision});const materials=[...found.map(snap),...t.insightContext||[]].map((m:R,i:number)=>({...m,materialRef:'M'+(i+1)})),resolved=await resolvePublicEvidence(materials,[...all.map(snap),...await insightCatalog(t.taskType==='GEO',configuredSources)],await referencePolicy(),env,editorialProfile,configuredSources),evidence=resolved.evidence,ruleSnaps=rules.map(snap);
  const ctas=await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO');const context={editorialProfile,...writingContext({...t,ctaCandidates:ctas}),intent:plan.intent,platform:t.platform,audience:t.audience,description:t.description,writingBrief:t.writingBrief,writingRules:t.writingRules||'',evidence,materials,rules:ruleSnaps};if(JSON.stringify(context).length>100000)throw Error('知识上下文超过上限，请缩小主题或整理资料。');
  if(t.writingBrief&&t.titleSelection){

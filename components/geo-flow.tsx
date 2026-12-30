@@ -69,11 +69,11 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
  const snapshots=chunks.filter(k=>ids.includes(k.id)).map(({id,revision,docRevision,usageRevision})=>({id,revision,docRevision,usageRevision}));
  const matching=analysis&&analysis.snapshots.length===snapshots.length&&analysis.snapshots.every((s:Row)=>
    snapshots.some(v=>v.id===s.id&&v.revision===s.revision&&v.docRevision===s.docRevision&&v.usageRevision===s.usageRevision));
- const valid=matching&&analysis.samples.length===urls.length&&analysis.samples.every((s:Row)=>urls.includes(s.url));
+ const valid=matching&&!analysis.restricted&&analysis.samples.length===urls.length&&analysis.samples.every((s:Row)=>urls.includes(s.url));
  const locked=!!study?.fanout?.confirmed;
  function show(result:Row){
   setStudy(result);setUrls(result.analysis?.samples.map((s:Row)=>s.url)||[]);
-  expand(!result.analysis);mark(false);
+  expand(!result.analysis||!!result.analysis.restricted);mark(false);
  }
  async function open(action:string,body:Row){
   const result=await request(action,body);
@@ -121,7 +121,7 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
     setChunks(items);setIds(ids.filter(id=>items.some((k:Row)=>k.id===id)));
    })}/>
    {!valid&&<>
-    <small>{!modelReady?'请先在设置中配置模型。':analysis?'引用或知识依据已变化，请重新分析后再规划。':'勾选 1 至 5 篇引用和至少 1 条知识切片。无法读取正文时，仅参考摘要或标题。竞品官网仅供学习。'}</small>
+    <small>{!modelReady?'请先在设置中配置模型。':analysis?.restricted?'部分信源已停用，请核对可用引用并重新分析。':analysis?'引用或知识依据已变化，请重新分析后再规划。':'勾选1至5篇引用和至少1条知识切片。无法读取正文时，仅参考摘要或标题。竞品官网仅供学习。'}</small>
     <div className="brief-actions">
      <button type="button" className="launch-primary" disabled={refreshing||!modelReady||!ids.length||!urls.length}
       onClick={()=>{
@@ -131,7 +131,7 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
         document.querySelector('.inna-main')?.scrollTo(0,0);
        });
       }}>{analysis?'重新分析引用':'分析引用'}</button>
-     {analysis&&<button type="button" onClick={()=>{
+     {analysis&&!analysis.restricted&&<button type="button" onClick={()=>{
        setIds(analysis.snapshots.map((v:Row)=>v.id));setUrls(analysis.samples.map((v:Row)=>v.url));
      }}>恢复原选择</button>}
      {!!action&&<span role="status" className="geo-working"><LoaderCircle size={16} className="geo-spin"/>{action}</span>}
@@ -140,7 +140,7 @@ export function GeoFlow({busy,draft,onSettings,request,modelReady,onBoard,dirty,
   </>}
  </div>
  {analysis&&!valid&&!locked&&!expanded&&<div className="geo-setup" role="status">引用或知识依据已变化。<button type="button" onClick={()=>expand(true)}>重新核对</button></div>}
- {analysis&&<div hidden={!locked&&!valid}>
+ {analysis&&(!analysis.restricted||locked)&&<div hidden={!locked&&!valid}>
   <GeoSeries key={study.id} study={study} chunks={chunks} modelReady={modelReady} request={request}
    blocked={refreshing} operate={operate} action={action} mark={mark} update={setStudy} onBoard={onBoard}/>
  </div>}
