@@ -239,7 +239,7 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
     </div>
     <div className="intent-metrics"><span>{useMonthly?'最高月均搜索量':'PC预估'}<b>{fmt(useMonthly?result.monthly:result.pc)}</b></span><span>预测月UV<b>{fmt(result.forecastUV)}</b></span><span>增量机会<b>{fmt(result.gain)}</b></span><span>计入关键词<b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
     <dl className="intent-info">
-      <dt>产品或服务</dt><dd>{result.match?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={result.match.url}>{seoText(product)} · {result.match.priority===0?'品牌主站':'补充站'} ↗</a>:seoText(product)||(result.excluded?'无匹配':'暂无已验证匹配')}{result.match&&!result.qualified&&'（候选）'}</dd>
+      {(product||result.match)&&<><dt>产品或服务</dt><dd>{result.match?.url?<a className="intent-official" target="_blank" rel="noopener noreferrer" href={result.match.url}>{seoText(product)} · {result.match.priority===0?'品牌主站':'补充站'} ↗</a>:seoText(product)}{result.match&&!result.qualified&&'（候选）'}</dd></>}
       <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{seoText(result.shortReason)}</dd>
     </dl>
     <details>

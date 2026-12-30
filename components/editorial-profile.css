@@ -32,8 +32,8 @@ dialog.editorial-profile::backdrop {background:rgb(37 45 41 / 25%)}
 .inna-settings .editorial-profile .profile-scroll .profile-tip {font-size:13px;margin:16px 0 8px}
 .editorial-profile .profile-scroll h3 {margin:22px 0 10px;line-height:1.5;font-size:16px}
 .editorial-profile .profile-scroll details {margin:0;border-bottom:1px solid var(--list-divider,#eee)}
-.editorial-profile .rule-row summary {display:flex;align-items:center;gap:16px;padding:16px 4px;cursor:pointer;list-style:none}
-.editorial-profile .rule-row summary::-webkit-details-marker {display:none}
+.editorial-profile .rule-row>summary {display:flex;align-items:center;gap:16px;padding:16px 4px;cursor:pointer;list-style:none}
+.editorial-profile .rule-row>summary::-webkit-details-marker {display:none}
 .editorial-profile .rule-row summary strong {min-width:5em;font-weight:600;font-size:15px;line-height:1.75}
 .editorial-profile .rule-row summary>span {line-height:1.75;color:#626262;overflow-wrap:anywhere}
 .editorial-profile .rule-row[open] summary>span {display:none}
@@ -51,6 +51,14 @@ dialog.editorial-profile::backdrop {background:rgb(37 45 41 / 25%)}
 .inna-settings .editorial-profile .rule-body textarea:focus {background:white}
 .inna-settings .editorial-profile .rule-body textarea[aria-invalid=true] {border-color:#aa3f30}
 .editorial-profile .profile-actions {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.inna-settings .editorial-profile[data-channel=seo] .rule-body textarea {
+  field-sizing:content;min-height:calc(4lh + 26px);max-height:max(180px,46dvh);
+}
+.editorial-profile .profile-scroll .rule-default {margin-top:8px;border:0}
+.editorial-profile .rule-default summary {cursor:pointer;padding-block:6px;font-size:13px}
+.inna-settings .editorial-profile .rule-default p {margin:0;padding:12px;background:var(--list-surface,#f7f7f7);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.editorial-profile[data-channel=seo] .profile-actions {flex-wrap:wrap;justify-content:flex-end}
+.editorial-profile[data-channel=seo] .profile-actions small {margin-right:auto;font-variant-numeric:tabular-nums}
 .editorial-profile .profile-legacy summary {padding:16px 4px;cursor:pointer}
 .editorial-profile .profile-legacy button {margin:10px 0 16px}
 .editorial-profile>footer {padding-block:14px;border-top:1px solid var(--border,#eee);color:#666;font-size:13px}
@@ -67,7 +75,7 @@ dialog.editorial-profile::backdrop {background:rgb(37 45 41 / 25%)}
   .editorial-profile>header {padding-block:14px 12px}
   .editorial-profile>.profile-tabs {padding-bottom:12px}
   .inna-settings .editorial-profile .profile-tabs button {padding-inline:8px}
-  .editorial-profile .rule-row summary {display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding-block:12px}
+  .editorial-profile .rule-row>summary {display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding-block:12px}
   .editorial-profile .rule-row summary>span {grid-area:2 / 1 / auto / -1}
   .editorial-profile .rule-row summary svg {grid-area:1 / 2}
   .inna-settings .editorial-profile .rule-body textarea {font-size:16px}

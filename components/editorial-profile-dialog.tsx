@@ -11,9 +11,9 @@ export const roleNames = {research:'研究策划', writer:'内容写作', checke
 export type AgentSelection = {channel:typeof channels[number], role:typeof roles[number]};
 export const descriptions = {
   seo: {
-    research:'根据读者需求和搜索数据筛选关键词，对照官网确定选题。',
-    writer:'按标题承诺和稿型组织正文，给出读者能用的方法和依据。',
-    checker:'逐项核对标题承诺、正文和证据，指出必须修改的问题。',
+    research:'结合栏目定位、目标读者和搜索意图，确定关键词、选题与稿型。',
+    writer:'根据栏目和读者需求选择专业视角，按稿型撰写与修订官网文章。',
+    checker:'按稿型核对标题承诺、事实依据和适用范围，判断文章能否解决读者的问题。',
   },
   geo: {
     research:'拆解目标提示词，分析已引用的内容，规划系列和发布渠道。',
@@ -40,11 +40,12 @@ function firstLine(text:string) {
 }
 
 function Rubrics({items}:{items:NonNullable<Profile['rubrics']>}) {
-  return <section aria-label="写作与审核共用验收标准">
+  return <section aria-label="策划、写作与审核共用验收标准">
     <h3>标题承诺清单</h3>
-    <p>同一项承诺只列一次。记录正文位置、交付内容和依据，分别保留写作自评与审核判定。</p>
+    <p>策划列出标题承诺和验收要求，写作标明正文位置与依据，审核独立核对。同一项承诺只列一次。</p>
     <p>判定为已兑现、部分兑现、缺失或证据不适用。材料不足时标注待核验。</p>
     <h3>稿型验收标准</h3>
+    <p>按本篇要解决的问题选择主稿型。同一栏目可以采用不同稿型，专属标准只核对与本文相关的内容。</p>
     {items.map(item=><details className="rule-row" key={item.genre}>
       <summary><strong>{item.genre}</strong><ChevronDown aria-hidden size={16}/></summary>
       <div className="rule-body"><b>通用标准</b><p>{item.general}</p><b>Payo专属标准</b><p>{item.brand}</p></div>
@@ -67,7 +68,7 @@ export function EditorialProfileDialog({channel,role,onClose}:AgentSelection & {
   const [legacy,setLegacy] = useState(false);
   const dirty = sections.some(key=>draft?.[key].some((text,i)=>text!==profile?.[key][i]));
   const missing = sections.find(key=>draft?.[key].some(text=>!text.trim()));
-  const rubrics = channel==='seo' && role!=='research' ? profile?.rubrics : undefined;
+  const rubrics = channel==='seo' ? profile?.rubrics : undefined;
 
   useEffect(()=>{
     dialog.current?.showModal();
@@ -117,7 +118,7 @@ export function EditorialProfileDialog({channel,role,onClose}:AgentSelection & {
       setError(e instanceof Error?e.message:'未能保存规则，请重试。');
     } finally {setSaving(false);}
   }
-  return <dialog ref={dialog} className="editorial-profile" aria-labelledby={heading}
+  return <dialog ref={dialog} className="editorial-profile" data-channel={channel} aria-labelledby={heading}
     onCancel={e=>{if(e.target===e.currentTarget&&!mayDiscard())e.preventDefault();}} onClose={e=>{if(e.target===e.currentTarget)onClose();}}>
     <header>
       <div><h2 id={heading}>{channel.toUpperCase()}{roleNames[role]}Agent</h2><p>{descriptions[channel][role]}</p></div>
@@ -131,16 +132,24 @@ export function EditorialProfileDialog({channel,role,onClose}:AgentSelection & {
     </div>
     <div className="profile-scroll" ref={scrollArea} key={tab}>
       {tab==='rubrics'?<Rubrics items={rubrics||[]}/>:<>
-        <p className="profile-tip">{tab==='general'?'展开任一项查看和编辑。修改只应用于当前Agent。':'这些规则与通用规则一起使用，补充Payo的业务和品牌要求。'}</p>
+        <p className="profile-tip">{channel==='seo'
+          ? tab==='general'?'通用规则与Payo专属规则同时生效。展开可编辑，保存后只影响当前Agent。':'根据栏目、读者、搜索意图和稿型补充通用规则。只在文章涉及相应业务时核对产品条件。'
+          : tab==='general'?'展开任一项查看和编辑。修改只应用于当前Agent。':'这些规则与通用规则一起使用，补充Payo的业务和品牌要求。'}</p>
         {dimensions.map((label,i)=><details key={label} className="rule-row">
           <summary>
             <strong>{label}{profile[tab][i]!==draft[tab][i]&&<span aria-label="已修改"> •</span>}</strong>
             <span>{firstLine(draft[tab][i])}</span><ChevronDown aria-hidden size={16}/>
           </summary>
           <div className="rule-body">
-            <textarea aria-label={layers[tab]+'：'+label} rows={5} maxLength={1200} readOnly={saving} value={draft[tab][i]}
+            <textarea aria-label={layers[tab]+'：'+label} rows={channel==='seo'?7:5} maxLength={1200} readOnly={saving} value={draft[tab][i]}
               aria-invalid={!draft[tab][i].trim()} onChange={e=>edit(tab,i,e.target.value)}/>
+            {channel==='seo'&&draft[tab][i]!==profile.defaults[tab][i]&&<details className="rule-default">
+              <summary>查看本项默认规则</summary>
+              <p>{profile.defaults[tab][i]}</p>
+            </details>}
             <div className="profile-actions"><small>{draft[tab][i].length}/1200</small>
+              {channel==='seo'&&profile[tab][i]!==draft[tab][i]&&profile[tab][i]!==profile.defaults[tab][i]&&
+                <button type="button" className="text-btn" disabled={saving} onClick={()=>edit(tab,i,profile[tab][i])}>撤销本项修改</button>}
               <button type="button" className="text-btn" disabled={saving||draft[tab][i]===profile.defaults[tab][i]} onClick={()=>edit(tab,i,profile.defaults[tab][i])}>恢复本项默认值</button>
             </div>
           </div>

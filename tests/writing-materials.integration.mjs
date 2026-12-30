@@ -50,16 +50,24 @@ assert.equal((await req('generateWritingBrief',{...briefInput,briefResearch:{...
 mock.get('https://model.test').intercept({path:'/v1/chat/completions',method:'POST'}).reply(200,async opts=>{
  const data=JSON.parse(JSON.parse(await new Response(opts.body).text()).messages[1].content);
  assert.equal(data.intent.name,'采购付款');
+ assert.equal(data.editorialTask.intent,'采购付款');
  assert.equal(data.learningNotes,briefResearch.notes);
  assert.deepEqual(data.evidence.map(k=>k.title),['支持1688跨境直采']);
- return JSON.stringify({choices:[{message:{content:JSON.stringify({title:'采购指南',intent:'如何付款',angle:'采购流程',outline:'流程'})}}]});
+ return JSON.stringify({choices:[{message:{content:JSON.stringify({title:'采购指南',section:'采购实务',genre:'操作教程',intent:'如何付款',angle:'采购流程',outline:'流程'})}}]});
 });
 const generated=await req('generateWritingBrief',briefInput);
 assert.equal(generated.status,200,JSON.stringify(generated));
 const confirmedBrief={...generated.data.brief,title:'1688采购如何付款？',outline:'采购准备\n付款步骤',requirements:'先写结论'};
+assert.equal(confirmedBrief.genre,'操作教程');
+assert.equal(confirmedBrief.section,'采购实务');
+const invalidBrief=await req('createTask',{...briefInput,confirmedBrief:{...confirmedBrief,genre:'专题文章'},titleSelection:true,topic:confirmedBrief.title});
+assert.equal(invalidBrief.status,400);
+confirmedBrief.section='跨境电商学院';
 const created=await req('createTask',{...briefInput,confirmedBrief,titleSelection:true,topic:confirmedBrief.title});
 assert.equal(created.status,200,JSON.stringify(created));
 assert.equal(created.data.writingBrief.requirements,'先写结论');
+assert.equal(created.data.writingBrief.genre,'操作教程');
+assert.equal(created.data.writingBrief.section,'跨境电商学院');
 assert.deepEqual(created.data.writingBrief.knowledgeIds,['exact']);
 modelReply({intent:'其他方向',queries:['采购']});
 const ready=await req('run',{id:created.data.id,revision:created.data.revision});

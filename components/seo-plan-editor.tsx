@@ -215,7 +215,7 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
             <span>核心词 · {seoText(core||'待填写')}</span>
             {metric?.rank&&<span>第{metric.rank}名 → {metric.target}</span>}
             {service?.url?<a href={service.url} target="_blank" rel="noopener noreferrer">{seoText(service.title)} <ArrowUpRight size={13}/></a>:
-              <span>{seoText(service?.title||'未匹配产品')}</span>}
+              service?.title?<span>{seoText(service.title)}</span>:!fit.verified&&<span>待核实选题依据</span>}
             {reader&&<span>{reader.title}</span>}
           </div>
           {source&&!needsCheck&&<small className="plan-source">{placement.url?'主页面':'相关原文'} · {pageType(source.url)} · <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title===a.title?'查看原文':seoText(source.title)} <ArrowUpRight size={13}/></a></small>}

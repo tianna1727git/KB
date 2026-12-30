@@ -1,5 +1,6 @@
 'use client';
-import {useEffect,useState,useRef} from 'react';
+import {useEffect,useId,useState,useRef} from 'react';
+import {editorialTask,seoGenres} from '../lib/studio/seo-editorial-task.mjs';
 import {ChevronDown,ChevronRight,LoaderCircle,ArrowLeft,Check,RotateCcw} from 'lucide-react';
 import {reviewEvents,parseReviewId} from '../lib/studio/seo-review.mjs';
 import {SeoReview} from './seo-review';
@@ -19,6 +20,26 @@ type Props={calendarTarget?:{board:string;item?:string};onOpenTask?:(id:string)=
  stop:React.MutableRefObject<boolean>;initial?:Board;request:(key:string,body:Row)=>Promise<Row>;onTask:(t:Row)=>void;modelReady:boolean;busy:(v:string)=>void;dirty:(v:boolean)=>void};
 const fields=[['title','文章标题',200],['intent','搜索意图',300],['angle','核心问题',500],['secondaryKeywords','次级关键词',400],['outline','文章结构',1800],['brand','品牌切入点',500],['requirements','补充要求',800]] as const;
 const views=['任务','日历','复盘'];
+function SeoBriefFocus({brief,reader,locked,change}:{brief:Record<string,string>;reader:string;locked:boolean;change:(part:Record<string,string>)=>void}){
+ const list=useId(),focus=editorialTask({writingBrief:brief,audience:reader});
+ return <div className="sb-focus">
+  <div className="sb-grid">
+   <label>发布栏目（可选）
+    <input list={list} readOnly={locked} maxLength={50} value={brief.section||''} placeholder="选择或输入栏目名称" onChange={e=>change({section:e.target.value})}/>
+    <datalist id={list}>{['跨境电商学院','博客 · 跨境趋势','博客 · 引领者观','博客 · 外汇前瞻','博客 · 跨境收付','产品指南','客户案例'].map(name=><option key={name} value={name}/>)}</datalist>
+   </label>
+   <label>主稿型<span className="launch-select">
+    <select disabled={locked} value={brief.genre||''} onChange={e=>change({genre:e.target.value})}>
+     <option value="">按搜索意图匹配</option>{seoGenres.map(genre=><option key={genre}>{genre}</option>)}
+    </select><ChevronDown size={16} aria-hidden="true"/>
+   </span></label>
+  </div>
+  <dl aria-live="polite">
+   <dt>专业视角</dt><dd>{focus.perspective}</dd>
+   <dt>验收重点</dt><dd>{focus.suggestedGenre&&<strong>建议稿型：{focus.suggestedGenre}。 </strong>}{focus.acceptance}</dd>
+  </dl>
+ </div>;
+}
 const scrollTop=()=>document.querySelector('.inna-main')?.scrollTo(0,0);
 const stateFor=(w:Work,t?:Row)=>w.published?'已发布':(w.date&&w.date<today()?'已逾期 · ':'')+
  (t?.status||(w.brief?'Brief待确认':'待生成Brief'));
@@ -343,7 +364,9 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
        {w.url&&<a href={topic?publishedURL(w.url):official(w.url)} target="_blank" rel="noopener noreferrer">查看原文↗</a>}
        {pendingBrief.includes(w)&&<button disabled={!modelReady||!!validation} onClick={()=>run('准备生成…',()=>batch([w]))}>{failed.includes(id)?'重试':geo?'生成Brief':w.mode==='优化'?'生成优化Brief':'生成新稿Brief'}</button>}</div>
       {w.brief&&<details open={focus===id}><summary>{(t||w.published?'查看':'编辑')+(geo?'':w.mode==='优化'?'优化':'新稿')+'Brief'}<ChevronDown size={16}/></summary>
-       <div className="sb-stack">{fields.map(([key,label,max])=><label key={key}>{!geo&&w.mode==='优化'&&key==='outline'?'原页调整清单':geo&&key==='intent'?'读者意图':geo&&key==='secondaryKeywords'?'相关概念':label}
+       <div className="sb-stack">
+        {!geo&&<SeoBriefFocus brief={w.brief} reader={reader?.title||b.audience} locked={!!t||!!w.published} change={part=>patch(w,{brief:{...w.brief,...part}})}/>}
+        {fields.map(([key,label,max])=><label key={key}>{!geo&&key==='brand'?'品牌切入点（可选）':!geo&&w.mode==='优化'&&key==='outline'?'原页调整清单':geo&&key==='intent'?'读者意图':geo&&key==='secondaryKeywords'?'相关概念':label}
         <textarea readOnly={!!t||!!w.published} rows={key==='outline'?6:2} value={w.brief![key]||''} maxLength={max} onChange={e=>patch(w,{brief:{...w.brief,[key]:e.target.value}})}/></label>)}
         <div className="sb-line"><button disabled={!changed} onClick={()=>run('正在保存…',async()=>{await save()})}>保存修改</button>
         {!t&&!w.published&&<button disabled={!modelReady} className="launch-primary" onClick={()=>run('正在创建写作任务…',()=>write(w))}>确认并开始写作</button>}</div>
