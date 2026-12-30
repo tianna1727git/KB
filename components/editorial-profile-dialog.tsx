@@ -2,7 +2,9 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {ChevronDown, X} from 'lucide-react';
 import {KnowledgeAgentDialog} from './knowledge-agent-dialog';
+import {QualityBands} from './editorial-audit';
 import {DIMENSIONS as dimensions} from '../lib/studio/editorial-defaults.mjs';
+import {SEO_QUALITY} from '../lib/studio/seo-quality.mjs';
 import './editorial-profile.css';
 
 export const channels = ['seo', 'geo'] as const;
@@ -12,8 +14,8 @@ export type AgentSelection = {channel:typeof channels[number], role:typeof roles
 export const descriptions = {
   seo: {
     research:'结合栏目定位、目标读者和搜索意图，确定关键词、选题与稿型。',
-    writer:'根据栏目和读者需求选择专业视角，按稿型撰写与修订官网文章。',
-    checker:'按稿型核对标题承诺、事实依据和适用范围，判断文章能否解决读者的问题。',
+    writer:'根据栏目和读者需求撰写官网文章，交稿前按八项标准自检并修正。',
+    checker:'独立评估文章质量，逐项说明得分依据，核对标题承诺、稿型与合规要求。',
   },
   geo: {
     research:'拆解目标提示词，分析已引用的内容，规划系列和发布渠道。',
@@ -41,6 +43,20 @@ function firstLine(text:string) {
 
 function Rubrics({items}:{items:NonNullable<Profile['rubrics']>}) {
   return <section aria-label="策划、写作与审核共用验收标准">
+    <h3>SEO 内容质量评分</h3>
+    <p>写作 Agent 逐项自检并修正。审核 Agent 独立阅读本版文稿，给出各项得分和依据。</p>
+    <details className="rule-row">
+      <summary><strong>评分标准与分值</strong><span>八项 · 100 分</span><ChevronDown aria-hidden size={16}/></summary>
+      <dl className="audit-list">
+        {SEO_QUALITY.map(({id,name,max,criteria})=><div key={id}>
+          <dt>{name}</dt><dd><b>{max} 分</b><span>{criteria}</span></dd>
+        </div>)}
+      </dl>
+    </details>
+    <details className="rule-row">
+      <summary><strong>分数与审核结果</strong><ChevronDown aria-hidden size={16}/></summary>
+      <QualityBands/>
+    </details>
     <h3>标题承诺清单</h3>
     <p>策划列出标题承诺和验收要求，写作标明正文位置与依据，审核独立核对。同一项承诺只列一次。</p>
     <p>判定为已兑现、部分兑现、缺失或证据不适用。材料不足时标注待核验。</p>

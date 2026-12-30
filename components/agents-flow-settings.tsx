@@ -9,7 +9,7 @@ import publisherSource from '../lib/studio/publishing.mjs?raw';
 type Agent={id:string,name:string,role:string,tools:string[]};
 type Props={agents:Agent[],config:Record<string,any>,onNavigate:(view:string)=>void,onSettings:()=>void};
 const tools={
-  seo:{research:['关键词簇','搜索意图','官网核对'],writer:['标题承诺','稿型标准','正文与摘要'],checker:['证据核验','质量检查','修改建议']},
+  seo:{research:['关键词簇','搜索意图','官网核对'],writer:['标题承诺','八维自检','交稿前修正'],checker:['独立评分','证据核验','合规检查']},
   geo:{research:['问题拆解','引用分析','系列规划'],writer:['独立答案','品牌提及','渠道规范'],checker:['问题覆盖','事实核验','渠道适配']},
 };
 const flows=[

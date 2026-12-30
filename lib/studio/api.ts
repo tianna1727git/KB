@@ -1,6 +1,7 @@
 import {profileAPI,readProfile,profileRole} from './editorial-profiles.mjs';
 import {editorialTask,seoGenres} from './seo-editorial-task.mjs';
 import {draftPatch,invalidateReview,reviewInput,reviewPatch,scopedSources,scopedTask,outdatedBriefSources} from './editorial-workflow.mjs';
+import {QUALITY_VERSION} from './seo-quality.mjs';
 import {canApproveSeo,writerFormat,SEO_RUBRICS} from './seo-editorial.mjs';
 import {brandSite,sourceBrandSite,isSocialSource,seoLearning,matchesSource,learningAllowed} from './source-scope.mjs';
 import {ruleIssue} from './schedule';
@@ -21,7 +22,8 @@ import {importManifestEntry} from './sharepoint-manifest.mjs';
 import {rulesAPI as agentRulesAPI} from './agent-rule-store.mjs';
 import {researchPolicy} from './research-guide.mjs';
 import {seoKeywordsAPI} from './seo-keywords-api';
-import {faqCandidates,finishFAQ,validateFAQ} from './article-faq.mjs';
+import {deliverWriting,writerContext,seoQuestionFormat} from './writer-delivery.mjs';
+import {faqCandidates,validateFAQ} from './article-faq.mjs';
 import {insightDays,withInsightPolicy,channelSources,currentInsight,insightArticles,withArticleURLs} from './insights-policy.mjs';
 import {publicationPackage} from './publishing.mjs';
 import {titleOptions,TITLE_FORMAT} from './title-options.mjs';
@@ -33,8 +35,8 @@ import {SEO_RULES,GEO_VERSION,reviewFormat,writingContext,CONTENT_PLATFORMS} fro
 import {executionPlan,briefInstructions,writingReferences} from './seo-execution.mjs';
 import {hasReviewData} from './seo-review.mjs';
 import {boardOpportunities} from './seo-measures.mjs';
-import {ctaCandidates,appendCTAs,validateArticleLinks} from './content-cta.mjs';
-import {articleHTML,articleMarkdown,stripReferences} from './article-output.mjs';
+import {ctaCandidates,validateArticleLinks} from './content-cta.mjs';
+import {articleHTML,articleMarkdown} from './article-output.mjs';
 import {matchInsights} from './insights.mjs';
 import {resolvePublicEvidence,citationURLAllowed} from './public-evidence.mjs';
 import {usageAPI} from './usage-api.mjs';
@@ -161,7 +163,7 @@ export async function api(req:Request,env:any){try{
  ]);if(results[0].meta.changes!==1)fail('任务已变化，请刷新',409);return get(t.id);}
  async function taskView(t:R){
  if(t.stage==='review'&&t.seoReview&&t.taskType!=='GEO'){
-   t={...t,seoReviewOutdated:t.seoReview.profileRevision!==(await profileFor(t,'checker')).revision};
+   t={...t,seoReviewOutdated:t.seoReview.quality?.version!==QUALITY_VERSION||t.seoReview.profileRevision!==(await profileFor(t,'checker')).revision};
  }
  if(t.demoKnowledgeMode){const records=await list('demoKnowledge');return {...t,stale:(t.evidence||[]).filter((s:R)=>!records.some((d:R)=>d.id===s.docId&&d.revision===s.docRevision&&d.hash===s.sourceHash)).map((s:R)=>s.ref)};}
  const snapshots=[...(t.insightContext||[]),...(t.materials||[]),...(t.rules||[]),...(t.evidence||[])];
@@ -744,7 +746,7 @@ export async function api(req:Request,env:any){try{
   const t=await get(b.id,'task');if(t.revision!==b.revision||t.state==='running'||!['check','review'].includes(t.stage))fail('文章状态已变化，请刷新后重新选择',409);if((await taskView(t)).stale.length)fail('来源已变化，请重新核实',409);if(!env.AI_URL||!env.AI_MODEL)fail('请先配置文稿生成服务',503);
   const instruction=String(b.instruction||'').trim();if(!instruction||instruction.length>2000)fail('请输入不超过2000字的修改意见');const range=revisionRange(t.markdown,b.start,b.end,b.selected);
   const scoped=scopedTask(t,await insightSources(true));
-  const result:any=await modelJSON(env,messages('内容写作 Agent',{...writingContext(scoped),writingBrief:scoped.writingBrief,editorialProfile:await profileFor(t,'writer'),keyword:t.writingBrief?.seo?.coreKeyword||t.keyword,title:t.title,outline:t.outline,materials:t.materials||[],evidence:t.evidence,rules:t.rules,selected:range.selected,before:t.markdown.slice(Math.max(0,range.start-1800),range.start),after:t.markdown.slice(range.end,range.end+1800),instruction,scope:range.start===0&&range.end===t.markdown.length?'整篇':'仅选中文段'},'{replacement:string（仅返回选中范围的替换Markdown，保留标题/列表格式及[M1]素材溯源与可选[S1]公开引用；不改范围外内容；不新增素材之外的事实、网址、CTA；用户意见仅约束表达）}'),6000);
+  const result:any=await modelJSON(env,messages('内容写作 Agent',{...writingContext(scoped,'edit'),writingBrief:scoped.writingBrief,editorialProfile:await profileFor(t,'writer'),keyword:t.writingBrief?.seo?.coreKeyword||t.keyword,title:t.title,outline:t.outline,materials:t.materials||[],evidence:t.evidence,rules:t.rules,selected:range.selected,before:t.markdown.slice(Math.max(0,range.start-1800),range.start),after:t.markdown.slice(range.end,range.end+1800),instruction,scope:range.start===0&&range.end===t.markdown.length?'整篇':'仅选中文段'},'{replacement:string（仅返回选中范围的替换Markdown，保留标题/列表格式及[M1]素材溯源与可选[S1]公开引用；不改范围外内容；不新增素材之外的事实、网址、CTA；用户意见仅约束表达）}'),6000);
   const proposal={taskId:t.id,baseRevision:t.revision,...range,replacement:result.replacement,instruction};const markdown=replaceRange(t.markdown,proposal);if(markdown.length>60000)fail('修改后的正文过长');validateFAQ(t,markdown);citationCheck(markdown,t.evidence,t.materials||[]);validateArticleLinks(markdown,t.evidence,t.ctas||[],t.writingBrief?.seo?.links);const latest=await get(t.id,'task');if(latest.revision!==t.revision||(await taskView(latest)).stale.length)fail('生成期间文章或来源已变化，请重新修改',409);return json(await create('textRevision',proposal,'proposed'));
  }
  if(action==='applyTextRevision'){
@@ -801,30 +803,34 @@ export async function api(req:Request,env:any){try{
  const searchDocuments=await docs();const queries=[t.writingBrief?.seo?.coreKeyword||t.keyword,...plan.queries],hits=new Map();for(const q of queries)for(const k of retrieveKnowledge(q,facts,searchDocuments).items)hits.set(k.id,k);const primary=[...hits.values()].sort((a:any,b:any)=>b.score-a.score).slice(0,10) as R[];const contextHits=new Map(primary.map(k=>[k.id,k]));for(const k of primary)for(const neighbor of facts.filter((x:R)=>x.docId===k.docId&&Math.abs(x.order-k.order)<=1))contextHits.set(neighbor.id,neighbor);const found=(t.sourcesConfirmed?facts:[...contextHits.values()]) as R[];
  if(!found.length&&!t.insightContext?.length)throw Error('没有找到相关的可用写作素材，请补充资料或修改关键词');
  const configuredSources=await insightSources(true);
- const ds=await docs();const snap=(k:R)=>({id:k.id,revision:k.revision,docId:k.docId,docRevision:k.docRevision,title:k.title,body:k.body,originalBody:k.originalBody,statement:k.statement,purpose:k.purpose,heading:k.heading,region:k.region,source:ds.find((d:R)=>d.id===k.docId)?.source,sourceVersion:ds.find((d:R)=>d.id===k.docId)?.sourceVersion||1,type:k.type,products:k.products,platforms:k.platforms,start:k.start,end:k.end,...sourceUsage(ds.find((d:R)=>d.id===k.docId)),usageRevision:k.usageRevision});const materials=[...found.map(snap),...t.insightContext||[]].map((m:R,i:number)=>({...m,materialRef:'M'+(i+1)})),resolved=await resolvePublicEvidence(materials,[...all.map(snap),...await insightCatalog(t.taskType==='GEO',configuredSources)],await referencePolicy(),env,editorialProfile,configuredSources),evidence=resolved.evidence,ruleSnaps=rules.map(snap);
+ const ds=await docs();const snap=(k:R)=>({id:k.id,revision:k.revision,docId:k.docId,docRevision:k.docRevision,title:k.title,body:k.body,originalBody:k.originalBody,statement:k.statement,purpose:k.purpose,heading:k.heading,region:k.region,source:ds.find((d:R)=>d.id===k.docId)?.source,sourceVersion:ds.find((d:R)=>d.id===k.docId)?.sourceVersion||1,type:k.type,products:k.products,platforms:k.platforms,start:k.start,end:k.end,usageScope:k.usageScope,canCite:k.canCite,referenceURL:k.referenceURL,usageRevision:k.usageRevision});const materials=[...found.map(snap),...t.insightContext||[]].map((m:R,i:number)=>({...m,materialRef:'M'+(i+1)})),resolved=await resolvePublicEvidence(materials,[...all.map(snap),...await insightCatalog(t.taskType==='GEO',configuredSources)],await referencePolicy(),env,editorialProfile,configuredSources),evidence=resolved.evidence,ruleSnaps=rules.map(snap);
  const ctas=await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO');const context={editorialProfile,...writingContext({...t,ctaCandidates:ctas}),intent:plan.intent,platform:t.platform,audience:t.audience,description:t.description,writingBrief:t.writingBrief,writingRules:t.writingRules||'',evidence,materials,rules:ruleSnaps};if(JSON.stringify(context).length>100000)throw Error('知识上下文超过上限，请缩小主题或整理资料。');
  if(t.writingBrief&&t.titleSelection){
  const title=t.writingBrief.title;
- await save(t,{intent:plan.intent,queries,evidence,materials,referencePolicy:await referencePolicy(),omittedMaterials:resolved.omitted,referenceMappings:resolved.mappings,rules:ruleSnaps,ctaCandidates:ctas,title,selectedTitle:{title,angle:t.writingBrief.angle},titleConfirmedAt:now(),outline:(t.writingBrief.outline||[]).join('\n'),stage:'write',events:[...t.events,{name:'交付写作Brief',agent:'research',time:now(),detail:title}]},'waiting');
+ await save(t,{intent:plan.intent,queries,evidence,materials,referencePolicy:await referencePolicy(),omittedMaterials:resolved.omitted,referenceMappings:resolved.mappings,referenceDiagnostics:'diagnostics' in resolved?resolved.diagnostics:null,rules:ruleSnaps,ctaCandidates:ctas,title,selectedTitle:{title,angle:t.writingBrief.angle},titleConfirmedAt:now(),outline:(t.writingBrief.outline||[]).join('\n'),stage:'write',events:[...t.events,{name:'交付写作Brief',agent:'research',time:now(),detail:title}]},'waiting');
  }else if(t.titleSelection){
  const options=titleOptions(await modelJSON(env,messages('研究策划 Agent',{...context,keyword:t.writingBrief?.seo?.coreKeyword||t.keyword,topic:t.topic},TITLE_FORMAT),1800),materials);
- await save(t,{intent:plan.intent,ctaCandidates:ctas,queries,evidence,materials,referencePolicy:await referencePolicy(),omittedMaterials:resolved.omitted,referenceMappings:resolved.mappings,rules:ruleSnaps,outline:'',missing:[],titleOptions:options,stage:'titles',events:[...t.events,{name:'组织素材',agent:'research',state:'complete',time:now(),detail:materials.length+'条素材，推荐3个标题'}]},'waiting');
+ await save(t,{intent:plan.intent,ctaCandidates:ctas,queries,evidence,materials,referencePolicy:await referencePolicy(),omittedMaterials:resolved.omitted,referenceMappings:resolved.mappings,referenceDiagnostics:'diagnostics' in resolved?resolved.diagnostics:null,rules:ruleSnaps,outline:'',missing:[],titleOptions:options,stage:'titles',events:[...t.events,{name:'组织素材',agent:'research',state:'complete',time:now(),detail:materials.length+'条素材，推荐3个标题'}]},'waiting');
  }else{
  const outline=normalizeOutline(await modelJSON(env,messages('研究策划 Agent',context,OUTLINE_FORMAT),3000),t.keyword);citationCheck(outline.outline,evidence,materials);
- await save(t,{title:outline.title.slice(0,200),intent:plan.intent,ctaCandidates:ctas,queries,evidence,materials,referencePolicy:await referencePolicy(),omittedMaterials:resolved.omitted,referenceMappings:resolved.mappings,rules:ruleSnaps,outline:outline.outline,missing:outline.missing.slice(0,30),stage:'outline',events:[...t.events,{name:'研究策划',agent:'research',state:'complete',time:now(),detail:queries.length+'个检索问题，'+evidence.length+'条证据'}]},'waiting');
+ await save(t,{title:outline.title.slice(0,200),intent:plan.intent,ctaCandidates:ctas,queries,evidence,materials,referencePolicy:await referencePolicy(),omittedMaterials:resolved.omitted,referenceMappings:resolved.mappings,referenceDiagnostics:'diagnostics' in resolved?resolved.diagnostics:null,rules:ruleSnaps,outline:outline.outline,missing:outline.missing.slice(0,30),stage:'outline',events:[...t.events,{name:'研究策划',agent:'research',state:'complete',time:now(),detail:queries.length+'个检索问题，'+evidence.length+'条证据'}]},'waiting');
  }
  }else if(stage==='write'||stage==='revise'){
  if(stage==='revise'&&t.round>=2)throw Error('已达到两轮修改上限，请人工处理剩余问题');
- t={...t,...await prepareFAQ(t)};const ctas=await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO');const data={editorialProfile,...writingContext({...t,ctaCandidates:ctas}),keyword:t.writingBrief?.seo?.coreKeyword||t.keyword,selectedTitle:t.selectedTitle,title:t.title,platform:t.platform,audience:t.audience,description:t.description,writingBrief:t.writingBrief,writingRules:t.writingRules||'',outline:t.outline,materials:t.materials||[],evidence:t.evidence,rules:t.rules,...(stage==='revise'?{draft:t.markdown,issues:t.issues,...(t.taskType==='GEO'?{}:{priorReview:t.seoReview}),missing:[...t.missing||[],...(t.taskType==='GEO'?t.geoMissing:t.seoMissing)||[]]}:{})};
+ t={...t,...await prepareFAQ(t)};const ctas=await getCTACandidates(t.writingBrief?.seo?.coreKeyword||t.keyword,t.taskType==='GEO');const data={editorialProfile,...writerContext(t),...writingContext({...t,ctaCandidates:ctas}),keyword:t.writingBrief?.seo?.coreKeyword||t.keyword,selectedTitle:t.selectedTitle,title:t.title,platform:t.platform,audience:t.audience,description:t.description,writingBrief:t.writingBrief,writingRules:t.writingRules||'',outline:t.outline,materials:t.materials||[],evidence:t.evidence,rules:t.rules,...(stage==='revise'?{draft:t.markdown,issues:t.issues,...(t.taskType==='GEO'?{}:{priorReview:t.seoReview}),missing:[...t.missing||[],...(t.taskType==='GEO'?t.geoMissing:t.seoMissing)||[]]}:{})};
  const format='{title:string（保持selectedTitle.title原文）,markdown:string（以selectedTitle.title作为H1，依据materials组织结构与写作；不编造事实、数字或网址；关键政策、标准、产品规则和数字用已核验的权威/官方evidence加[S#]引用，没有适用来源时把缺口列入missing）,seoTitle:string,metaDescription:string,slug:string,secondaryKeywords:string[],faq:[{question:string,answer:string}（3–5条，只依据正文已核实事实与来源，必要时保留[S#]）],ctaIds:string[]（最多2个，来自ctaCandidates；正文不自行写CTA链接）,ctaPlacements:[{id:string,afterHeading:string（已有H2或H3标题原文，不含#；空为结尾）}],missing:string[]}';
- const output:any=await modelJSON(env,messages('内容写作 Agent',data,t.taskType==='GEO'?format:
-  format.replace('3–5条','0–5条，正文充分时返回空数组')+writerFormat({payo:true})),t.taskType==='GEO'?6500:8500);
- if(typeof output.title!=='string'||typeof output.markdown!=='string'||!output.markdown.trim()||output.markdown.length>60000||!Array.isArray(output.missing))throw Error('正文格式无效');citationCheck(output.markdown,t.evidence,t.materials||[]);const article=appendCTAs(stripReferences(output.markdown),output.ctaIds||[],ctas,Date.now(),output.ctaPlacements||[]);const faq=finishFAQ(article,t,output);citationCheck(article.markdown,t.evidence,t.materials||[]);validateArticleLinks(article.markdown,t.evidence,article.ctas,t.writingBrief?.seo?.links);await create('history',{taskId:t.id,markdown:t.markdown,evidence:t.evidence},'saved');await save(t,draftPatch(t,output,{...Object.fromEntries(['title','seoTitle','metaDescription','slug','missing'].map(k=>[k,output[k]])),...(t.selectedTitle?{title:t.selectedTitle.title}:{}),...(t.writingBrief?.seo?{seoTitle:t.selectedTitle?.title||output.title}:{}),markdown:article.markdown,materials:t.materials,...faq,ctas:article.ctas,secondaryKeywords:Array.isArray(output.secondaryKeywords)?output.secondaryKeywords.filter((v:any)=>typeof v==='string').slice(0,12):[],draftVersion:(t.draftVersion||0)+1,stage:'check',round:stage==='revise'?t.round+1:t.round,events:[...t.events,{name:stage==='revise'?'按意见修改':'文章起草',agent:'writer',state:'complete',time:now()}]},editorialProfile),'waiting');
+ const contract=t.taskType==='GEO'?format:format.replace('3–5条',seoQuestionFormat)+writerFormat({payo:true});
+ const initial=await modelJSON(env,messages('内容写作 Agent',data,contract),t.taskType==='GEO'?6500:10000);
+ const {draft,output,detail}=await deliverWriting(t,initial,ctas,(correction:R)=>modelJSON(env,
+   messages('内容写作 Agent',{...data,correction},contract+
+    '本次为交稿前最后一次修正。以 correction.draft 为初稿，逐项处理 correction.fixes，保留标题、已核实的依据与必要条件，重新提交完整稿件和本版自检。无法核实的事项列入 missing，不得补造。'),10000));
+ await create('history',{taskId:t.id,markdown:t.markdown,evidence:t.evidence},'saved');
+ await save(t,draftPatch(t,output,{...draft,draftVersion:(t.draftVersion||0)+1,stage:'check',round:stage==='revise'?t.round+1:t.round,events:[...t.events,{name:stage==='revise'?'按意见修改':'文章起草',agent:'writer',state:'complete',time:now(),detail}]},editorialProfile),'waiting');
  await captureDraft(await get(t.id));
  }else{
  citationCheck(t.markdown,t.evidence,t.materials||[]);
  const output:any=await modelJSON(env,messages('内容检查 Agent',
-  {...writingContext(t),...reviewInput(t),editorialProfile},reviewFormat(t)),t.taskType==='GEO'?4000:7500);
+  {...writingContext(t),...reviewInput(t),editorialProfile},reviewFormat(t)),t.taskType==='GEO'?4000:9000);
  await save(t,{...reviewPatch(t,output,editorialProfile),handoff:null,
   events:[...t.events,{name:'内容审核',agent:'checker',state:'complete',time:now()}]},'waiting');}
  const latest=await get(t.id);if((await taskView(latest)).stale.length)await save(latest,{error:'执行期间引用知识已变化，请重新研究'},'failed');

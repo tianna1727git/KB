@@ -1,3 +1,4 @@
+import {qualityFixture} from './editorial-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -26,7 +27,7 @@ function feedback() {
     summary:'完成复算，核对步骤可操作。',missing:[],issues:[],
     editorial:{
       draftVersion:1,genre:'成本测算',genrePassed:true,genreReview:'复算1500−1480＝20，未将差额归因于手续费。',
-      factsVerified:true,specialReview:false,
+      factsVerified:true,specialReview:false,quality:qualityFixture(),
       dimensions:['专业性','深度','可读性','合规性'].map(name=>({name,status:'符合',reason:'已核实假设、算例和操作边界。'})),
       promises:task.editorial.promises.map(p=>({...p,reason:'核对原文与算例。'})),rechecks:[]
     }
