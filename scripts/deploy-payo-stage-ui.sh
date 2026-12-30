@@ -28,14 +28,22 @@ case "$source_ref" in
   codex/payo-seo-editorial-agents-20261229) ;;
   *) echo 'Not an approved Payo Stage branch.' >&2; exit 1 ;;
 esac
-git fetch origin "$source_ref"
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  # The pinned installer can already have fetched the exact release. Do not
+  # require a second connection (or an SSH key) in that case.
+  if [[ "$(git rev-parse --verify -q FETCH_HEAD || true)" != "$target" ]]; then
+    git fetch --no-tags origin "$source_ref" || git fetch --no-tags https://github.com/tianna1727git/KB.git "$source_ref"
+  fi
+else
+  git fetch origin "$source_ref"
+fi
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  reviewed_app=28f43b462656c20c511276687bbe0e81dbaed797
+  reviewed_app=a1d806c3fe9f93044cf76f2f60c22e0ec4bccb67
   git merge-base --is-ancestor "$reviewed_app" "$target"
   git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
-    echo 'App files differ from the verified Sources release; stopped.' >&2; exit 1
+    echo 'App files differ from the verified score and multi-source release; stopped.' >&2; exit 1
   }
 fi
 # Permit the server's local pnpm settings only when the feature has not changed
@@ -45,7 +53,10 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 77e45704bd16d27df6a08a5412211f49d6814b92 ||
+[[ "$previous" == 6a8a59b216c547c95eea0b8f09fd7d3ade102f09 ||
+   "$previous" == 0473506ef1cf8b23fdd52788b96b7eeb3f35a723 ||
+   "$previous" == a1d806c3fe9f93044cf76f2f60c22e0ec4bccb67 ||
+   "$previous" == 77e45704bd16d27df6a08a5412211f49d6814b92 ||
    "$previous" == 28f43b462656c20c511276687bbe0e81dbaed797 ||
    "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
    "$previous" == b148ebfd0d427f8c9f601936573d77c20d02e7d7 ||
@@ -119,9 +130,11 @@ ln -s "$repo/node_modules" "$build_dir/node_modules"
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
   (
     cd "$build_dir"
-    node --test tests/seo-source-scope.test.mjs tests/insights-policy.test.mjs tests/geo-reader.test.mjs
+    node --experimental-strip-types --test tests/seo-source-scope.test.mjs tests/insights-policy.test.mjs tests/geo-reader.test.mjs \
+      tests/intent-ranking.test.mjs tests/intent-score.test.mjs tests/seo-nonpayment.test.mjs
     node tests/insights-collection.integration.mjs
     node tests/insights-channels.integration.mjs
+    node tests/official-site.integration.mjs
   )
 fi
 (cd "$build_dir" && npm run typecheck && npm run build)
@@ -131,16 +144,20 @@ test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
 # Check generated assets, not merely the source checkout. A 401 by itself
 # cannot distinguish a new route from an old worker behind the gateway.
 python3 - "$build_dir/dist" "$source_ref" <<'PY'
-import sys
+import re, sys
 from pathlib import Path
 for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1', 'source-settings-fields', 'source-summary', 'brandSites']),
                         ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1', 'citationPriority', 'smo', 'brandSites'])]:
     if sys.argv[2] == 'codex/payo-seo-editorial-agents-20261229':
-        markers += ['insightsAnalyze', 'source-preview']
-        markers += ['source-mode', 'source-insight-lines'] if folder == 'client' else ['sourceAttribute', 'insightUsage']
+        markers += ['insightsAnalyze', 'source-preview', 'suggestedGenre', 'seo-browser']
+        markers += (['source-mode', 'source-insight-lines', 'sb-focus', 'rule-default',
+                     'intent-score-panel', 'trafficPeak', 'source-choice-list'] if folder == 'client'
+                    else ['sourceAttribute', 'insightUsage', 'editorialTask', 'getAll(sourceId)'])
     missing = set(markers)
     for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
         data = asset.read_bytes()
+        if 'getAll(sourceId)' in missing and re.search(rb"""\.getAll\(\s*(['"`])sourceId\1\s*\)""", data):
+            missing.discard('getAll(sourceId)')
         missing = {m for m in missing if m.encode() not in data}
         if not missing:
             break
@@ -180,5 +197,8 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
-echo 'Check Settings > Sources for the shared library, SEO/GEO/SMO permissions and writing insights at https://stage.tianna.net.cn/'
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  echo "Payo SEO verified: score details and multi-source search | app $reviewed_app"
+  echo 'Check SEO > Search intent at https://stage.tianna.net.cn/'
+fi
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
