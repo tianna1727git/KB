@@ -32,7 +32,7 @@ git fetch origin "$source_ref"
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  reviewed_app=e141a400093c8274dea0efe751e2988e0d457ca0
+  reviewed_app=07c472fd1e569783a0911fdc79077f78c185c7ab
   git merge-base --is-ancestor "$reviewed_app" "$target"
   git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
     echo 'App files differ from the verified editorial release; stopped.' >&2; exit 1
@@ -46,6 +46,8 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
 }
 previous=$(git rev-parse HEAD)
 [[ "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
+   "$previous" == b148ebfd0d427f8c9f601936573d77c20d02e7d7 ||
+   "$previous" == 07c472fd1e569783a0911fdc79077f78c185c7ab ||
    "$previous" == 5f758a505719e80c82a7781798b78bfc93bbcd34 ||
    "$previous" == e141a400093c8274dea0efe751e2988e0d457ca0 ||
    "$previous" == 1b18e4a4638659a05eb4e22297ccdc8db01cbb15 ||
@@ -125,8 +127,8 @@ test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
 python3 - "$build_dir/dist" <<'PY'
 import sys
 from pathlib import Path
-for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1', 'source-settings-fields']),
-                        ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1', 'citationPriority', 'smo'])]:
+for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1', 'source-settings-fields', 'source-summary', 'brandSites']),
+                        ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1', 'citationPriority', 'smo', 'brandSites'])]:
     missing = set(markers)
     for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
         data = asset.read_bytes()
@@ -169,5 +171,5 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
-echo 'Check Settings > Sources (SEO, GEO, SMO) and reopen saved citation permissions at https://stage.tianna.net.cn/'
+echo 'Check Settings > Sources for automatic Brands site labels and separate SEO citation settings at https://stage.tianna.net.cn/'
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
