@@ -32,7 +32,7 @@ git fetch origin "$source_ref"
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  reviewed_app=050b07386acaaeaa5a419004ad63019b59b5e280
+  reviewed_app=e141a400093c8274dea0efe751e2988e0d457ca0
   git merge-base --is-ancestor "$reviewed_app" "$target"
   git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
     echo 'App files differ from the verified editorial release; stopped.' >&2; exit 1
@@ -46,6 +46,8 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
 }
 previous=$(git rev-parse HEAD)
 [[ "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
+   "$previous" == 5f758a505719e80c82a7781798b78bfc93bbcd34 ||
+   "$previous" == e141a400093c8274dea0efe751e2988e0d457ca0 ||
    "$previous" == 1b18e4a4638659a05eb4e22297ccdc8db01cbb15 ||
    "$previous" == 050b07386acaaeaa5a419004ad63019b59b5e280 ||
    "$previous" == 96c24f858c384548c25c008dfa174f917c2d4475 ||
@@ -111,7 +113,8 @@ cp -p "$backup/pnpm-workspace.yaml" "$build_dir/pnpm-workspace.yaml"
 cmp pnpm-lock.yaml "$build_dir/pnpm-lock.yaml"
 ln -s "$repo/node_modules" "$build_dir/node_modules"
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  node --test "$build_dir/tests/seo-source-scope.test.mjs"
+  node --test "$build_dir/tests/seo-source-scope.test.mjs" "$build_dir/tests/insights-policy.test.mjs"
+  (cd "$build_dir" && node tests/insights-channels.integration.mjs)
 fi
 (cd "$build_dir" && npm run typecheck && npm run build)
 test -s "$build_dir/dist/server/index.js"
@@ -122,8 +125,8 @@ test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
 python3 - "$build_dir/dist" <<'PY'
 import sys
 from pathlib import Path
-for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1']),
-                        ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1'])]:
+for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1', 'source-settings-fields']),
+                        ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1', 'citationPriority', 'smo'])]:
     missing = set(markers)
     for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
         data = asset.read_bytes()
@@ -166,5 +169,5 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
-echo 'Check SEO keyword selection and reopen the saved research at https://stage.tianna.net.cn/'
+echo 'Check Settings > Sources (SEO, GEO, SMO) and reopen saved citation permissions at https://stage.tianna.net.cn/'
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
