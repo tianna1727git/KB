@@ -54,7 +54,7 @@ export function ScheduleSetup({board,initial,onGenerate,onCancel}:{
  }
  return <section className="term-panel sb-setup" aria-label="排期设置">
   <div className="sb-grid">
-   <label>开始日期<input type="date" min={today()} max="2099-12-31" value={rule.start} onChange={e=>startAt(e.target.value)}/></label>
+   <label data-guide={geo?'geo-schedule':'seo-schedule'}>开始日期<input type="date" min={today()} max="2099-12-31" value={rule.start} onChange={e=>startAt(e.target.value)}/></label>
    <label>发布频率<span className="launch-select">
     <select value={rule.frequency} onChange={e=>update({frequency:e.target.value==='weekly'?'weekly':'interval',interval:rule.interval||7})}>
      <option value="weekly">每周</option><option value="interval">自定义间隔</option>

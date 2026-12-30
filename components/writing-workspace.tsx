@@ -83,7 +83,7 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
    } finally {setRechecking(false);}
  }
  return <>{publishing&&<PublishingDialog task={task} onClose={()=>setPublishing(false)}/>}<button className="text-btn back" onClick={onBack}><ArrowLeft size={15}/>返回内容生产工作台</button>
-  <header className="page-heading"><div><h1>{task.title||task.keyword}</h1>{geo?<p className="writing-geo-tag"><span className="inna-status">GEO</span>{task.audience}</p>:<p>{task.platform} · {task.audience}</p>}</div><span className="inna-status">{running?'正在生成':done?'已审核，可导出':status}</span></header>
+  <header className="page-heading"><div><h1>{task.title||task.keyword}</h1>{geo?<p className="writing-geo-tag"><span className="inna-status">GEO</span>{task.audience}</p>:<p>{task.platform} · {task.audience}</p>}</div><span className="inna-status" data-guide={done?'article-done':!review?'article-write':undefined} data-guide-text={done?undefined:blocked?'查看下方提示，处理后再继续生成。':choosing?'核对标题，选择要写的文章。':batch?'在批次中打开一篇文稿，查看生成进度。':!auto&&!running?'检查任务状态，准备好后继续生成。':undefined}>{running?'正在生成':done?'已审核，可导出':status}</span></header>
   <nav className="writing-journey" aria-label="文章生产流程">{stages.map((label,i)=><div key={label} className={i<position?'finished':i===position?'current':''} aria-current={i===position?'step':undefined}><span>{i<position?<Check size={14}/>:i===position&&running?<LoaderCircle className="writing-wait" size={16} aria-hidden/>:i+1}</span><div className="writing-step-copy">{label}</div></div>)}</nav>
   {!manual&&<div className="writing-live" role="status" aria-atomic="true">
    第{position+1}/{stages.length}步 · {status}
@@ -109,7 +109,7 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
   </div>
    {draft&&<SeoPublication task={draft} changed={changed}/>}
    {task.error&&<p className="banner error" role="alert">{task.error}</p>}{task.stale?.length>0&&<p className="banner error" role="alert">参考来源已变化：{task.stale.join('、')}。请重新生成。</p>}
-   {editing&&review&&<div className="writing-editor">
+   {editing&&review&&<div className="writing-editor" data-guide="article-review" data-guide-text="核对修改内容，保存后重新审核。">
      <label className="field"><span>文章标题</span><input autoFocus aria-label="文章标题" value={title} maxLength={200} onChange={e=>{onTitle(e.target.value);setConfirmed(false);}}/></label>
      <label className="field"><span>文章正文（Markdown）</span><textarea aria-label="文章正文" className="body-editor" value={body} onChange={e=>{onBody(e.target.value);setConfirmed(false);}}/></label>
      <div className="actions">
@@ -127,7 +127,7 @@ export function WritingWorkspace({task,busy,modelReady,auto,title,body,onTitle,o
    </>}
    {audit&&!changed&&<EditorialAudit report={audit} summary={task.checkSummary} issues={task.issues||[]} pending={pending} blocked={needsReview||audit.blocked} check={selfCheck} scoreRef={scoreRef}/>}
    {done&&<div className="human-review"><button className="primary" disabled={reviewLocked} onClick={goPublish}>去发布</button></div>}
-   {review&&!editing&&<div className="human-review">
+   {review&&!editing&&<div className="human-review" data-guide="article-review" data-guide-text={needsReview?'先处理审核中标出的问题，修改后重新审核。':confirmed?'确认内容可以交付，再进入导出。':undefined}>
      <h3><ShieldCheck size={18}/>{needsReview?'审核待处理':'确认审核'}</h3>
      {needsReview?<p className="audit-help">{reviewHelp}</p>:
        <label className="check-label"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={reviewLocked}/>我已核对正文、公开引用及适用条件，并处理待补充项</label>}

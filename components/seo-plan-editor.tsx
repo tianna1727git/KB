@@ -111,7 +111,7 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
     setMergeIds(null);
   }
   return <div className="seo-plan">
-    <div className="plan-row"><span aria-live="polite">已选{selected.length}/{plan.items.length}篇 · 覆盖{coverageCount}词</span>
+    <div className="plan-row"><span data-guide={!conflicts.length?'seo-plan':undefined} data-guide-text={selected.length&&selected.length===count('保留')?'已选文章均保留原文，不会生成新稿。':undefined} aria-live="polite">已选{selected.length}/{plan.items.length}篇 · 覆盖{coverageCount}词</span>
       <div className="plan-tools">{undo&&<button type="button" onClick={()=>{change(undo);setUndo(null);}}>撤销上次操作</button>}
         {selected.length>=2&&<button type="button" onClick={()=>setMergeIds(selected.map(a=>a.id))}>合并选题</button>}
         {suggested.length>0&&<button type="button" className="launch-primary plan-batch" onClick={confirmBatch}>
@@ -124,7 +124,7 @@ export function PlanEditor({report,keyword,plan,change,names:groupNames,error,re
     </div>
     {conflicts.length>0?<div className="plan-row plan-conflicts">
       <UIFeedback tone="error">{conflicts.length}篇有冲突，{suggested.length?'批量确认将跳过这些选题。':'请核对后继续。'}</UIFeedback>
-      <button type="button" onClick={locate}><ArrowDownToLine size={14} aria-hidden="true"/>定位冲突</button>
+      <button data-guide="seo-plan" data-guide-text="逐篇核对冲突，确认新增、优化或保留，再进入排期。" type="button" onClick={locate}><ArrowDownToLine size={14} aria-hidden="true"/>定位冲突</button>
     </div>:suggested.length>0&&!error&&<small>已自动应用推荐，可逐篇调整或直接进入下一步。</small>}
     <div className="plan-row plan-inventory">
       <small>官网索引{report.planning?.pages?.length||0}页{sourcing(keyword)&&' · 另查1688专题'} · 排期{count('优化')+count('新增')}篇</small>

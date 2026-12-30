@@ -144,7 +144,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
      {pending.length}个系列待确认<ChevronRight size={14}/></button>}
    </div>
    <ContentCalendar entries={[...filtered,...visible.flatMap(b=>reviewEvents(b,today()))]} conflicts={overlaps(events)} reschedule={dragGlobal} date={overview} move={browse} open={v=>run('正在打开…',()=>open(v.board,v.id))}/>
-   {!progress&&<div className="sb-line"><span>内容系列 · {visible.length}个</span>
+   {!progress&&<div className="sb-line"><span data-guide={visible.length?'series':undefined}>内容系列 · {visible.length}个</span>
     <small>{filtered.length?'拖动文章可改期，点击查看任务及Brief。':'暂无已排期文章'}</small></div>}
    <div className="inna-list-panel sb-plans"><div className="table-wrap">
     <table className="inna-records" aria-label="内容规划列表">
@@ -177,6 +177,13 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
  const currentTask=current&&taskFor(current);
  const pendingBrief=queue.filter(w=>!w.published&&!w.brief&&!taskFor(w));
  const targets=pendingBrief.filter(w=>picked.includes(w.article.id));
+ const scheduleGuide=geo?'geo-schedule':'seo-schedule';
+ const briefGuide=geo?'geo-brief':'seo-brief';
+ const guideItem=tab===0&&confirmed&&!showSetup&&!preview
+   ?queue.find(w=>!w.published&&w.article.id===focus)
+     ??queue.find(w=>w.brief&&!w.published&&!taskFor(w))
+     ??pendingBrief[0]??queue.find(w=>taskFor(w))
+   :undefined;
  function edit(part:Partial<Board>){set({...b,...part});flag(true);msg('');error('');}
  function patch(w:Work,part:Partial<Work>){edit({items:items.map(i=>i===w?{...w,...part}:i)});}
  function field(label:string,value:string,change:(s:string)=>void,type='text'){
@@ -276,12 +283,13 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
     <small>{geo?[items.length+'个子问题','新增'+count('新增')+'篇','优化'+count('优化')+'篇',b.audience,b.report.geo?.stage].filter(Boolean).join(' · '):
      <>{items.length}篇内容{b.report.campaign?.readers?.length>1?' · '+b.report.campaign.readers.length+'类读者':''} · 新增{count('新增')} · 优化{count('优化')}{count('保留')?' · 保留'+count('保留'):''}</>}</small></span>
    {confirmed&&!showSetup&&!preview&&<div className="term-filters">{[1,0,2].map(i=>
-     <button key={i} aria-pressed={tab===i} onClick={()=>{view(i);remember(undefined);welcomeSet(false);msg('')}}>{geo&&i===2?'发布记录':views[i]}</button>)}</div>}
+     <button key={i} data-guide={i===0&&tab===1&&!current&&queue.length&&!(welcome&&pendingBrief.length)?briefGuide:undefined}
+       data-guide-text="切换到「任务」，生成或核对写作 Brief。" aria-pressed={tab===i} onClick={()=>{view(i);remember(undefined);welcomeSet(false);msg('')}}>{geo&&i===2?'发布记录':views[i]}</button>)}</div>}
    {changed&&!preview&&!reviewing&&!legacy&&<button className="launch-primary" disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();msg('修改已保存')})}>保存修改</button>}
   </div>
   <div className="sb-feedback">{feedback}</div>
   {validation&&<UIFeedback tone="error">{validation}</UIFeedback>}
-  {reviewing&&<small>此系列尚未确认官网页面。请先在下方完成剩余{count('待核对')}篇的核对。</small>}
+  {reviewing&&<small data-guide={scheduleGuide} data-guide-text="先核对每篇文章对应的官网页面，再保存分配。">此系列尚未确认官网页面。请先在下方完成剩余{count('待核对')}篇的核对。</small>}
   {legacy&&!confirmed&&!preview&&<>
     {items.map(w=>{
       const fit=planFit(w.article,b.keyword,{...b.report,planning:legacy});
@@ -293,24 +301,27 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
         choice={w.mode==='待核对'?null:{mode:w.mode,url:w.url}} change={v=>patch(w,v)}/>
       </section>
     })}
-    {changed&&<button disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();if(!reviewing)setLegacy(undefined)})}>保存页面分配</button>}
+    {changed&&<button data-guide={!reviewing?scheduleGuide:undefined} data-guide-text="保存页面分配后，再设置发布日期。" disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();if(!reviewing)setLegacy(undefined)})}>保存页面分配</button>}
   </>}
   {reviewing&&!legacy&&err&&<button onClick={()=>run('正在核对官网…',()=>fetchLegacy(b))}>重试</button>}
-  {!reviewing&&!legacy&&!queue.length&&<div className="sb-note">所选内容均保留原文，无需排期或生成Brief。
+  {!reviewing&&!legacy&&!queue.length&&<div className="sb-note" data-guide={confirmed?briefGuide:scheduleGuide}
+     data-guide-text={confirmed?'已保留原文。本次无需新建写作任务。':'所有选题都保留原文，确认后无需排期或生成 Brief。'}>所选内容均保留原文，无需排期或生成Brief。
    {!confirmed&&<button className="launch-primary" onClick={()=>confirm(b)}>确认保留</button>}</div>}
-  {legacy&&!reviewing&&!changed&&!confirmed&&<button onClick={()=>setLegacy(undefined)}>继续排期</button>}
+  {legacy&&!reviewing&&!changed&&!confirmed&&<button data-guide={scheduleGuide} data-guide-text="页面已核对，可以继续设置排期。" onClick={()=>setLegacy(undefined)}>继续排期</button>}
   {!reviewing&&!legacy&&!!queue.length&&showSetup&&
    <ScheduleSetup board={b} initial={preview?.config.rule||b.config.rule} onGenerate={generate}
     onCancel={preview||confirmed?()=>configure(false):undefined}/>}
   {!showSetup&&!!queue.length&&tab===1&&<>
    {welcome&&pendingBrief.length>0&&<section className="sb-line sb-note sb-welcome">
     <span><Check size={16}/>排期已确认<small>{modelReady?'按发布顺序生成，每篇会调用一次模型。':'配置模型后可生成Brief。'}</small></span>
-    <button className="launch-primary" disabled={!modelReady} onClick={()=>startBrief(pendingBrief.slice(0,1))}>生成首篇Brief</button>
+    <button className="launch-primary" data-guide={!current?briefGuide:undefined}
+      data-guide-text={!modelReady?'请先在设置中配置模型，再生成 Brief。':undefined} disabled={!modelReady} onClick={()=>startBrief(pendingBrief.slice(0,1))}>生成首篇Brief</button>
     {pendingBrief.length>1&&<button disabled={!modelReady} onClick={()=>startBrief(pendingBrief)}>生成全部Brief · {pendingBrief.length}</button>}
     <button className="sb-text" onClick={()=>welcomeSet(false)}>稍后生成</button>
    </section>}
    <div className="sb-line sb-calendar-header">
-    <span>{preview?<><b>排期预览</b> · <GenerationCount key={generation} count={queue.length}/></>:dayRange(dates)}
+    <span data-guide={preview&&!current?scheduleGuide:undefined}
+      data-guide-text={blocked?'请先调整前置文章的日期，再确认排期。':'核对日期和同日任务，再确认排期。加入日历不会自动发布。'}>{preview?<><b>排期预览</b> · <GenerationCount key={generation} count={queue.length}/></>:dayRange(dates)}
      <small>{canAdjust?'拖动文章改期，点击可交换日期或调整后续排期。':'本系列已全部发布。'}</small>
     </span>
     {!!undo&&<button className="sb-text" onClick={()=>changeDates(undo,true)}>撤销改期</button>}
@@ -360,10 +371,12 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
       </dl>}
       <div className="sb-line"><span>计划发布 · {w.date}</span>
        {!w.published&&<button disabled={changed} onClick={()=>{view(1);move(w.date);inspect(id)}}>调整日期</button>}
-       {t&&onOpenTask&&<button disabled={changed} className="launch-primary" onClick={()=>onOpenTask(t.id)}>打开写作任务</button>}
+       {t&&onOpenTask&&<button data-guide={w===guideItem?briefGuide:undefined} data-guide-text={changed?'请先保存修改，再打开写作任务。':'这篇已有写作任务，可直接打开继续。'} disabled={changed} className="launch-primary" onClick={()=>onOpenTask(t.id)}>打开写作任务</button>}
        {w.url&&<a href={topic?publishedURL(w.url):official(w.url)} target="_blank" rel="noopener noreferrer">查看原文↗</a>}
-       {pendingBrief.includes(w)&&<button disabled={!modelReady||!!validation} onClick={()=>run('准备生成…',()=>batch([w]))}>{failed.includes(id)?'重试':geo?'生成Brief':w.mode==='优化'?'生成优化Brief':'生成新稿Brief'}</button>}</div>
-      {w.brief&&<details open={focus===id}><summary>{(t||w.published?'查看':'编辑')+(geo?'':w.mode==='优化'?'优化':'新稿')+'Brief'}<ChevronDown size={16}/></summary>
+       {pendingBrief.includes(w)&&<button data-guide={w===guideItem?briefGuide:undefined}
+        data-guide-text={!modelReady?'请先在设置中配置模型，再生成 Brief。':validation||undefined} disabled={!modelReady||!!validation} onClick={()=>run('准备生成…',()=>batch([w]))}>{failed.includes(id)?'重试':geo?'生成Brief':w.mode==='优化'?'生成优化Brief':'生成新稿Brief'}</button>}</div>
+      {w.brief&&<details open={focus===id}><summary data-guide={w===guideItem&&!t&&!w.published?briefGuide:undefined}
+        data-guide-text={!modelReady?'请先在设置中配置模型，再开始写作。':'核对 Brief 中的读者和提纲，准备好后点「确认并开始写作」。'}>{(t||w.published?'查看':'编辑')+(geo?'':w.mode==='优化'?'优化':'新稿')+'Brief'}<ChevronDown size={16}/></summary>
        <div className="sb-stack">
         {!geo&&<SeoBriefFocus brief={w.brief} reader={reader?.title||b.audience} locked={!!t||!!w.published} change={part=>patch(w,{brief:{...w.brief,...part}})}/>}
         {fields.map(([key,label,max])=><label key={key}>{!geo&&key==='brand'?'品牌切入点（可选）':!geo&&w.mode==='优化'&&key==='outline'?'原页调整清单':geo&&key==='intent'?'读者意图':geo&&key==='secondaryKeywords'?'相关概念':label}

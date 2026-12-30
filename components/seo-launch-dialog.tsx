@@ -148,9 +148,9 @@ function SourcePicker({options,selected,onChange}:{
     </div>
   </div>;
 }
-function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
+function ReaderPicker({options,selected,onChange,trigger,invalid,disabled,guide}:{
   options:Reader[];selected:Reader[];onChange:(ids:string[])=>void;
-  trigger:React.RefObject<HTMLButtonElement|null>;invalid:boolean;disabled:boolean;
+  trigger:React.RefObject<HTMLButtonElement|null>;invalid:boolean;disabled:boolean;guide?:string;
 }){
   const {id,panel}=usePicker(trigger);
   const allSelected=options.length>0&&selected.length===options.length;
@@ -160,6 +160,7 @@ function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
     if(e.relatedTarget&&!(e.relatedTarget instanceof HTMLDialogElement)&&!e.currentTarget.contains(e.relatedTarget))panel.current?.hidePopover();
   }}>
     <button type="button" className="reader-trigger" ref={trigger} popoverTarget={id}
+      data-guide={guide} data-guide-text="选出文章要帮助的读者，可多选。"
       aria-label={'目标读者（可多选）'+(labels?'，已选'+selected.length+'类：'+labels:'')} title={labels||undefined}
       aria-invalid={invalid} aria-describedby={invalid?'persona-error':undefined} disabled={disabled||!options.length}>
       <span>{selected.length>1?selected.map(p=>p.title).join('、'):labels||'选择目标读者（可多选）'}</span>
@@ -186,7 +187,7 @@ function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
     </div>
   </div>;
 }
-type Props = {calendarTarget?:{board:string;item?:string};onOpenTask?:(id:string)=>void;onScheduleChange?:()=>void;calendarOnly?:boolean;leaveGuard?:{current:(()=>boolean)|null};draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
+type Props = {onHelp?:()=>void;calendarTarget?:{board:string;item?:string};onOpenTask?:(id:string)=>void;onScheduleChange?:()=>void;calendarOnly?:boolean;leaveGuard?:{current:(()=>boolean)|null};draft?:GeoDraft;onGeoSettings:(draft:GeoDraft)=>void;request:(path:string,body?:Row,signal?:AbortSignal)=>Promise<Row>;modelReady:boolean;onTask:(task:Row)=>void;onClose:()=>void};
 const promptMotion = {
   '--prompt-height': spring(420,34),
   '--prompt-status': spring(380,30),
@@ -211,7 +212,7 @@ type Step = keyof typeof headings;
 
 type LaunchOption = {
   name:string; description:string; icon:typeof Search; onChoose:()=>void;
-  disabled?:boolean; count?:number;
+  disabled?:boolean; count?:number; guide?:string; hint?:string;
 };
 
 function LaunchChoices({options}:{options:[LaunchOption,LaunchOption]}){
@@ -220,8 +221,8 @@ function LaunchChoices({options}:{options:[LaunchOption,LaunchOption]}){
   const active=hover??focus;
   return <div className="launch-types" data-side={active} onPointerLeave={()=>setHover(null)}>
     <span className="launch-type-ink" aria-hidden="true"/>
-    {options.map(({name,description,icon:Icon,onChoose,disabled,count},i)=>
-      <button key={name} type="button" disabled={disabled} data-lit={active===i} aria-label={name}
+    {options.map(({name,description,icon:Icon,onChoose,disabled,count,guide,hint},i)=>
+      <button key={name} data-guide={guide} data-guide-text={hint} type="button" disabled={disabled} data-lit={active===i} aria-label={name}
         aria-description={count===undefined?description:description+'，共'+count+'条'}
         onPointerMove={()=>setHover(disabled?null:i)} onFocus={()=>setFocus(i)} onBlur={()=>setFocus(null)}
         onKeyDown={()=>setHover(null)} onClick={onChoose}>
@@ -252,13 +253,13 @@ function SourceResult({article:a}:{article:Row}){
   {a.url&&<a href={a.url} target="_blank" rel="noreferrer">打开原文</a>}</details>;
 }
 
-function ChunkPicker({chunks,selected,change,recheck}:{chunks:Row[],selected:string[],change:(ids:string[])=>void,recheck:()=>void}){
+function ChunkPicker({chunks,selected,change,recheck,guide}:{guide?:string,chunks:Row[],selected:string[],change:(ids:string[])=>void,recheck:()=>void}){
   const [query,setQuery]=useState(''),[only,setOnly]=useState(false);
   const visible=chunks.filter(c=>(!only||selected.includes(c.id))&&[c.title,c.sourceName,c.excerpt].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const visibleIds=visible.map(c=>c.id);
   const all=visible.length>0&&visible.every(c=>selected.includes(c.id));
   return <section className="term-panel evidence-picker">
-    <div className="term-heading"><strong>品牌知识依据<span>已选{selected.length}/{chunks.length}</span></strong>
+    <div className="term-heading"><strong data-guide={guide} data-guide-text={!chunks.length?'暂未找到依据，请补充相关资料再重新检查。':!selected.length?'至少勾选一条能支持文章内容的知识切片。':undefined}>品牌知识依据<span>已选{selected.length}/{chunks.length}</span></strong>
       <button type="button" onClick={recheck}>重新检查</button></div>
     <div className="evidence-tools">
       <input type="search" aria-label="搜索知识切片" placeholder="搜索标题、来源或内容" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -324,7 +325,7 @@ function ExpansionIdeas({ideas,used,onQuery}:{ideas:string[],used:number,onQuery
   </section>;
 }
 
-export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,calendarOnly,leaveGuard,draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
+export function SeoLaunchDialog({onHelp,calendarTarget,onOpenTask,onScheduleChange,calendarOnly,leaveGuard,draft,onGeoSettings,request,modelReady,onTask,onClose}:Props){
   const dialog=useRef<HTMLDialogElement>(null), lock=useRef(false);
   const [step,setStep]=useState<Step>(calendarOnly?'board':draft?'geo':'type'),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const [saved,setSaved]=useState<Row[]|null>(null),[personas,setPersonas]=useState<Reader[]>([]);
@@ -771,7 +772,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     await saveNotes();
     go('plan');
   });else if(step==='plan')schedule();};
-  const clusterForm=editing&&<form className="seed-add" onSubmit={e=>{e.preventDefault();saveCluster(editing.name.trim(),editingTerms,originalCluster)}}>
+  const clusterForm=editing&&<form className="seed-add" data-guide="seo-clusters" data-guide-text="核对词簇名称和关键词，保存后再继续。" onSubmit={e=>{e.preventDefault();saveCluster(editing.name.trim(),editingTerms,originalCluster)}}>
     {!editing.original&&<label>关键词簇名称<input autoFocus required maxLength={60} placeholder="填写具体业务场景" value={editing.name}
       onChange={e=>setEditing({...editing,name:e.target.value})}/></label>}
     <label>关键词<textarea rows={2} autoFocus={!!editing.original} required maxLength={810} placeholder="1至10个词，用逗号或换行分隔" value={editing.queries}
@@ -789,7 +790,9 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
     </div>
   </form>;
   const content=<>
-    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{geoBoard?'GEO发布排期':headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2><button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
+    {calendarOnly?<h2 className="sb-accessible-title" ref={heading} tabIndex={-1} id="seo-launch-title">内容日历与任务</h2>:<header><h2 ref={heading} tabIndex={workspace?-1:undefined} id="seo-launch-title">{geoBoard?'GEO发布排期':headings[step]}{step==='saved'&&saved&&<span className="inna-count">{saved.length}</span>}</h2>
+    {!workspace&&onHelp&&<button type="button" className="launch-close launch-help-entry" aria-label="Help Center" aria-haspopup="dialog" title="Help Center" onClick={onHelp}><CircleHelp size={17} aria-hidden/></button>}
+    <button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     {busy.startsWith('查询百度排名')&&<div className="rank-status" role="status"><LoaderCircle size={16}/>{busy}<button type="button" onClick={()=>{stopRanks.current=true;setBusy('查询百度排名 · 本批完成后停止')}}>停止后续查询</button></div>}
     <fieldset disabled={!!busy&&step!=='brief'}>
       {workspace&&step!=='geo'&&step!=='board'&&keyword&&<details className="research-evidence seo-summary">
@@ -798,37 +801,39 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         {stageIndex>0&&report.campaign&&<small>{report.campaign.clusters?'关键词簇：':'研究词：'}{seoText((report.campaign.clusters?.map((c:Row)=>c.name)||report.campaign.seeds).join('、'))}</small>}
       </details>}
       {step==='type'&&<LaunchChoices options={[
-        {name:'SEO',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
-        {name:'GEO',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
+        {name:'SEO',guide:'seo-type',description:'搜索引擎优化',icon:Search,onChoose:()=>go('origin')},
+        {name:'GEO',guide:'geo-type',description:'生成式引擎优化',icon:Sparkles,onChoose:()=>go('geo')}
       ]}/>}
       {(step==='geo'||geoBoard)&&<div style={{display:step==='geo'?'contents':'none'}}><GeoFlow busy={!!busy} inactive={step!=='geo'} dirty={setUnsaved} draft={draft} onSettings={onGeoSettings} request={request} modelReady={modelReady} run={run} onBoard={v=>{setBoard(v);setUnsaved(false);go('board')}} Picker={ChunkPicker}/></div>}
       {step==='origin'&&<LaunchChoices options={[
-        {name:'Saved Insights',icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
+        {name:'Saved Insights',guide:saved?.length?'seo-saved':undefined,icon:Bookmark,onChoose:()=>begin(true),count:saved?.length,
           disabled:saved===null&&!countFailed,description:saved?'已保存的分析':countFailed?'加载失败，点击重试':'正在加载…'},
-        {name:'新的SEO任务',description:'从Campaign开始规划',icon:Plus,onChoose:()=>begin(false)}
+        {name:'新的SEO任务',guide:'seo-campaign',hint:'从新任务开始，也可以在 Saved Insights 继续已有研究。',description:'从Campaign开始规划',icon:Plus,onChoose:()=>begin(false)}
       ]}/>}
-      {step==='saved'&&(saved?.length?<div className="launch-saved-list">{saved.map(s=>{
+      {step==='saved'&&(saved?.length?<div className="launch-saved-list">{saved.map((s,i)=>{
         const timestamp=Date.parse(s.savedAt);
-        return <button className="launch-saved-row" key={s.id} onClick={()=>restore(s)}>
+        return <button className="launch-saved-row" data-guide={i===0?'seo-campaign':undefined} data-guide-text="选择一份已保存的研究，接着上次的进度。" key={s.id} onClick={()=>restore(s)}>
           <span className="launch-saved-text"><strong>{seoText(s.keyword)}</strong>{s.report?.campaign&&<small>{seoText((s.report.campaign.clusters?.map((c:Row)=>c.name)||s.report.campaign.seeds).join('、'))}</small>}{s.audience&&<small>{seoText(s.audience)}</small>}</span>
           <time dateTime={Number.isFinite(timestamp)?s.savedAt:undefined}>{Number.isFinite(timestamp)?savedDate.format(timestamp):noData}</time>
           <ArrowRight size={14} aria-hidden="true"/>
         </button>;
-      })}</div>:<p>还没有保存的关键词研究。<button onClick={()=>begin(false)}>新建任务</button></p>)}
+      })}</div>:<p>还没有保存的关键词研究。<button data-guide="seo-campaign" data-guide-text="还没有研究，先创建一个 SEO 任务。" onClick={()=>begin(false)}>新建任务</button></p>)}
       {step==='brief'&&<>
         <TopicHelp/>
         <form noValidate className="keyword-prompt" style={promptMotion} data-busy={!!busy} onSubmit={e=>{e.preventDefault();recommend();}}>
           <div className="prompt-field">
             <div className="prompt-measure" aria-hidden="true" ref={mirror}>{keyword+'\u200b'}</div>
-            <textarea ref={keywordInput} autoFocus rows={1} aria-label="Campaign名称" aria-invalid={!!fieldErrors.keyword} aria-describedby={fieldErrors.keyword?'keyword-error':undefined} required placeholder="请输入" maxLength={200}
+            <textarea ref={keywordInput} data-guide={!busy&&personas.length&&!keyword.trim()?'seo-campaign':undefined} autoFocus rows={1} aria-label="Campaign名称" aria-invalid={!!fieldErrors.keyword} aria-describedby={fieldErrors.keyword?'keyword-error':undefined} required placeholder="请输入" maxLength={200}
               value={keyword} disabled={!!busy} style={{height:fieldHeight+16}} onChange={e=>{const value=e.currentTarget.value;setKeyword(value);if(value.trim())setFieldErrors(current=>({...current,keyword:undefined}));}}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!busy)e.currentTarget.form?.requestSubmit();}}}/>
           </div>
           {fieldErrors.keyword&&<UIFeedback id="keyword-error" tone="error">{fieldErrors.keyword}</UIFeedback>}
           <div className="prompt-actions">
-            <ReaderPicker options={personas} selected={readers} trigger={personaInput} invalid={!!fieldErrors.persona} disabled={!!busy}
+            <ReaderPicker guide={!busy&&personas.length&&keyword.trim()&&!readers.length?'seo-campaign':undefined}
+              options={personas} selected={readers} trigger={personaInput} invalid={!!fieldErrors.persona} disabled={!!busy}
               onChange={ids=>{setPersonaIds(ids);if(ids.length)setFieldErrors(current=>({...current,persona:undefined}));}}/>
-            <button className="launch-primary prompt-send" type={busy?'button':'submit'}
+            <button className="launch-primary prompt-send" data-guide={!busy&&keyword.trim()&&readers.length?'seo-campaign':undefined}
+              data-guide-text="确认主题和读者后，点箭头生成关键词簇。" type={busy?'button':'submit'}
               aria-label={busy?'停止等待推荐':'生成关键词簇'} title={busy?'停止等待推荐':'生成关键词簇'}
               onClick={e=>{if(busy){e.preventDefault();analysisRequest.current?.abort();}}}>
               <ArrowUp size={17} aria-hidden="true"/><Square size={11} fill="currentColor" aria-hidden="true"/>
@@ -839,7 +844,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
             {busy&&<><span className="prompt-thinking-dot" aria-hidden="true"/><span className="prompt-thinking-label">正在生成关键词簇…</span></>}
           </div>
         </form>
-        {!personas.length&&<p>请先在设置中启用目标读者Persona。</p>}
+        {!personas.length&&<p data-guide="seo-campaign" data-guide-text="请先在 Settings → Persona 启用目标读者。">请先在设置中启用目标读者Persona。</p>}
       </>}
       {progressIndex>=0&&!geoBoard&&(step!=='board'||board)&&<ol className="research-progress" style={{...progressMotion,gridTemplateColumns:`repeat(${progressSteps.length-1},minmax(0,1fr)) 28px`}} aria-label="SEO研究进度">
         {progressSteps.map(([id,label],i)=><li key={id} data-state={i<progressIndex?'done':i===progressIndex?'current':'pending'} aria-current={i===progressIndex?'step':undefined}>
@@ -862,7 +867,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         {!!ideas.length&&<SeoClusterList rows={ideas} readers={readers} brand={researchBrand} editor={clusterForm} editing={editing?.original}
           onPick={choose} onEdit={row=>{setEditing({name:row.name,original:row.name,queries:row.terms.join('、')});setError('')}}/>}
         {routing&&<SeoKeywordRouting routing={routing} rows={ideas} disabled={!!editing} onAssign={assignTerm}/>}
-        {editing&&!editing.original?clusterForm:<div className="term-filters"><button disabled={!!editing||clusters.length>=maxClusters}
+        {editing&&!editing.original?clusterForm:<div className="term-filters"><button data-guide={!editing&&!ideas.length?'seo-clusters':undefined} data-guide-text="暂无推荐，可手动补充关键词簇，或返回调整主题。" disabled={!!editing||clusters.length>=maxClusters}
           onClick={()=>{setEditing({name:'',queries:''});setError('')}}><Plus size={15}/>补充关键词簇</button></div>}
         {api&&<div className="term-filters source-options" role="group" aria-label="关键词查询方式">
           <span>查询方式</span>
@@ -903,7 +908,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
-        {!!report.keywordClusters?.length&&<small>已选{indices.length}/{ranked.length}个意图，可多选。通过验证的意图优先，再按增量机会、综合得分排序。点击问号查看评分明细。</small>}
+        {!!report.keywordClusters?.length&&<small data-guide="seo-intent">已选{indices.length}/{ranked.length}个意图，可多选。通过验证的意图优先，再按增量机会、综合得分排序。点击问号查看评分明细。</small>}
         {!!uncovered.length&&<small>未形成独立或合并意图的核心词：{uncovered.join('、')}。可返回查看查询结果，或补充业务需求。</small>}
         {ranked.length>8&&<div className="term-heading"><label className="term-search"><Search size={14}/><input type="search" aria-label="搜索意图" placeholder="搜索意图、产品或词" value={intentQuery} onChange={e=>{searchIntents(e.target.value);showIntents(8)}}/></label>
           <small>{matchingIntents.length}个结果</small></div>}
@@ -913,14 +918,14 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         })}
         {matchingIntents.length>intentLimit&&<button type="button" onClick={()=>showIntents(n=>n+8)}>查看更多意图 · 余{matchingIntents.length-intentLimit}个<ChevronDown size={14}/></button>}
         {!!ranked.length&&!indices.length&&<small>请选择需要规划的意图，或在下方补充业务需求重新分析。</small>}
-        {!report.keywordClusters?.length&&<p>当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
+        {!report.keywordClusters?.length&&<p data-guide="seo-intent" data-guide-text="还没形成搜索意图。先补充需求，或返回调整选词。">当前数据不足以形成关键词分组，可补充意图或继续核对内容依据。</p>}
       </>}
       {step==='sources'&&<>
         <div className="term-heading"><strong>官网索引 · {report.planning?.pages?.length||0}页</strong>
           <button type="button" onClick={()=>refreshPlanning(!!report.planning?.sources?.length)}>{report.planning?.sources?.length?'更新索引':'重新读取'}</button>
         </div>
         <SiteAudit report={report} indices={indices} keyword={keyword}/>
-        <ChunkPicker chunks={chunks} selected={selected} change={setSelected} recheck={checkSupport}/>
+        <ChunkPicker guide="seo-sources" chunks={chunks} selected={selected} change={setSelected} recheck={checkSupport}/>
       </>}
       {(step==='intent'||step==='sources')&&<>
         {step==='intent'&&<details className="research-evidence"><summary>参考文章 · 已选{picked.length}篇<ChevronDown size={16}/></summary><section className="term-panel evidence-picker">

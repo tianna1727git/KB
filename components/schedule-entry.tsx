@@ -15,6 +15,7 @@ export function ScheduleEntry({item,items,status,keyword,reader,target,busy,erro
  const [problem,warn]=useState('');
  const {article,mode,published,url}=item;
  const geo=article.geo;
+ const briefGuide=geo?'geo-brief':'seo-brief';
  const link=geo?publishedURL(item.live||url):official(item.live||url);
  const queue=sortedWork(items),options=queue.filter(w=>!w.published&&w!==item&&w.date!==item.date);
  const required=queue.filter(w=>w.article.geo&&geo?.dependsOn.includes(w.article.geo.id));
@@ -37,7 +38,8 @@ export function ScheduleEntry({item,items,status,keyword,reader,target,busy,erro
  return <dialog ref={dialog} className="sb-drawer" aria-labelledby="release-title"
    onCancel={e=>{e.preventDefault();e.stopPropagation();if(!busy)onClose()}}>
   <header><span><span className="inna-task-kind" data-kind={geo?'GEO':'SEO'}>{geo?'GEO':'SEO'}</span>{geo?'系列内容':keyword} · 第 {queue.indexOf(item)+1} 篇</span>
-   <button type="button" aria-label="关闭详情" className="sb-text" onClick={onClose}><X size={18}/></button>
+   <button type="button" data-guide={!pending&&!onTask?(geo?'geo-schedule':'seo-schedule'):undefined}
+     data-guide-text="核对这篇的日期，关闭详情后继续确认排期。" aria-label="关闭详情" className="sb-text" onClick={onClose}><X size={18}/></button>
   </header>
   <div className="sb-drawer-body">
    <div><h3 id="release-title">{article.title}</h3><small>{mode} · {geo?geo.type:article.kind} · {status}</small></div>
@@ -68,9 +70,9 @@ export function ScheduleEntry({item,items,status,keyword,reader,target,busy,erro
    {busy&&<div role="status" className="prompt-thinking-label">{busy}</div>}
    {(problem||error)&&<UIFeedback tone="error">{problem||error}</UIFeedback>}
    {!pending&&<div className="sb-line">
-    {openTask&&<button type="button" className="launch-primary" onClick={openTask}>打开写作任务</button>}
-    {onBrief&&<button type="button" className="launch-primary" onClick={onBrief}>生成 Brief</button>}
-    {onTask&&<button type="button" onClick={onTask}>{item.brief?'查看 Brief':'查看任务'}</button>}
+    {openTask&&<button type="button" data-guide={briefGuide} data-guide-text="打开这篇的写作任务继续。" className="launch-primary" onClick={openTask}>打开写作任务</button>}
+    {onBrief&&<button type="button" data-guide={briefGuide} className="launch-primary" onClick={onBrief}>生成 Brief</button>}
+    {onTask&&<button type="button" data-guide={!openTask&&!onBrief?briefGuide:undefined} data-guide-text="查看这篇的任务和写作要求。" onClick={onTask}>{item.brief?'查看 Brief':'查看任务'}</button>}
    </div>}
   </div>
  </dialog>

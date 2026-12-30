@@ -41,7 +41,7 @@ export function ManualVolumes({words,parsed,text,month,onText,onMonth}:Props){
           <strong>1.复制关键词<span>{shown.length}个</span></strong>
           <div className="term-filters">
             {partial&&<button type="button" aria-pressed={subset} onClick={()=>{setOnlyMissing(!subset);setCopyState('idle')}}>只看缺失</button>}
-            <button type="button" className="launch-primary" onClick={copy}>
+            <button type="button" className="launch-primary" data-guide={!hasText&&copyState==='idle'?'seo-volume':undefined} onClick={copy}>
               {copyState==='copied'?<Check size={15}/>:<Copy size={15}/>}{copyState==='copied'?'已复制':subset?'复制缺失词':'复制全部'}
             </button>
           </div>
@@ -57,7 +57,9 @@ export function ManualVolumes({words,parsed,text,month,onText,onMonth}:Props){
           <label>数据月份<input aria-label="数据月份" type="month" required value={month} onChange={e=>onMonth(e.target.value)}/></label>
         </div>
         <small>复制「关键词」和「月均搜索量」两列，或粘贴带表头的整张表。可分批追加。</small>
-        <textarea rows={6} aria-label="粘贴查询结果" spellCheck={false} value={text} aria-invalid={!!errors.length}
+        <textarea data-guide={!hasText&&copyState!=='idle'?'seo-volume':undefined}
+          data-guide-text={copyState==='select'?'按 Ctrl+C 或 ⌘C 复制关键词，到百度查量后粘贴结果。':'从百度复制「关键词」和「月均搜索量」两列，粘贴到这里。'}
+          rows={6} aria-label="粘贴查询结果" spellCheck={false} value={text} aria-invalid={!!errors.length}
           onPaste={e=>{
             const field=e.currentTarget,chunk=e.clipboardData.getData('text/plain');
             if(field.selectionStart!==text.length||!text.trim()||text.endsWith('\n')||
@@ -72,7 +74,7 @@ export function ManualVolumes({words,parsed,text,month,onText,onMonth}:Props){
     </div>
     {hasText&&<section className="term-panel">
       <div className="term-heading">
-        <strong aria-live="polite">3.核对结果<span>已匹配{entries.length}/{words.length}</span></strong>
+        <strong data-guide="seo-volume" data-guide-text={errors.length||!entries.length?'请先检查关键词和搜索量是否一一对应。':!month?'请在上方选择数据月份。':'核对数据月份和匹配结果，再确认分析。'} aria-live="polite">3.核对结果<span>已匹配{entries.length}/{words.length}</span></strong>
         <div className="term-filters"><button type="button" onClick={()=>{onText('');setOnlyMissing(false);setCopyState('idle')}}>清空结果</button></div>
       </div>
       {!!errors.length&&<UIFeedback tone="error">{errors[0]}{errors.length>1&&'另有'+(errors.length-1)+'处需核对。'}</UIFeedback>}

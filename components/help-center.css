@@ -1,0 +1,105 @@
+dialog.seo-launch button.launch-help-entry { margin-left:auto;margin-right:4px;flex:none }
+.inna-home .inna-bottom>.inna-settings-entry[title="Help Center"] {font-family:"Payo Moonless","Payo Source Han Sans CN","PingFang SC","Microsoft YaHei",sans-serif}
+/* Reuse the workspace Latin + Chinese font faces, including in portals. */
+dialog.inna-help, .inna-guide {
+  --help-font:"Payo Moonless","Payo Source Han Sans CN","PingFang SC","Microsoft YaHei",sans-serif;
+  --help-line:#ebebeb;--help-muted:#60625f;
+  font:400 14px/1.75 var(--help-font);color:#222;text-align:left;letter-spacing:normal;
+}
+dialog.inna-help *, .inna-guide.inna-guide * {box-sizing:border-box;font-family:var(--help-font);letter-spacing:normal}
+dialog.inna-help {box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(960px,94vw);height:min(720px,90dvh);max-height:94dvh;padding:0;border:1px solid var(--help-line);border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 16px 70px #0002}
+dialog.inna-help::backdrop {background:rgb(30 35 32 / 24%)}
+dialog.inna-help :is(h2,h3,h4,p,ol,li,nav,small,progress) {margin:0;padding:0;line-height:1.75;text-transform:none}
+dialog.inna-help :is(h2,h3,h4,strong) {font-weight:600;color:#202020}
+dialog.inna-help h2 {font-size:22px}
+dialog.inna-help h3 {font-size:19px;line-height:1.55;margin-bottom:10px}
+dialog.inna-help h4 {font-size:15px;margin:22px 0 10px}
+dialog.inna-help p {font-size:14px;color:var(--help-muted)}
+dialog.inna-help small {color:var(--help-muted);font-size:13px}
+dialog.inna-help button,.inna-guide.inna-guide button {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:none;box-shadow:none;text-shadow:none;transform:none;
+  width:auto;min-width:0;min-height:36px;max-height:none;height:auto;
+  border:0;border-radius:6px;margin:0;padding:6px 12px;
+  font:inherit;line-height:1.55;white-space:normal;text-align:left;
+  color:#444;cursor:pointer;transition:background-color .12s;
+}
+dialog.inna-help button::after,.inna-guide.inna-guide button::after,dialog.inna-help button::before,.inna-guide.inna-guide button::before {content:none}
+dialog.inna-help button[hidden] {display:none}
+dialog.inna-help button:hover,.inna-guide.inna-guide button:hover {color:#141414;background:#f2f2f2;transform:none;box-shadow:none}
+dialog.inna-help button:is([aria-pressed="true"],.ih-action){color:white;background:#151515}
+dialog.inna-help button.ih-action:hover{background:#353535}
+dialog.inna-help svg {width:16px;height:16px;flex:none}
+dialog.inna-help button:focus-visible,.inna-guide.inna-guide button:focus-visible,.inna-help .ih-search:focus-within {outline:2px solid #696e58;outline-offset:2px}
+.ih-frame {display:flex;flex-direction:column;gap:18px;height:100%;padding:26px 32px;overflow:hidden}
+.ih-header,.ih-tabs,.ih-row,.ih-task,.ih-search,.ih-word,.ih-result>span:first-child {display:flex;align-items:center;gap:8px}
+.ih-header,.ih-task {justify-content:space-between}
+.ih-header button svg {width:20px;height:20px}
+.ih-tabs {flex:none;overflow-x:auto;scrollbar-width:thin}
+dialog.inna-help .ih-tabs button,.inna-help .ih-row button:not(.ih-action) {background:#f5f5f5;white-space:nowrap}
+dialog.inna-help .ih-tabs button[aria-pressed=true],dialog.inna-help .ih-row button[aria-pressed=true] {color:#fff;background:#151515}
+.ih-wiki {display:grid;min-height:0;grid-template-columns:172px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:18px 22px;flex:1}
+.ih-wiki.ih-news {display:flex;justify-content:center}
+.ih-news .ih-results {width:min(100%,720px)}
+.ih-search {grid-column:1/-1;padding-inline:14px;background:#f6f6f6;color:#646464;height:44px;border-radius:7px}
+dialog.inna-help .ih-search input {width:100%;min-width:0;min-height:0;border:0;padding:0 4px;background:transparent!important;box-shadow:none;outline:0;font:inherit;color:#252525}
+.ih-topics,.ih-results,.ih-section {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ccc transparent}
+.ih-results:focus {outline:none}
+dialog.inna-help .ih-topics {display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--help-line);padding-right:16px}
+dialog.inna-help .ih-topics button {justify-content:flex-start;flex:none}
+dialog.inna-help .ih-topics button[aria-pressed=true] {background:#efefef;color:#151515;font-weight:600}
+.ih-results {padding:0 10px 5px 3px}
+.ih-result-head {font-size:13px;color:var(--help-muted);padding:4px 10px 10px}
+dialog.inna-help button.ih-result {width:100%;display:flex;align-items:stretch;flex-direction:column;gap:5px;padding:14px 10px;border-top:1px solid var(--help-line);border-radius:0}
+.ih-result>span:first-child {justify-content:space-between;font-size:15px}
+.ih-result small {flex:none}
+.ih-result>span+span {line-height:1.7;color:var(--help-muted)}
+dialog.inna-help button.ih-back {color:var(--help-muted);margin-bottom:16px;padding-inline:6px}
+.ih-article,.ih-section,.ih-empty {padding:4px 8px 16px;overflow-wrap:anywhere}
+dialog.inna-help .ih-article h3 {margin-top:6px}
+dialog.inna-help .ih-article ol {padding-left:22px;list-style:decimal;margin:18px 0}
+dialog.inna-help .ih-article li {margin:12px 0;padding-left:5px;font-size:15px;line-height:1.85}
+dialog.inna-help .ih-tip {margin:18px 0;padding:14px 16px;color:#40443a;border-radius:7px;background:#f6f7f4}
+dialog.inna-help button.ih-related {display:flex;justify-content:space-between;width:100%;padding:11px 6px;border-top:1px solid var(--help-line);border-radius:0}
+.ih-section {border-top:1px solid var(--help-line);padding:20px 8px 0 2px}
+.ih-task {border-top:1px solid var(--help-line);margin-top:16px;padding:16px 0 0;flex-wrap:wrap;gap:12px}
+.ih-task strong {font-size:16px}
+dialog.inna-help .ih-task p {font-size:13px;margin-top:4px}
+.ih-task progress {width:180px;height:4px;accent-color:#696e58;display:block}
+dialog.inna-help .ih-task progress {margin-top:8px}
+.ih-row {flex-wrap:wrap}
+dialog.inna-help .ih-word {padding:13px 12px;margin-top:8px;border-radius:6px;cursor:pointer;background:#f6f6f6;font-size:14px;color:#252525}
+.ih-word input {accent-color:#222}
+.ih-word span {margin-left:auto;color:var(--help-muted)}
+.inna-guide.inna-guide {
+  position:fixed;inset:auto;z-index:2147483646;box-sizing:border-box;
+  width:min(248px,calc(100vw - 24px));max-width:none;max-height:none;
+  margin:0;padding:9px 13px;overflow:visible;border:0;border-radius:10px;
+  background:rgb(255 255 255 / 96%);color:#515645;
+  text-align:left;box-shadow:0 2px 12px #0000000a;pointer-events:none;
+}
+.inna-guide.inna-guide[data-welcome=true] {background:#f8f8f8;box-shadow:none}
+.inna-guide>.ig-caption {display:flex;gap:10px;align-items:center;color:#656b55;line-height:1.4}
+.inna-guide.inna-guide .ig-caption b {font:400 19px/1.4 "Payo ZQK Scribbled",var(--help-font)}
+.inna-guide .ig-caption span {font-size:12px}
+.inna-guide.inna-guide>svg {position:absolute;top:0;left:0;overflow:visible;width:1px;height:1px;pointer-events:none;color:#777e64}
+.inna-guide.inna-guide .ig-copy {font-size:14px;line-height:1.7;color:#3e4236;margin:2px 0}
+.inna-guide .ig-tools {display:flex;align-items:center;gap:6px;margin-left:-5px}
+.inna-guide.inna-guide button {min-height:28px;pointer-events:auto;font-size:13px;padding:3px 5px;color:#5b604f;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#b2b6a7}
+.inna-guide.inna-guide .ig-caption button {margin-left:auto;min-width:28px}
+.inna-guide.inna-guide:not([data-away="true"]) .ig-locate,.inna-guide[data-away="true"]>svg {display:none}
+@media(max-width:720px){
+ dialog.inna-help {width:calc(100vw - 20px);height:calc(100dvh - 20px);max-height:calc(100dvh - 20px)}
+ .ih-frame {padding:16px;gap:14px}
+ .ih-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ dialog.inna-help .ih-tabs button {font-size:13px;padding-inline:4px}
+ dialog.inna-help .ih-search input {font-size:16px}
+ .ih-wiki {display:flex;flex-direction:column;gap:12px}
+ .ih-search {flex:none}
+ dialog.inna-help .ih-topics {flex-direction:row;border-right:0;flex:none;padding:0 0 5px}
+ .ih-results {padding-right:3px}
+ .ih-article {padding-inline:2px}
+ .ih-news .ih-results {height:100%}
+ .ih-header button,.ih-tabs button,.ih-task button {flex:none}
+ .inna-guide.inna-guide {width:min(225px,calc(100vw - 24px));padding:7px 10px}
+}

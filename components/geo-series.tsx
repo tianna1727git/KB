@@ -82,7 +82,7 @@ export function GeoSeries(props:Props){
   });
  }
  const setup=<div className="geo-setup-fields">
-  <div className="plan-options">
+  <div className="plan-options" data-guide={!plan&&(!stage||!audience.trim())?'geo-series':undefined}>
    <label>目标读者
     <input type="text" list="geo-readers" value={audience} maxLength={120} onChange={e=>{choose(e.target.value);if(retry)setFailure(null)}} placeholder={personas.length?'选择或输入目标读者':'输入目标读者，例如跨境电商卖家'}/>
     <datalist id="geo-readers">{personas.map(p=><option key={p} value={p}/>)}</datalist>
@@ -96,7 +96,8 @@ export function GeoSeries(props:Props){
   <small>{modelReady?'结合已选引用与知识切片，拆解读者需要解决的问题；每个独立选题对应一篇文章。本次规划会调用模型。':'请先在设置中配置模型。'}</small>
   {retry&&<UIFeedback id="geo-plan-error" tone="error">{failure.message} {plan?'已保留原规划和本次选择。':'已保留本次选择。'}</UIFeedback>}
   <div className="brief-actions">
-   <button type="button" className="launch-primary" aria-describedby={retry?'geo-plan-error':undefined} disabled={!modelReady||blocked||!!action||!stage||!audience.trim()} onClick={generate}>
+   <button type="button" className="launch-primary" data-guide={!plan&&stage&&audience.trim()?'geo-series':undefined}
+     data-guide-text={modelReady?'确认读者和决策阶段，调用模型生成系列规划。':'先在设置中配置模型，再规划系列文章。'} aria-describedby={retry?'geo-plan-error':undefined} disabled={!modelReady||blocked||!!action||!stage||!audience.trim()} onClick={generate}>
     {retry?<><RefreshCw size={16} aria-hidden/>重试</>:<><Sparkles size={16} aria-hidden/>{plan?'重新规划系列':'生成系列规划'}</>}
    </button>
    {action.startsWith('正在拆解')&&<Saving message={action}/>}
@@ -117,7 +118,7 @@ export function GeoSeries(props:Props){
    </div>}
    {failure?.step==='read'&&<UIFeedback tone="error">{failure.message}</UIFeedback>}
    {locked&&<div className="brief-actions">
-    <button type="button" className="launch-primary" onClick={()=>operate('正在打开发布排期…',async()=>{
+    <button type="button" className="launch-primary" data-guide="geo-topics" data-guide-text="本系列已确认，可打开排期继续准备写作。" onClick={()=>operate('正在打开发布排期…',async()=>{
      const result=await request('seoBoardOpen',{id:plan.boardId});onBoard(result.board);
     })}><CalendarDays size={16}/>查看已确认排期</button>
    </div>}
@@ -223,10 +224,10 @@ function SeriesRows({study,chunks,mark,blocked,operate,request,action,update,onB
    </details>
    <small>{['单独成稿','补进原稿','复用','待补证','淘汰'].map(a=>a+' '+all.filter(w=>w.action===a).length).join(' · ')}</small>
   </section>
-  {!items.length&&<p role="status">本次没有适合排期的文章。可展开「暂不排期」查看原因，核对资料后再规划。</p>}
+  {!items.length&&<p role="status" data-guide={!locked?'geo-topics':undefined} data-guide-text="在「暂不排期」中查看原因，补足资料后再规划。">本次没有适合排期的文章。可展开「暂不排期」查看原因，核对资料后再规划。</p>}
   {!!items.length&&<section className="term-panel">
    <div className="term-heading">
-    <strong>拟发文章<span aria-live="polite">已选 {selected.length}/{items.length}</span></strong>
+    <strong data-guide={!locked?'geo-topics':undefined} data-guide-text={problem|| (unchecked?'检查标为「待核」的文章，核对后在底部勾选确认。':undefined)}>拟发文章<span aria-live="polite">已选 {selected.length}/{items.length}</span></strong>
     {!locked&&<button type="button" onClick={()=>change(()=>true,{selected:selected.length!==rows.length,reviewed:false})}>
      {selected.length===rows.length?'取消全选':'全选'}
     </button>}
