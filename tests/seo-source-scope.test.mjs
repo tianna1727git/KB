@@ -43,11 +43,11 @@ const articles=[
 ].map(([sourceId,url],id)=>({sourceId,url,id:String(id),title:keyword,content:'正文'+id,publishedAt:new Date().toISOString()}));
 
 const db={prepare:()=>({bind:()=>({first:async()=>null,all:async()=>({results:[]})})})};
-function api(path,body){
+function api(path,body,inventory=articles,catalog=sources){
  const req=new Request('https://test.invalid/'+path,body?{method:'POST',body:JSON.stringify(body)}:{});
  return insightsAPI(req,{DB:db,AI_MODEL:'test',AI_URL:'https://model.test'},{
-  uid:'user',get:async(id,kind)=>kind==='insightsSettings'?{sources}:kind==='insightArticle'?articles[Number(id)]:{id,savedAt:'v1',keyword,report:{}},
-  list:async kind=>kind==='insightArticle'?articles:[],fail:message=>{throw Error(message);},json:v=>v
+  uid:'user',get:async(id,kind)=>kind==='insightsSettings'?{sources:catalog}:kind==='insightArticle'?inventory.find(a=>a.id===id):{id,savedAt:'v1',keyword,report:{}},
+  list:async kind=>kind==='insightArticle'?inventory:[],fail:message=>{throw Error(message);},json:v=>v
  });
 }
 
@@ -59,6 +59,40 @@ test('SEO browser prioritizes the target site, excludes social pages behind RSS 
  for(const action of ['insightsLearn','insightsLearnSave'])for(const id of ['0','1']){
   await assert.rejects(()=>api(action,{savedId:'report',savedAt:'v1',ids:[id]}),/SEO学习/);
  }
+});
+
+test('SEO source filters form a union only within enabled SEO sources and never widen a stale selection',async()=>{
+ const catalog=[...sources,{...sources[1],id:'geo',channels:{geo:{enabled:true,canCite:true}}},{...sources[1],id:'paused',paused:true}];
+ const rows=[...articles,...['geo','paused'].map(id=>({...articles[2],id,sourceId:id,url:'https://news.example.com/'+id}))];
+ const search=async path=>(await api('insights?'+path,undefined,rows,catalog)).items.map(a=>a.id);
+ const view='view=seo-browser&sourceId=';
+ assert.deepEqual(await search(view+'feed&sourceId=primary&sourceId=feed&sourceId=geo&sourceId=paused&sourceId=chat'),['4','2']);
+ assert.deepEqual(await search(view+'feed'),['2']);
+ assert.deepEqual(await search(view+'&sourceId=unknown&sourceId=geo&sourceId=paused'),[]);
+ assert.deepEqual(await search('channel=seo&sourceId=other&sourceId=feed'),['3']);
+});
+
+test('SEO browser merges matching articles globally before paging and retains the chosen source policy',async()=>{
+ const catalog=sources.map(s=>({...s,canCite:s.id==='feed'}));
+ const primary=articles[4],feed=articles[2];
+ const rows=[
+  {...feed,id:'copy',url:primary.url+'?utm_source=rss#footer'},
+  {...feed,id:'variant',url:primary.url+'?product=2'},
+  {...feed,id:'old',url:feed.url+'/archive',publishedAt:new Date(Date.now()-30*86400000).toISOString()},
+  {...feed,id:'unrelated',url:feed.url+'/extra',title:'客服',content:'在线客服'},
+  ...Array.from({length:19},(_,i)=>({...feed,id:'news-'+i,url:feed.url+'/'+i})),
+  primary,articles[3]
+ ];
+ const query='insights?view=seo-browser&sourceId=feed&sourceId=primary&days=7&q=新品推广&seed='+keyword;
+ const [first,last]=await Promise.all([1,2].map(page=>api(query+'&page='+page,undefined,rows,catalog)));
+ assert.deepEqual([first.total,first.pages,first.items.length,last.items.length],[21,2,20,1]);
+ assert.equal(first.items[0].id,primary.id);
+ assert.equal(first.items[0].canCite,false);
+ const ids=[...first.items,...last.items].map(a=>a.id);
+ assert.equal(new Set(ids).size,21);
+ assert.ok(ids.includes('variant')&&ids.includes('news-18'));
+ const single=await api(query.replace('&sourceId=primary',''),undefined,rows,catalog);
+ assert.ok(single.items.some(a=>a.id==='copy'&&a.canCite));
 });
 
 test('keyword edits and volume backfills regroup saved research using only enabled SEO pages',async()=>{

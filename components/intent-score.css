@@ -1,0 +1,19 @@
+.seo-launch .intent-score {display:inline-flex;align-items:center;gap:4px;flex:none}
+.seo-launch .intent-score button:focus-visible {outline:2px solid #696e58;outline-offset:2px}
+.intent-score-panel {
+  flex:1 1 100%;min-width:0;padding:14px 16px;border-radius:8px;
+  font-size:13px;line-height:1.75;font-variant-numeric:tabular-nums;
+  color:#555;background:var(--list-surface,#f7f7f7);overflow-wrap:anywhere;container-type:inline-size
+}
+.intent-score-panel .intent-score-total {display:flex;align-items:baseline;gap:4px 14px;flex-wrap:wrap}
+.intent-score-panel strong {font-size:14px;font-weight:600;color:#202020}
+.intent-score-panel dl {margin:10px 0 8px;padding:4px 0;border-block:1px solid var(--list-divider,#e5e5e5)}
+.intent-score-panel dl>div {display:grid;grid-template-columns:6em minmax(0,1fr);gap:12px;padding:5px 0}
+.intent-score-panel dd {margin:0;display:grid;grid-template-columns:6em minmax(0,1fr);gap:12px}
+.intent-score-panel dt,.intent-score-panel dd b {font-weight:500;color:#242424}
+.intent-score-panel dd b {text-align:right}
+@container (max-width:480px) {
+  .intent-score-panel dl>div {grid-template-columns:1fr auto;gap:2px 8px}
+  .intent-score-panel dd {display:contents}
+  .intent-score-panel dd span {grid-column:1/-1}
+}

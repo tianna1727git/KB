@@ -19,6 +19,8 @@ import {queryIntentKey} from '../lib/studio/research-clusters.mjs';
 import {SeoClusterList,SeoKeywordRouting,priorityTerms,type ClusterChoice,type KeywordRouting,type RoutingTerm} from './seo-cluster-list';
 import {readerLabel} from '../lib/studio/article-reader.mjs';
 import {rankIntents} from '../lib/studio/intent-ranking.mjs';
+import {insightAddress} from '../lib/studio/source-scope.mjs';
+import {IntentScore} from './intent-score';
 import {placementFor,preparePlan,propose,planError,type Plan} from '../lib/studio/content-plan';
 import {planFit} from '../lib/studio/plan-fit.mjs';
 import {spring} from './sidebar-springs';
@@ -77,16 +79,11 @@ function addPriorityTerms(rows:ClusterChoice[],topic:string,brand?:Row){
   return {next,skipped};
 }
 type Reader = {id:string;name:string;title:string};
-function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
-  options:Reader[];selected:Reader[];onChange:(ids:string[])=>void;
-  trigger:React.RefObject<HTMLButtonElement|null>;invalid:boolean;disabled:boolean;
-}){
+function usePicker(trigger:React.RefObject<HTMLButtonElement|null>){
   const id=useId(),panel=useRef<HTMLDivElement>(null);
-  const allSelected=options.length>0&&selected.length===options.length;
-  const labels=selected.map(readerLabel).join('、');
-  // The modal scrolls on small screens. Use the top layer and fit the list to the room above or below the trigger.
+  // Fit the top-layer picker to either the scrolling modal or the research workspace.
   useEffect(()=>{
-    const menu=panel.current!,button=trigger.current!,dialog=button.closest('dialog');
+    const menu=panel.current!,button=trigger.current!;
     function position(){
       const {left,width,top,bottom}=button.getBoundingClientRect();
       const below=window.innerHeight-bottom-16,above=top-16;
@@ -95,17 +92,69 @@ function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
         top:up?'auto':bottom+6+'px',bottom:up?window.innerHeight-top+6+'px':'auto'});
     }
     const resize=new ResizeObserver(position);
-    if(dialog)resize.observe(dialog);
+    resize.observe(button);
+    const onScroll=(event:Event)=>{if(menu.matches(':popover-open')&&!menu.contains(event.target as Node))position();};
     menu.addEventListener('beforetoggle',position);
     window.addEventListener('resize',position);
-    dialog?.addEventListener('scroll',position);
+    document.addEventListener('scroll',onScroll,true);
     return ()=>{
       resize.disconnect();
       menu.removeEventListener('beforetoggle',position);
       window.removeEventListener('resize',position);
-      dialog?.removeEventListener('scroll',position);
+      document.removeEventListener('scroll',onScroll,true);
     };
   },[trigger]);
+  return {id,panel};
+}
+type ReferenceSource={id:string;name:string;type:string;canCite?:boolean};
+const articleKey=(a:Row)=>insightAddress(a.url)?.href||a.url||a.id;
+const supportsGuides=(s:ReferenceSource)=>s.type==='website'||s.type==='faq';
+function SourcePicker({options,selected,onChange}:{
+  options:ReferenceSource[];selected:string[];onChange:(ids:string[])=>void;
+}){
+  const trigger=useRef<HTMLButtonElement>(null);
+  const {id,panel}=usePicker(trigger);
+  const [draft,setDraft]=useState<string[]>([]);
+  const names=options.filter(s=>selected.includes(s.id)).map(s=>s.name).join('、');
+  const all=options.length>0&&draft.length===options.length;
+  function close(apply:boolean){
+    panel.current?.hidePopover();
+    trigger.current?.focus();
+    if(apply)onChange(options.filter(s=>draft.includes(s.id)).map(s=>s.id));
+  }
+  return <div className="reader-picker source-picker">
+    <label htmlFor={id+'-trigger'}>1. 选择信源（可多选）</label>
+    <button type="button" id={id+'-trigger'} className="reader-trigger" ref={trigger} popoverTarget={id} aria-describedby={id+'-selection'}
+      disabled={!options.length} title={names||undefined} onClick={()=>setDraft(selected)}>
+      <span id={id+'-selection'}>{names||'请选择信源'}</span>
+      {selected.length>1&&<small>已选{selected.length}个</small>}<ChevronDown size={16} aria-hidden="true"/>
+    </button>
+    <div id={id} ref={panel} popover="auto" className="reader-options" role="group" aria-label="选择参考信源"
+      onKeyDown={e=>{if(e.key==='Enter'&&e.target instanceof HTMLInputElement){e.preventDefault();close(true);}}}>
+      <div className="reader-bulk">
+        <label><input type="checkbox" checked={all} ref={el=>{if(el)el.indeterminate=!!draft.length&&!all;}}
+          onChange={()=>setDraft(all?[]:options.map(s=>s.id))}/>{all?'取消全选':'全选'}</label>
+        <small aria-live="polite">已选{draft.length}/{options.length}</small>
+      </div>
+      <div className="source-choice-list">{options.map(s=><label key={s.id}>
+        <input type="checkbox" checked={draft.includes(s.id)}
+          onChange={e=>setDraft(e.target.checked?[...draft,s.id]:draft.filter(x=>x!==s.id))}/>
+        <span>{s.name}</span><small>{s.canCite?'可核验后引用':'仅供学习'}</small>
+      </label>)}</div>
+      <div className="source-choice-actions">
+        <button type="button" onClick={()=>close(false)}>取消</button>
+        <button type="button" className="launch-primary" onClick={()=>close(true)}>确定</button>
+      </div>
+    </div>
+  </div>;
+}
+function ReaderPicker({options,selected,onChange,trigger,invalid,disabled}:{
+  options:Reader[];selected:Reader[];onChange:(ids:string[])=>void;
+  trigger:React.RefObject<HTMLButtonElement|null>;invalid:boolean;disabled:boolean;
+}){
+  const {id,panel}=usePicker(trigger);
+  const allSelected=options.length>0&&selected.length===options.length;
+  const labels=selected.map(readerLabel).join('、');
   return <div className="reader-picker" onBlur={e=>{
     // Clicking a label briefly moves focus to the dialog before its checkbox.
     if(e.relatedTarget&&!(e.relatedTarget instanceof HTMLDialogElement)&&!e.currentTarget.contains(e.relatedTarget))panel.current?.hidePopover();
@@ -196,7 +245,7 @@ function SourceResult({article:a}:{article:Row}){
   const published=Number.isFinite(time)?new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Shanghai'}).format(time)+'（北京时间）':'未提供';
   return <details className="launch-source"><summary>
     <span className="launch-source-title"><Highlight text={a.title||'无标题'} terms={terms}/></span>
-    <small>{[types[a.sourceType]||'其他信源',a.sourceName||'来源名称未提供','发布时间：'+published,...(a.snapshotDate?['官网正文快照 · '+a.snapshotDate]:[])].join(' · ')}</small>
+    <small>{[types[a.sourceType]||'其他信源',a.sourceName||'来源名称未提供',a.insightUsage,'发布时间：'+published,...(a.snapshotDate?['官网正文快照 · '+a.snapshotDate]:[])].filter(Boolean).join(' · ')}</small>
   </summary>
   {a.matchEvidence&&<blockquote>命中原文 · <Highlight text={a.matchEvidence} terms={terms}/></blockquote>}
   {a.content||a.body?<p><Highlight text={a.content||a.body} terms={terms}/></p>:a.excerpt&&<p>摘要 · <Highlight text={a.excerpt} terms={terms}/></p>}
@@ -228,14 +277,14 @@ function ChunkPicker({chunks,selected,change,recheck}:{chunks:Row[],selected:str
 
 const fitLabels:Record<string,string>={A:'核心业务词',B:'场景相关词',C:'间接相关',D:'泛词',E:'无关词'};
 function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()=>void}){
-  const {group,score,product,reason,label,breakdown,source,gap,useMonthly}=result;
+  const {group,score,product,reason,source,gap,useMonthly}=result;
   const evidence:Row[]=result.evidence;
   const fmt=(v:number|null)=>seoMetric(v,1);
   const relevanceStyle=useMonthly?{textAlign:'left' as const,width:'auto',whiteSpace:'normal' as const}:undefined;
   return <section className="term-panel intent-group">
     <div className="intent-head">
       <label className="intent-choice"><input type="checkbox" name="seo-intent" disabled={result.excluded} checked={active} onChange={choose}/><span>{seoText(group.name||group.coreKeyword)}</span></label>
-      <span className="intent-badge" data-top={label==='优先推荐'}>{label}{score!=null&&' · '+fmt(score)+'分'}</span>
+      <IntentScore result={result}/>
     </div>
     <div className="intent-metrics"><span>{useMonthly?'最高月均搜索量':'PC预估'}<b>{fmt(useMonthly?result.monthly:result.pc)}</b></span><span>预测月UV<b>{fmt(result.forecastUV)}</b></span><span>增量机会<b>{fmt(result.gain)}</b></span><span>计入关键词<b>{evidence.filter(r=>!r.ignored).length}/{evidence.length}</b></span></div>
     <dl className="intent-info">
@@ -243,7 +292,7 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
       <dt>{result.qualified?'推荐理由':'判断依据'}</dt><dd>{seoText(result.shortReason)}</dd>
     </dl>
     <details>
-      <summary>查看评分与关键词依据<ChevronDown size={15} aria-hidden="true"/></summary>
+      <summary>查看关键词依据<ChevronDown size={15} aria-hidden="true"/></summary>
       {result.mixed&&<small>关键词跨月，暂不合计。</small>}
       {result.qualified&&<small>{seoText(reason)}</small>}
       {group.clusterNames?.length?<small>关键词簇：{seoText(group.clusterNames.join('、'))}</small>:!!group.seeds?.length&&<small>核心词 · {seoText(group.seeds.join("、"))}</small>}
@@ -251,13 +300,13 @@ function IntentGroup({result,active,choose}:{result:Row,active:boolean,choose:()
       {result.match&&<><dt>匹配依据</dt><dd>{result.match.terms.length?'关键词「'+result.match.terms.join('、')+'」':'意图标题「'+group.name+'」'}{!result.qualified&&result.match.source&&' · 知识切片：'+result.match.source}</dd></>}
       {result.qualified&&gap&&<><dt>内容机会</dt><dd>{seoText(gap)}</dd></>}
       </dl>
-      {score!=null&&<small className="intent-detail">业务相关性{fmt(breakdown.business)}/35 · {useMonthly?'月均搜索量':'PC流量'}{fmt(breakdown.traffic)}/30 · 转化潜力{fmt(breakdown.conversion)}/15 · 读者匹配{fmt(breakdown.persona)}/10 · SEO机会{fmt(breakdown.seo)}/10{source&&<span>知识切片：{source}</span>}<span>{useMonthly?'取本组计入关键词的最高月均搜索量评分，不累加相关词的搜索量。':'PC按本轮通过验证的最高值对数折算。缺失项不加分，移动预估仅供参考。'}</span></small>}
+      {score!=null&&source&&<small className="intent-detail">知识切片：{source}</small>}
       <div className="candidate-scroll"><table className="inna-records candidate-table" aria-label={group.coreKeyword+'分组依据'}>
         <thead><tr><th>关键词</th><th style={relevanceStyle}>业务相关性</th>{useMonthly?<th style={{width:'22%'}}>月均搜索量</th>:<><th>PC预估</th><th>移动预估</th></>}</tr></thead>
         <tbody>{evidence.map(r=><tr key={r.keyword}><td>{seoText(r.keyword)}</td><td style={relevanceStyle}>{seoText(r.reason)||fitLabels[r.grade]||noData}{r.ignored&&' · 未计入'}</td>
           {useMonthly?<td>{r.belowFive?'<5':seoMetric(r.monthly)}</td>:<><td>{seoMetric(r.pc)}</td><td>{seoMetric(r.mobile)}</td></>}</tr>)}</tbody>
       </table></div>
-      <small>{useMonthly?'仅计入与产品匹配的已选业务词和场景词。':'PC和移动预估仅汇总与当前产品匹配的核心业务词和场景词，组内去重，不等于月搜索量。'}0为实际返回值，「/」表示暂无数据。</small>
+      <small>仅计入与本组产品或读者任务匹配的已选关键词。{!useMonthly&&'PC和移动预估不等于月搜索量。'}0为实际返回值，「/」表示暂无数据。</small>
     </details>
   </section>;
 }
@@ -313,11 +362,13 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   }
   const [siteNotice,setSiteNotice]=useState('');
   const [guides,setGuides]=useState(false);
-  const [sources,setSources]=useState<Row[]>([]),[sourceId,setSourceId]=useState(''),[period,setPeriod]=useState(0);
+  const [sources,setSources]=useState<ReferenceSource[]>([]),[sourceIds,setSourceIds]=useState<string[]>([]),[period,setPeriod]=useState(0);
+  const selectedSources=sources.filter(s=>sourceIds.includes(s.id));
+  const websites=selectedSources.filter(s=>s.type==='website');
   const [picked,setPicked]=useState<Row[]>([]),[notes,setNotes]=useState('');
   const [suggestion,setSuggestion]=useState('');
   const [chunks,setChunks]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]);
-  const [sourceError,setSourceError]=useState('');
+  const [sourceError,setSourceError]=useState(''),[loadingSources,setLoadingSources]=useState(false);
   const [learnedIds,setLearnedIds]=useState<string[]>([]);
   const pickedIds=picked.map(a=>a.id);
   const same=(x:string[],y:string[])=>JSON.stringify(x)===JSON.stringify(y);
@@ -328,16 +379,23 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   const [editRefs,setEditRefs]=useState(false);
   useEffect(()=>{if(editRefs&&step==='intent'){const panel=pickerRef.current?.closest('details');if(panel)panel.open=true;pickerRef.current?.scrollIntoView({block:'start'});setEditRefs(false)}},[editRefs,step]);
   function resetLearning(data:Row={}){
-    setNotes(data.learningNotes||'');setSuggestion('');setPicked(data.learningArticles||[]);setLearnedIds(data.learnedIds||[]);setSourceId(data.learningArticles?.[0]?.sourceId||'');setPeriod(0);setGuides(false);
+    setNotes(data.learningNotes||'');setSuggestion('');setPicked(data.learningArticles||[]);setLearnedIds(data.learnedIds||[]);
+    setSourceIds([...new Set<string>((data.learningArticles||[]).map((a:Row)=>a.sourceId).filter(Boolean))]);
+    setPeriod(0);setGuides(false);
     setScope('related');setArticles(null);setSiteNotice('');
   }
   useEffect(()=>{
     if(step!=='intent')return;
     let active=true;
-    setSourceError('');
+    setSourceError('');setSources([]);setLoadingSources(true);
     request('insightsSourceList').then(data=>{
-      if(active)setSources(data.sources);
-    }).catch(()=>{if(active)setSourceError('信源加载失败，请重新检查。');});
+      if(!active)return;
+      const available:ReferenceSource[]=data.sources;
+      setSources(available);
+      setSourceIds(ids=>available.filter(s=>ids.includes(s.id)).map(s=>s.id));
+      setArticles(prev=>prev?.items.every((a:Row)=>available.some(s=>s.id===a.sourceId&&s.canCite===a.canCite))?prev:null);
+    }).catch(()=>{if(active)setSourceError('信源加载失败，请重新检查。');})
+      .finally(()=>{if(active)setLoadingSources(false);});
     return ()=>{active=false;};
   },[step,request,chunks]);
   const [days,setDays]=useState(15),[scope,setScope]=useState<'all'|'related'>('related'),[articles,setArticles]=useState<Row|null>(null);
@@ -536,14 +594,21 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       }finally{analysisRequest.current=null}
     });
   }
-  async function loadArticles(page:number,windowDays=period,mode=scope,include=guides){
-    const params=new URLSearchParams({view:'seo-browser',sourceId,q:mode==='all'?'':keyword.trim(),days:String(windowDays),page:String(page),includeGuides:include?'1':'0'});
+  async function loadArticles(page:number,windowDays=period,mode=scope,include=guides,ids=sourceIds){
+    if(!ids.length||!windowDays)return;
+    const params=new URLSearchParams({view:'seo-browser',q:mode==='all'?'':keyword.trim(),days:String(windowDays),page:String(page),includeGuides:include?'1':'0'});
+    for(const id of ids)params.append('sourceId',id);
     if(mode!=='all')for(const s of report.campaign?.seeds||[])if(!invalidCore(s,keyword))params.append('seed',s);
     setArticles(await request('insights?'+params));
   }
-  function browse(page=1,windowDays=period,mode=scope,include=guides){
-    setSiteNotice('');setArticles(null);setPeriod(windowDays);setScope(mode);
-    void run('正在读取信源…',()=>loadArticles(page,windowDays,mode,include));
+  function browse(page=1,windowDays=period,mode=scope,include=guides,ids=sourceIds){
+    setSiteNotice('');setArticles(null);setPeriod(windowDays);setScope(mode);setGuides(include);
+    if(ids.length&&windowDays)void run('正在读取信源…',()=>loadArticles(page,windowDays,mode,include,ids));
+  }
+  function changeSources(ids:string[]){
+    if(same(ids,sourceIds))return;
+    setSourceIds(ids);
+    browse(1,period,scope,guides&&sources.some(s=>ids.includes(s.id)&&supportsGuides(s)),ids);
   }
   function learn(){
     void run('正在分析所选文章…',async()=>{
@@ -564,9 +629,18 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
   }
   function collectRelatedSites(){void run('正在采集官网内容…',async()=>{
     setSiteNotice('');
-    const result=await request('insightsRefresh',{officialKeyword:keyword.trim(),sourceId});
-    const errors=result.details.filter((d:Row)=>d.error).map((d:Row)=>d.name+'：'+d.error);
-    setSiteNotice(['本轮读取'+result.readCount+'篇官网文章',...errors].join(' · '));
+    let count=0;
+    const errors:string[]=[];
+    // Refresh jobs share a per-user lease. Read the combined result only once.
+    for(const [i,site] of websites.entries()){
+      setBusy('正在采集网站 '+(i+1)+'/'+websites.length+' · '+site.name);
+      try{
+        const result=await request('insightsRefresh',{officialKeyword:keyword.trim(),sourceId:site.id});
+        count+=result.readCount;
+        for(const d of result.details)if(d.error)errors.push(d.name+'：'+d.error);
+      }catch(e){errors.push(site.name+'：'+(e instanceof Error?e.message:'采集失败'));}
+    }
+    setSiteNotice(['本轮读取'+count+'篇网站文章',...errors].join(' · '));
     await loadArticles(1);
   });}
   const stopRanks=useRef(false);
@@ -829,7 +903,7 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
         {report.importedKeywords?.length>0&&<details><summary>查看导入词表</summary><p>{report.importedKeywords.map((r:Row)=>r.keyword).join('、')}</p></details>}
       </>}
       {step==='intent'&&<>
-        {!!report.keywordClusters?.length&&<small>已选{indices.length}/{ranked.length}个意图，可多选。按业务匹配、增量机会和综合得分排序，待验证项需人工核对。</small>}
+        {!!report.keywordClusters?.length&&<small>已选{indices.length}/{ranked.length}个意图，可多选。通过验证的意图优先，再按增量机会、综合得分排序。点击问号查看评分明细。</small>}
         {!!uncovered.length&&<small>未形成独立或合并意图的核心词：{uncovered.join('、')}。可返回查看查询结果，或补充业务需求。</small>}
         {ranked.length>8&&<div className="term-heading"><label className="term-search"><Search size={14}/><input type="search" aria-label="搜索意图" placeholder="搜索意图、产品或词" value={intentQuery} onChange={e=>{searchIntents(e.target.value);showIntents(8)}}/></label>
           <small>{matchingIntents.length}个结果</small></div>}
@@ -850,35 +924,33 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
       </>}
       {(step==='intent'||step==='sources')&&<>
         {step==='intent'&&<details className="research-evidence"><summary>参考文章 · 已选{picked.length}篇<ChevronDown size={16}/></summary><section className="term-panel evidence-picker">
-          <div ref={pickerRef} className="term-heading"><strong>选择参考文章<span>可选</span></strong><small>优先参考官网。其他站点仅供学习内容结构和表达。</small></div>
+          <div ref={pickerRef} className="term-heading"><strong>选择参考文章<span>可选</span></strong><small>多个信源合并检索，相同网页只显示一次。引用权限沿用各信源的SEO设置。</small></div>
           <div className="launch-controls">
-            <label>1. 选择信源<SelectFrame><select value={sourceId} onChange={e=>{setSourceId(e.target.value);setPeriod(0);setScope('related');setArticles(null);setGuides(false);setSiteNotice('');}}>
-              <option value="">请选择信源</option>
-              {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}
-            </select></SelectFrame></label>
-            <label>2. 选择时间<SelectFrame><select disabled={!sourceId} value={period} onChange={e=>browse(1,Number(e.target.value))}>
+            <SourcePicker options={sources} selected={sourceIds} onChange={changeSources}/>
+            <label>2. 选择时间<SelectFrame><select disabled={!selectedSources.length} value={period} onChange={e=>browse(1,Number(e.target.value))}>
               <option value={0} disabled>请选择时间范围</option>
               {INSIGHT_DAYS.map(d=><option key={d} value={d}>近{d}天</option>)}
             </select></SelectFrame></label>
           </div>
           {sourceError&&<UIFeedback tone="error">{sourceError}</UIFeedback>}
-          {!sourceError&&!sources.length&&<small>请在Settings的Sources中启用官网或其他网页信源。</small>}
-          {!!period&&<>
+          {loadingSources?<small role="status">正在加载信源…</small>:!sourceError&&!sources.length&&<small>请在Settings的Sources中启用SEO信源。</small>}
+          {!!period&&!!selectedSources.length&&<>
             <div className="term-filters">
               <button aria-pressed={scope==='related'} onClick={()=>browse(1,period,'related')}>{report.campaign?'主题与核心词相关':'与「'+keyword+'」相关'}</button>
               <button aria-pressed={scope==='all'} onClick={()=>browse(1,period,'all')}>全部文章</button>
               {period<180&&<button onClick={()=>browse(1,INSIGHT_DAYS.find(d=>d>period))}>扩大到近{INSIGHT_DAYS.find(d=>d>period)}天</button>}
-              {sources.some(s=>s.id===sourceId&&s.type==='website')&&<button aria-pressed={guides} onClick={()=>{setGuides(!guides);browse(1,period,scope,!guides);}}>包含更早或无日期的官网参考页</button>}
+              {selectedSources.some(supportsGuides)&&<button aria-pressed={guides} onClick={()=>browse(1,period,scope,!guides)}>包含更早或无日期的官网参考页</button>}
               <button onClick={()=>browse()}>重新检索</button>
             </div>
             {articles&&<>
-              <small aria-live="polite">找到{articles.total}篇文章 · {scope==='all'?'包含与当前关键词无关的文章':'仅显示主题或核心词相关内容'}</small>
-              {!articles.total&&scope==='related'&&sources.some(s=>s.id===sourceId&&s.type==='website')&&<button onClick={collectRelatedSites}>采集当前官网并重新检索</button>}
+              <small aria-live="polite">已检索{selectedSources.length}个信源 · 找到{articles.total}篇文章 · {scope==='all'?'包含与当前关键词无关的文章':'仅显示主题或核心词相关内容'}</small>
+              {!articles.total&&scope==='related'&&!!websites.length&&<button onClick={collectRelatedSites}>采集所选的{websites.length}个网站并重新检索</button>}
               {siteNotice&&<small role="status">{siteNotice}</small>}
               <div className="evidence-list">{articles.items.map((a:Row)=>{
-                const checked=picked.some(item=>item.id===a.id),ready=!!(a.content||a.body)?.trim();
+                const pickedArticle=picked.find(item=>item.id===a.id||articleKey(item)===articleKey(a));
+                const checked=!!pickedArticle,ready=!!(a.content||a.body)?.trim();
                 return <div className="evidence-row" key={a.id}>
-                  <input type="checkbox" aria-label={'学习'+a.title} disabled={!!suggestion||!ready||(!checked&&picked.length>=5)} checked={checked} onChange={()=>setPicked(checked?picked.filter(item=>item.id!==a.id):[...picked,{id:a.id,title:a.title,url:a.url,sourceName:a.sourceName,sourceId:a.sourceId}])}/>
+                  <input type="checkbox" aria-label={'学习'+a.title} disabled={!!suggestion||(!checked&&(!ready||picked.length>=5))} checked={checked} onChange={()=>setPicked(pickedArticle?picked.filter(item=>item.id!==pickedArticle.id):[...picked,{id:a.id,title:a.title,url:a.url,sourceName:a.sourceName,sourceId:a.sourceId}])}/>
                   <div><SourceResult article={a}/>{!ready&&<small>暂无正文，不能用于学习</small>}</div>
                 </div>;
               })}</div>
@@ -888,8 +960,8 @@ export function SeoLaunchDialog({calendarTarget,onOpenTask,onScheduleChange,cale
           {busy==='正在分析所选文章…'&&<small role="status">{busy}</small>}
           <div className="term-heading"><strong>学习文章<span>已选{picked.length}/5</span></strong>
             <button className="launch-primary" disabled={!picked.length||!modelReady||!!suggestion} onClick={learn}><Sparkles size={15}/>{notes?'重新学习':'学习所选文章'}</button></div>
-          <small>可跨信源勾选。点击学习会将每篇最多8000字的正文发送至模型，消耗API额度。</small>
-          {picked.map(a=><div className="picked-source" key={a.id}><span>{a.title}</span><button type="button" disabled={!!suggestion} aria-label={'移除'+a.title} onClick={()=>setPicked(picked.filter(item=>item.id!==a.id))}><X size={14}/></button></div>)}
+          <small>跨信源最多选5篇，更换筛选条件会保留已选文章。点击学习会将每篇最多8000字的正文发送至模型，消耗API额度。</small>
+          {picked.map(a=><div className="picked-source" key={a.id}><span>{a.title}</span><small>{a.sourceName}</small><button type="button" disabled={!!suggestion} aria-label={'移除'+a.title} onClick={()=>setPicked(picked.filter(item=>item.id!==a.id))}><X size={14}/></button></div>)}
         </section></details>}
         {step==='sources'&&<section className="term-panel evidence-picker">
           <div className="term-heading"><strong>已选参考文章<span>{picked.length}篇</span></strong>
