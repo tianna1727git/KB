@@ -40,10 +40,10 @@ fi
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  reviewed_app=fe090b11c07f2e4ac3f27ea1bfb1f326a7767ba6
+  reviewed_app=775973a9fee24d4ab8041faa815eca18e5d8424b
   git merge-base --is-ancestor "$reviewed_app" "$target"
   git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
-    echo 'App files differ from the verified eight-dimension SEO editorial release; stopped.' >&2; exit 1
+    echo 'App files differ from the verified Help Center and Inna Guide release; stopped.' >&2; exit 1
   }
 fi
 # Permit the server's local pnpm settings only when the feature has not changed
@@ -53,7 +53,9 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 306a850c74c47ae579b27f13a3e3190996a829e8 ||
+[[ "$previous" == 21da9bb40f2e6a582f8b8db08bbb72efe236ca9b ||
+   "$previous" == 775973a9fee24d4ab8041faa815eca18e5d8424b ||
+   "$previous" == 306a850c74c47ae579b27f13a3e3190996a829e8 ||
    "$previous" == fe090b11c07f2e4ac3f27ea1bfb1f326a7767ba6 ||
    "$previous" == 6a8a59b216c547c95eea0b8f09fd7d3ade102f09 ||
    "$previous" == 0473506ef1cf8b23fdd52788b96b7eeb3f35a723 ||
@@ -136,6 +138,7 @@ if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
       tests/intent-ranking.test.mjs tests/intent-score.test.mjs tests/seo-nonpayment.test.mjs
     node --experimental-strip-types --test tests/seo-quality.test.mjs tests/seo-publication.test.mjs tests/seo-delivery.test.mjs \
       tests/seo-writer-audit.test.mjs tests/seo-verified-sources.test.mjs tests/seo-faq-output.test.mjs
+    node --test tests/help-wiki.test.mjs tests/help-guide.test.mjs
     node tests/title-flow.integration.mjs
     node tests/insights-collection.integration.mjs
     node tests/insights-channels.integration.mjs
@@ -146,6 +149,15 @@ fi
 test -s "$build_dir/dist/server/index.js"
 test -s "$build_dir/dist/server/__vite_rsc_assets_manifest.js"
 test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  for face in moonless-sc-regular.otf source-han-sans-cn-vf.otf zqk-scribbled.ttf; do
+    font="$build_dir/dist/client/fonts/$face"
+    if [[ ! -s "$font" || "$(git hash-object "$font")" != "$(git rev-parse "$reviewed_app:public/fonts/$face")" ]]; then
+      echo "Missing or changed workspace font: $face; stopped." >&2
+      exit 1
+    fi
+  done
+fi
 # Check generated assets, not merely the source checkout. A 401 by itself
 # cannot distinguish a new route from an old worker behind the gateway.
 python3 - "$build_dir/dist" "$source_ref" <<'PY'
@@ -156,7 +168,8 @@ for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-edi
     if sys.argv[2] == 'codex/payo-seo-editorial-agents-20261229':
         markers += ['insightsAnalyze', 'source-preview', 'suggestedGenre', 'seo-browser']
         markers += (['source-mode', 'source-insight-lines', 'sb-focus', 'rule-default',
-                     'intent-score-panel', 'trafficPeak', 'source-choice-list', 'seo-publication', 'selfCheck'] if folder == 'client'
+                     'intent-score-panel', 'trafficPeak', 'source-choice-list', 'seo-publication', 'selfCheck',
+                     'inna-guide:v1:', 'ih-wiki', 'ih-article', 'kb-evidence', 'seo-campaign', 'geo-question', 'article-review'] if folder == 'client'
                     else ['sourceAttribute', 'insightUsage', 'editorialTask', 'getAll(sourceId)', 'seo-quality-v1', 'selfCheck'])
     missing = set(markers)
     for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
@@ -203,7 +216,7 @@ echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  echo "Payo SEO verified: writer self-check, independent scoring and SEO publication paths | app $reviewed_app"
-  echo 'Check Settings > Agents > SEO and the SEO writing workspace at https://stage.tianna.net.cn/'
+  echo "Payo verified: Help Wiki, Inna Guide, workspace fonts and SEO editorial tools | app $reviewed_app"
+  echo 'Check Help Center > Help Wiki and Inna Guide at https://stage.tianna.net.cn/'
 fi
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
