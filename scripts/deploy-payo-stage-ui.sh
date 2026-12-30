@@ -40,10 +40,10 @@ fi
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  reviewed_app=a1d806c3fe9f93044cf76f2f60c22e0ec4bccb67
+  reviewed_app=fe090b11c07f2e4ac3f27ea1bfb1f326a7767ba6
   git merge-base --is-ancestor "$reviewed_app" "$target"
   git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
-    echo 'App files differ from the verified score and multi-source release; stopped.' >&2; exit 1
+    echo 'App files differ from the verified eight-dimension SEO editorial release; stopped.' >&2; exit 1
   }
 fi
 # Permit the server's local pnpm settings only when the feature has not changed
@@ -53,7 +53,9 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 6a8a59b216c547c95eea0b8f09fd7d3ade102f09 ||
+[[ "$previous" == 306a850c74c47ae579b27f13a3e3190996a829e8 ||
+   "$previous" == fe090b11c07f2e4ac3f27ea1bfb1f326a7767ba6 ||
+   "$previous" == 6a8a59b216c547c95eea0b8f09fd7d3ade102f09 ||
    "$previous" == 0473506ef1cf8b23fdd52788b96b7eeb3f35a723 ||
    "$previous" == a1d806c3fe9f93044cf76f2f60c22e0ec4bccb67 ||
    "$previous" == 77e45704bd16d27df6a08a5412211f49d6814b92 ||
@@ -132,6 +134,9 @@ if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
     cd "$build_dir"
     node --experimental-strip-types --test tests/seo-source-scope.test.mjs tests/insights-policy.test.mjs tests/geo-reader.test.mjs \
       tests/intent-ranking.test.mjs tests/intent-score.test.mjs tests/seo-nonpayment.test.mjs
+    node --experimental-strip-types --test tests/seo-quality.test.mjs tests/seo-publication.test.mjs tests/seo-delivery.test.mjs \
+      tests/seo-writer-audit.test.mjs tests/seo-verified-sources.test.mjs tests/seo-faq-output.test.mjs
+    node tests/title-flow.integration.mjs
     node tests/insights-collection.integration.mjs
     node tests/insights-channels.integration.mjs
     node tests/official-site.integration.mjs
@@ -151,8 +156,8 @@ for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-edi
     if sys.argv[2] == 'codex/payo-seo-editorial-agents-20261229':
         markers += ['insightsAnalyze', 'source-preview', 'suggestedGenre', 'seo-browser']
         markers += (['source-mode', 'source-insight-lines', 'sb-focus', 'rule-default',
-                     'intent-score-panel', 'trafficPeak', 'source-choice-list'] if folder == 'client'
-                    else ['sourceAttribute', 'insightUsage', 'editorialTask', 'getAll(sourceId)'])
+                     'intent-score-panel', 'trafficPeak', 'source-choice-list', 'seo-publication', 'selfCheck'] if folder == 'client'
+                    else ['sourceAttribute', 'insightUsage', 'editorialTask', 'getAll(sourceId)', 'seo-quality-v1', 'selfCheck'])
     missing = set(markers)
     for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
         data = asset.read_bytes()
@@ -198,7 +203,7 @@ echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  echo "Payo SEO verified: score details and multi-source search | app $reviewed_app"
-  echo 'Check SEO > Search intent at https://stage.tianna.net.cn/'
+  echo "Payo SEO verified: writer self-check, independent scoring and SEO publication paths | app $reviewed_app"
+  echo 'Check Settings > Agents > SEO and the SEO writing workspace at https://stage.tianna.net.cn/'
 fi
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
