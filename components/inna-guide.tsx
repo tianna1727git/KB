@@ -2,7 +2,7 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {X} from 'lucide-react';
-import {guides,guideTarget} from '../lib/studio/inna-guide.mjs';
+import {compactGuideText,guides,guideTarget} from '../lib/studio/inna-guide.mjs';
 
 export type GuideName=keyof typeof guides;
 export type Progress={active:string;records:Partial<Record<GuideName,{step:string;status:'paused'|'done'|'skipped'}>>};
@@ -26,17 +26,44 @@ function findPoint({active,saved,view,taskType}:Pick<Props,"active"|"saved"|"vie
   const match=guideTarget(active,saved,view,taskType,ids);
   const node=match&&anchors.get(match.target);
   if(!node||!match)return null;
-  return {node,host,step:match.step,text:node.dataset.guideText||match.text};
+  return {node,host,step:match.step,text:compactGuideText(node.dataset.guideText||match.text)};
+}
+
+// A control may be inside a scrolled panel within a dialog. Only illuminate
+// the part the user can actually see, never the page behind the panel.
+function visibleRect(node:HTMLElement,width:number,height:number){
+  const rect=node.getBoundingClientRect();
+  let left=Math.max(0,rect.left),top=Math.max(0,rect.top);
+  let right=Math.min(width,rect.right),bottom=Math.min(height,rect.bottom);
+  for(let parent=node.parentElement;parent&&parent!==document.body;parent=parent.parentElement){
+    const {overflowX,overflowY}=getComputedStyle(parent);
+    if(overflowX==='visible'&&overflowY==='visible')continue;
+    const bounds=parent.getBoundingClientRect();
+    if(overflowX!=='visible'){
+      left=Math.max(left,bounds.left+parent.clientLeft);
+      right=Math.min(right,bounds.left+parent.clientLeft+parent.clientWidth);
+    }
+    if(overflowY!=='visible'){
+      top=Math.max(top,bounds.top+parent.clientTop);
+      bottom=Math.min(bottom,bounds.top+parent.clientTop+parent.clientHeight);
+    }
+  }
+  return new DOMRect(left,top,Math.max(0,right-left),Math.max(0,bottom-top));
 }
 
 // Place the note outside small dialogs where possible. A manual popover keeps the
 // arrow above scroll containers without making the rest of the page inert.
 function place(box:HTMLDivElement,{node,host}:Point){
-  const r=node.getBoundingClientRect(), modal=host!==document.body?host.getBoundingClientRect():null;
-  const W=document.documentElement.clientWidth,H=window.innerHeight,edge=12;
-  const hidden=r.bottom<=0||r.top>=H||r.right<=0||r.left>=W||!r.width||
-    !!modal&&(r.bottom<=modal.top||r.top>=modal.bottom||r.left>=modal.right||r.right<=modal.left);
+  const W=document.documentElement.clientWidth,H=window.visualViewport?.height??window.innerHeight,edge=12;
+  const r=visibleRect(node,W,H),modal=host!==document.body?host.getBoundingClientRect():null;
+  const hidden=!r.width||!r.height;
   box.dataset.away=String(hidden);
+  const spot=box.querySelector<HTMLElement>('.ig-spotlight');
+  if(spot&&!hidden){
+    const gap=5;
+    Object.assign(spot.style,{left:r.left-gap+'px',top:r.top-gap+'px',
+      width:r.width+gap*2+'px',height:r.height+gap*2+'px'});
+  }
   const w=box.offsetWidth,h=box.offsetHeight;
   const clamp=(n:number,max:number)=>Math.max(edge,Math.min(max-edge,n));
   const cx=Math.max(edge,Math.min(W-edge,r.x+r.width/2)),cy=Math.max(edge,Math.min(H-edge,r.y+r.height/2));
@@ -55,7 +82,7 @@ function place(box:HTMLDivElement,{node,host}:Point){
     if(launch)x=clamp(x+Math.min(150,Math.max(0,W-x-w-edge)),W-w);
     y=clamp(launch?r.bottom-h+10:cy-h/2-6,H-h);
     sx=after?x-4:x+w+4;sy=y+Math.min(h/2,36);
-    tx=after?r.right+7:r.left-7;ty=cy;
+    tx=after?r.right+10:r.left-10;ty=cy;
   }else{
     let high=modal?.top??r.top,low=modal?.bottom??r.bottom;
     if(Math.max(high,H-low)<h+55){high=r.top;low=r.bottom;}
@@ -63,7 +90,7 @@ function place(box:HTMLDivElement,{node,host}:Point){
     x=clamp(cx-w/2+(cx<W/2?45:-45),W-w);
     y=clamp(below?low+43:high-h-43,H-h);
     sx=x+w/2;sy=below?y-2:y+h+2;
-    tx=cx;ty=below?r.bottom+5:r.top-5;
+    tx=cx;ty=below?r.bottom+10:r.top-10;
   }
   box.style.left=x+'px';box.style.top=y+'px';
   const startX=sx-x,startY=sy-y,endX=tx-x,endY=ty-y;
@@ -96,16 +123,19 @@ function Note({point,props}:{point:Point;props:Props}){
     document.addEventListener('transitionend',move,true);
     window.addEventListener('resize',move);
     window.visualViewport?.addEventListener('resize',move);
+    window.visualViewport?.addEventListener('scroll',move);
     return ()=>{
       cancelAnimationFrame(frame);observer.disconnect();
       document.removeEventListener('scroll',move,true);document.removeEventListener('transitionend',move,true);window.removeEventListener('resize',move);
       window.visualViewport?.removeEventListener('resize',move);
+      window.visualViewport?.removeEventListener('scroll',move);
       if(el.hidePopover&&el.matches(':popover-open'))el.hidePopover();
     };
   },[point]);
   return <div ref={box} data-welcome={welcome} popover="manual" className="inna-guide" role="region" aria-label="Inna Guide">
+    {!welcome&&<div className="ig-spotlight" aria-hidden="true"/>}
     <svg aria-hidden="true" width="1" height="1"><path className="ig-line" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-    <div className="ig-caption"><b>Inna Guide</b>{!welcome&&<span>{index+1} / {steps.length}</span>}
+    <div className="ig-caption"><b>Inna Guide</b>{!welcome&&<span>{index+1}/{steps.length}</span>}
       {welcome&&<button type="button" aria-label="关闭新手提示" onClick={()=>onAction('skip')}><X size={15}/></button>}</div>
     <div className="ig-copy" role="status">{point.text}</div>
     <div className="ig-tools">

@@ -47,7 +47,7 @@ function Wiki({view,guide,news}:{view:string;guide:()=>void;news:boolean}){
   return <div className={'ih-wiki'+(news?' ih-news':'')}>
     {!news&&<>
       <label className="ih-search" data-slot="input-group"><Search/><input autoFocus type="search" aria-label="搜索帮助文档" placeholder="搜索帮助，如「月均搜索量」" value={query} onChange={e=>reset(e.target.value,category)}/></label>
-      <nav className="ih-topics" aria-label="Wiki 分类">{categories.map(c=><button type="button" key={c} aria-pressed={c===category} onClick={()=>reset(query,c)}>{c}</button>)}</nav>
+      <nav className="ih-topics" aria-label="Wiki分类">{categories.map(c=><button type="button" key={c} aria-pressed={c===category} onClick={()=>reset(query,c)}>{c}</button>)}</nav>
     </>}
     <div ref={box} className="ih-results" tabIndex={-1} aria-label="帮助文档">
       {id?<>{(!news||trail.length>1)&&<button type="button" className="ih-back" onClick={()=>{
@@ -55,7 +55,7 @@ function Wiki({view,guide,news}:{view:string;guide:()=>void;news:boolean}){
         requestAnimationFrame(()=>{box.current?.focus();box.current?.scrollTo(0,trail.length===1?scroll.current:0);});
       }}><ArrowLeft/>{trail.length>1?'上一篇':'返回目录'}</button>}
         <Article id={id} go={go} guide={guide}/></>:
-      <><div className="ih-result-head" role="status">{query.trim()?'搜索结果':category==='全部'?'帮助文档':category} · {list.length} 篇</div>
+      <><div className="ih-result-head" role="status">{query.trim()?'搜索结果':category==='全部'?'帮助文档':category} · {list.length}篇</div>
         {list.map(a=><button className="ih-result" type="button" key={a.id} onClick={()=>go(a.id)}>
           <span><strong>{a.title}</strong><small>{a.category}</small></span>
           <span>{a.summary}</span>
@@ -69,7 +69,7 @@ function Wiki({view,guide,news}:{view:string;guide:()=>void;news:boolean}){
 }
 
 const sample=[
-  {name:'对话式 AI 订阅',words:[['ChatGPT订阅',980],['Claude订阅',350]]},
+  {name:'对话式AI订阅',words:[['ChatGPT订阅',980],['Claude订阅',350]]},
   {name:'编程工具订阅',words:[['Cursor订阅',210],['GitHub Copilot订阅',12]]},
 ] as const;
 
@@ -78,13 +78,13 @@ function Example({start}:{start:()=>void}){
   const current=sample[group],pick=current.words.find(([name])=>name===word);
   return <div className="ih-section">
     <h3>练习：从关键词簇中选择一个选题</h3>
-    <p>主题为「企业如何订阅 AI 工具」。以下是模拟数据，不会创建任务或消耗模型额度。</p>
+    <p>主题为「企业如何订阅AI工具」。以下是模拟数据，不会创建任务或消耗模型额度。</p>
     <h4>1. 选择关键词簇</h4>
     <div className="ih-row">{sample.map((item,i)=><button type="button" key={item.name} aria-pressed={group===i} onClick={()=>{setGroup(i);select('');}}>{item.name}</button>)}</div>
     <h4>2. 比较月均搜索量，选择核心词</h4>
-    {current.words.map(([name,n])=><label key={name} className="ih-word"><input type="radio" name="practice-word" checked={name===word} onChange={()=>select(name)}/>{name}<span>月均 {n} 次</span></label>)}
-    <div role="status" className="ih-tip">{pick?<><strong>选题示例：企业如何管理 {pick[0]}？</strong><br/>这个词的模拟月均搜索量为 {pick[1]} 次。正式规划时，还要核对读者意图、现有官网内容与可引用的依据。</>:'选中一个关键词，在这里预览它如何转化为选题。'}</div>
-    <div className="ih-row"><button type="button" className="ih-action" onClick={start}>打开 SEO 任务指引 <ArrowRight/></button>
+    {current.words.map(([name,n])=><label key={name} className="ih-word"><input type="radio" name="practice-word" checked={name===word} onChange={()=>select(name)}/>{name}<span>月均{n}次</span></label>)}
+    <div role="status" className="ih-tip">{pick?<><strong>选题示例：企业如何管理{pick[0]}？</strong><br/>这个词的模拟月均搜索量为{pick[1]}次。正式规划时，还要核对读者意图、现有官网内容与可引用的依据。</>:'选中一个关键词，在这里预览它如何转化为选题。'}</div>
+    <div className="ih-row"><button type="button" className="ih-action" onClick={start}>打开SEO任务指引 <ArrowRight/></button>
       <button type="button" onClick={()=>{setGroup(0);select('');}}>重新练习</button></div>
   </div>;
 }
@@ -99,8 +99,8 @@ function GuideList({state,start,stored}:{state:Progress;start:(name:GuideName,re
       const status=done?'已完成':state.active===name?'进行中':saved?.status==='skipped'?'已跳过':'已暂停';
       return <div className="ih-task" key={name}>
         <div><strong>{title}</strong>
-          <p>{saved?status+(done?'':' · '+(index+1)+' / '+steps.length+' · '+steps[index].label):
-            steps.length+' 步 · '+steps[0].label+' → '+steps.at(-1)!.label}</p>
+          <p>{saved?status+(done?'':' · '+(index+1)+'/'+steps.length+' · '+steps[index].label):
+            steps.length+'步 · '+steps[0].label+' → '+steps.at(-1)!.label}</p>
           {saved&&<progress aria-label={title+'指引进度'} value={done?steps.length:index+1} max={steps.length}/>}
         </div>
         <div className="ih-row">

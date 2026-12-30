@@ -3,7 +3,7 @@ dialog.seo-launch button.launch-help-entry { margin-left:auto;margin-right:4px;f
 dialog.inna-help, .inna-guide {
   --help-font:"Payo Source Han Sans CN",var(--inna-ui-font);
   --help-line:#ebebeb;--help-muted:#60625f;
-  font:400 14px/1.75 var(--help-font);color:#222;text-align:left;letter-spacing:normal;
+  font:400 14px/1.75 var(--help-font);color:#222;text-align:left;letter-spacing:normal;text-autospace:no-autospace;
 }
 dialog.inna-help *, .inna-guide.inna-guide * {box-sizing:border-box;font-family:var(--help-font);letter-spacing:normal}
 dialog.inna-help {box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(960px,94vw);height:min(720px,90dvh);max-height:94dvh;padding:0;border:1px solid var(--help-line);border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 16px 70px #0002}
@@ -74,10 +74,23 @@ dialog.inna-help .ih-word {padding:13px 12px;margin-top:8px;border-radius:6px;cu
   position:fixed;inset:auto;z-index:2147483646;box-sizing:border-box;
   width:min(248px,calc(100vw - 24px));max-width:none;max-height:none;
   margin:0;padding:9px 13px;overflow:visible;border:0;border-radius:10px;
-  background:rgb(255 255 255 / 96%);color:#515645;
-  text-align:left;box-shadow:0 2px 12px #0000000a;pointer-events:none;
+  background:transparent;color:#515645;
+  text-align:left;box-shadow:none;pointer-events:none;
 }
 .inna-guide.inna-guide[data-welcome=true] {background:#f8f8f8;box-shadow:none}
+/* Keep the note opaque above the spotlight. Neither layer captures page input. */
+.inna-guide[data-welcome=false]::before {
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+  background:#fff;box-shadow:0 4px 20px #151a1821;pointer-events:none;
+}
+.inna-guide .ig-spotlight {
+  position:fixed;z-index:-2;pointer-events:none;border-radius:9px;
+  box-shadow:0 0 0 2px #777e64,0 0 0 150vmax rgb(30 35 32 / 28%);
+}
+.inna-guide[data-away=true] .ig-spotlight {display:none}
+/* Let users finish a multi-select before showing the next target. */
+body:has([popover="auto"]:popover-open) .inna-guide {visibility:hidden}
+.inna-guide[data-welcome=false] .ig-line {stroke:#515843;filter:drop-shadow(0 0 1px #fff)}
 .inna-guide>.ig-caption {display:flex;gap:10px;align-items:center;color:#656b55;line-height:1.4}
 .inna-guide.inna-guide .ig-caption b {font:400 14px/1.5 var(--inna-ui-font)}
 .inna-guide .ig-caption span {font-size:12px}
