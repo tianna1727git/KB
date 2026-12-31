@@ -40,7 +40,7 @@ fi
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
-  reviewed_app=f67400585d6314ec7db2df17595688a0c53d12d0
+  reviewed_app=971179c72ffd9a7168499e8b392fdd90bc35c7f5
   git merge-base --is-ancestor "$reviewed_app" "$target"
   git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
     echo 'App files differ from the verified Help Center and Inna Guide release; stopped.' >&2; exit 1
@@ -53,7 +53,8 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 1eec5d513d3ce942695b76f27560306eee0db1a1 ||
+[[ "$previous" == 002a56f4953e5e3c50b78c06d178c50a544ce144 ||
+   "$previous" == 1eec5d513d3ce942695b76f27560306eee0db1a1 ||
    "$previous" == a356e079e1085f68b7a3e8dc076fbe929511e435 ||
    "$previous" == 21da9bb40f2e6a582f8b8db08bbb72efe236ca9b ||
    "$previous" == 775973a9fee24d4ab8041faa815eca18e5d8424b ||
@@ -219,6 +220,6 @@ echo "Rollback artifacts: $backup/previous-dist"
 echo "Payo service: $(systemctl is-active "$service")"
 if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
   echo "Payo verified: Help Wiki, Inna Guide spotlight, workspace fonts and SEO editorial tools | app $reviewed_app"
-  echo 'Check Help Center > Help Wiki and Inna Guide at https://stage.tianna.net.cn/'
+  echo 'Check Inna Guide: click Inna on step 4 while Calendar loads and confirm step 5 at https://stage.tianna.net.cn/'
 fi
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'
