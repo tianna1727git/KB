@@ -353,6 +353,8 @@ export function SeoLaunchDialog({onHelp,calendarTarget,onOpenTask,onScheduleChan
 
   }
   const [board,setBoard]=useState<Board>(),[unsaved,setUnsaved]=useState(false);
+  // Calendar reads lock the form, not the sidebar. Writes still use busy and the leave guard.
+  const [calendarRead,setCalendarRead]=useState('');
   const stopping=useRef(false);
   const groups:Row[]=report.keywordClusters||[];
   const indices=groups.length?groups.map((_,i)=>i).filter(i=>chosen.includes(i)):[-1];
@@ -794,7 +796,7 @@ export function SeoLaunchDialog({onHelp,calendarTarget,onOpenTask,onScheduleChan
     {!workspace&&onHelp&&<button type="button" className="launch-close launch-help-entry" aria-label="Help Center" aria-haspopup="dialog" title="Help Center" onClick={onHelp}><CircleHelp size={17} aria-hidden/></button>}
     <button type="button" className="launch-close" disabled={!!busy} aria-label="关闭" onClick={()=>leave(onClose)}><X size={18} aria-hidden="true"/></button></header>}
     {busy.startsWith('查询百度排名')&&<div className="rank-status" role="status"><LoaderCircle size={16}/>{busy}<button type="button" onClick={()=>{stopRanks.current=true;setBusy('查询百度排名 · 本批完成后停止')}}>停止后续查询</button></div>}
-    <fieldset disabled={!!busy&&step!=='brief'}>
+    <fieldset disabled={!!calendarRead||(!!busy&&step!=='brief')}>
       {workspace&&step!=='geo'&&step!=='board'&&keyword&&<details className="research-evidence seo-summary">
         <summary><span>{seoText(keyword.trim())}{audience&&<span className="campaign-readers">｜{readers.length||1}类目标读者</span>}</span><ChevronDown size={16} aria-hidden="true"/></summary>
         {audience&&<small>目标读者：{readers.length>1?readers.map(p=>p.title).join('、'):audience}</small>}
@@ -1001,7 +1003,7 @@ export function SeoLaunchDialog({onHelp,calendarTarget,onOpenTask,onScheduleChan
       {step==='plan'&&plan&&<PlanEditor refresh={refreshPlanning} report={report} keyword={keyword} plan={plan} change={v=>setPlans(prev=>({...prev,[key]:v}))}
         names={Object.fromEntries(indices.map(i=>[i,groups[i]?.name||groups[i]?.coreKeyword||keyword]))}
         error={problem}/>}
-      {step==='board'&&<SeoBoard key={calendarTarget?JSON.stringify(calendarTarget):board?.id} calendarTarget={calendarTarget} onScheduleChange={onScheduleChange} onOpenTask={onOpenTask} onConfirmed={setBoard} initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} dirty={setUnsaved} stop={stopping}/>}
+      {step==='board'&&<SeoBoard key={calendarTarget?JSON.stringify(calendarTarget):board?.id} calendarTarget={calendarTarget} onScheduleChange={onScheduleChange} onOpenTask={onOpenTask} onConfirmed={setBoard} initial={board} request={request} modelReady={modelReady} onTask={onTask} busy={setBusy} reading={calendarOnly?setCalendarRead:setBusy} dirty={setUnsaved} stop={stopping}/>}
       {stageIndex>0&&step!=='board'&&<>
         {!!report.dialogue?.length&&<details className="research-evidence"><summary>补充要求 · {report.dialogue.length}条<ChevronDown size={16}/></summary><section className="research-chat" aria-label="本次讨论">{report.dialogue.map((turn:Row,i:number)=><div key={i}><p className="research-user"><small>你的补充</small>{turn.user}</p><p><small>Innatia</small>{turn.reply}</p></div>)}</section></details>}
         {stageIndex>1&&<div className="brief-actions">
