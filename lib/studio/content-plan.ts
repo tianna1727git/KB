@@ -44,7 +44,7 @@ function primaryReader(readers:PlanReader[],text:string,readerId?:string){
 
 // Keep topic names, search terms and publishable headlines distinct.
 const titleKey=(s:string)=>normalize(s).replace(/[\p{P}\p{S}]/gu,'');
-const task=/如何|怎么|怎样|哪些|什么|为何|为什么|多久|多少|能否|可以|是否|要不要|能不能|区别|对比|比较|计算|拆解|核对|步骤|办理|流程|指南|清单|条件|常见问题|注意事项|避坑|排查|方法|原因|选择|方案|示例|案例|详解|解析|攻略|吗[？?]?$/;
+const task=/如何|怎么|怎样|哪些|什么|为何|为什么|多久|多少|能否|可以|是否|要不要|能不能|区别|对比|比较|计算|拆解|核对|步骤|办理|流程|指南|清单|条件|常见问题|注意事项|避坑|排查|方法|原因|选择|方案|示例|案例|详解|解析|攻略|趋势分析|市场解读|复盘|访谈|实操|入门教程|吗[？?]?$/;
 function isLabel(title:string,words:string[],names:string[],topic:string){
   const k=titleKey(title);
   if(!k)return true;
@@ -70,13 +70,16 @@ function draftTitle(topic:string,focus:string,problem:string,group:string){
     if(/付款|支付|供应商/.test(focus))return '跨境卖家在1688采购怎么付款？不同付款方式的适用场景';
     if(/1688|采购/.test(focus)&&!/换汇|汇兑|离岸人民币/.test(group))return '1688跨境采购前，卖家要核对哪些账户和付款条件？';
   }
+  if(/趋势|市场洞察|行业分析|市场规模/.test(focus))return focus+'：哪些变化值得关注，数据能说明什么？';
+  if(/排查|异常|失败|骤降/.test(focus))return focus+'：如何定位原因并验证处理结果？';
+  if(/案例|复盘/.test(focus))return focus+'：哪些做法可以借鉴，适用条件是什么？';
   if(task.test(focus)&&focus.length>=8&&titleKey(focus)!==titleKey(group))return focus;
   if(focus.length<=20&&/流程|指南|清单|步骤|条件|方法/.test(focus))return focus+'：开始前需要核对哪些信息？';
   if(focus.length<=20&&!task.test(focus)){
-    const prefix=topic.length<=24&&!titleKey(focus).includes(titleKey(topic))?topic+'：':'';
-    if(/收款|支付|付款|结算|汇款|提现/.test(focus))return prefix+focus+'前要核对哪些费用和到账条件？';
-    if(/注册|认证|开户/.test(focus))return prefix+focus+'需要哪些材料？提交前的核对清单';
-    return prefix+focus+'是什么？适用场景与常见问题';
+    if(/收款|支付|付款|结算|汇款|提现/.test(focus))return focus+'前要核对哪些费用和到账条件？';
+    if(/注册|认证|开户|开店|入驻/.test(focus))return focus+'需要哪些材料？提交前的核对清单';
+    if(/选品|上架|投放|搭建|设置/.test(focus))return focus+'怎么做？操作步骤与结果检查';
+    return focus+'是什么？适用场景与常见问题';
   }
   return '';
 }
@@ -104,7 +107,7 @@ export function titleReview(a:Article,items:Article[],topic:string,report:Row){
   if(focus&&!k.includes(titleKey(focus)))tips.push('检查是否自然包含核心词「'+focus+'」。');
   else if(focus&&k.indexOf(titleKey(focus))>14)tips.push('可将核心词适当前移。');
   if(focus&&titleKey(focus)&&k.split(titleKey(focus)).length>3)tips.push('核心词重复出现，建议精简。');
-  if(!task.test(a.title))tips.push('说明读者能解决什么问题，例如比较成本或核对条件。');
+  if(!task.test(a.title))tips.push('点明读者能学会什么、做出什么判断或完成什么操作。');
   if(sourcing(topic)&&!sourcing(a.title))tips.push('核对是否需要点明1688采购场景。');
   if(a.title.length>45)tips.push('标题较长，建议只保留一个主要问题。');
   const intent=intentKey(a);

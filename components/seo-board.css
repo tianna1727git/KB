@@ -4,6 +4,17 @@
 .sb .sb-line>span,.sb .sb-line>a,.sb .sb-line>label.intent-choice {flex:1 1 220px;min-width:0}
 .sb .sb-full {width:100%}
 .sb .sb-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px}
+.seo-launch .sb .sb-focus {display:grid;gap:12px;min-width:0;line-height:1.75}
+.seo-launch .sb .sb-focus label {display:grid;grid-template-columns:minmax(0,1fr)}
+.seo-launch .sb .sb-focus :is(input,select) {box-sizing:border-box;height:40px;width:100%;min-width:0;font-weight:400}
+.seo-launch .sb .sb-focus dl {margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;font-size:14px;line-height:1.75}
+.sb .sb-focus dt,.sb .sb-focus strong {font-weight:500;color:#242424}
+.sb .sb-focus dd {margin:0;color:#535353;overflow-wrap:anywhere}
+.seo-launch .sb .sb-stack textarea {line-height:1.75}
+@media(max-width:520px){
+ .seo-launch .sb .sb-focus dl {grid-template-columns:minmax(0,1fr);gap:4px}
+ .sb .sb-focus dd+dt {margin-top:6px}
+}
 .sb summary {list-style:none;cursor:pointer;justify-content:space-between}
 .sb summary::-webkit-details-marker {display:none}
 .sb details[open]>summary svg {transform:rotate(180deg)}

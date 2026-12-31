@@ -38,6 +38,7 @@ try {
  const result=await request('insightsResearch',{keyword:'收款',days:15,keywordFile:'关键词,月均搜索量,数据来源,数据日期\n收款,12,用户报表,2026-11'});
  assert.equal(result.status,200,JSON.stringify(result.data));
  assert.ok(input.constraints.some(text=>text.includes('从实际订单场景切入')));
+ assert.equal(input.recentSourceArticles[0].readScope,'摘要');
  const {topics,savedId,savedAt,keywordClusters}=result.data;
  const available=await request('insightsSourceList');
  assert.ok(available.data.sources.some(s=>s.id==='industry'));
@@ -49,6 +50,7 @@ try {
  assert.equal((await request('insightsLearn',{...ref,ids:['missing']})).status,404);
  mock.get('https://model.example').intercept({path:'/generate',method:'POST'}).reply(200,async opts=>{
   const data=JSON.parse(JSON.parse(await new Response(opts.body).text()).messages[1].content);
+  assert.equal(data.articles[0].readScope,'订阅源摘录');
   assert.deepEqual(data.articles.map(a=>a.text),[article.content]);
   return JSON.stringify({choices:[{message:{content:JSON.stringify({structure:'先给结论',keywords:'订单对账',style:'简短',links:'链接至操作指南',gaps:'补充步骤',suggestions:'按步骤写'})}}]});
  });
@@ -64,13 +66,16 @@ try {
  assert.deepEqual(keywordClusters[0].topicIndices,[0]);
  const saved=(await request('insightsSavedResearch')).data.saved;
  assert.equal(saved.report.topics[0].sourceReferences[0].url,article.url);
+ assert.equal(saved.report.topics[0].sourceReferences[0].basis,'摘要');
  const create={keyword:'收款',topic:title,insightIds:['article'],researchSelection:{id:savedId,savedAt,index:0},titleSelection:true};
  const task=await request('createTask',create);
  assert.equal(task.status,200,JSON.stringify(task.data));
  assert.equal(task.data.writingBrief.businessBrief.scenario,'海外订单对账');
  assert.equal(task.data.writingBrief.businessBrief.product,'');
  assert.equal(task.data.writingBrief.businessBrief.cta,'');
- assert.equal(task.data.writingBrief.sourceReferences[0].borrowableIdea,'按订单解释');
+ // The RSS summary suggests a topic but cannot establish how the full article explains it.
+ assert.equal(task.data.writingBrief.sourceReferences[0].basis,'摘要');
+ assert.equal(task.data.writingBrief.sourceReferences[0].borrowableIdea,'仅供参考选题方向');
  assert.deepEqual(task.data.writingBrief.outline,['核对订单']);
  assert.equal((await request('createTask',{...create,researchSelection:{...create.researchSelection,savedAt:'stale'}})).status,409);
  const confirmed=await request('confirmInsightSources',{id:task.data.id,revision:task.data.revision});

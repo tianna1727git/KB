@@ -10,7 +10,7 @@ type Event={id:string;title:string;audience?:string;date:string;taskId?:string;s
 type Series={id:string;keyword:string;audience?:string;confirmed:boolean;events:Event[];taskType?:'GEO'|'SEO'};
 type Task={id:string;title:string;keyword?:string;platform?:string;audience?:string;state:string;updated:string;taskType?:string;
  writingBrief?:{boardId?:string;boardItem?:string};schedule?:Event&{board:string};};
-type Props={view?:'content'|'library'|'knowledge'|'calendar'|'task'|'settings';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];boards?:Series[];onSchedule?:(board:string,item:string)=>void;user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
+type Props={onHelp:()=>void;view?:'content'|'library'|'knowledge'|'calendar'|'task'|'settings';children?:React.ReactNode;launch?:React.ReactNode;tasks:Task[];boards?:Series[];onSchedule?:(board:string,item:string)=>void;user?:{name:string;email:string};onNavigate:(view:string)=>void;onOpen:(id:string)=>void};
 const statuses:Record<string,string>={waiting:'In Progress',running:'In Progress',done:'Completed',failed:'Attention'};
 const pageSize=10;
 const filters=['All','Scheduled','Completed','In Progress','Attention'];
@@ -44,7 +44,7 @@ function MenuIcon({name}:{name:'writing'|'files'|'knowledge'|'calendar'|'setting
  return <svg aria-hidden="true" focusable="false" fill="currentColor"><use href={'/workspace-menu.svg#'+name}/></svg>;
 }
 
-export function WritingHome({view='content',children,launch,tasks,boards=[],user,onNavigate,onOpen,onSchedule}:Props){
+export function WritingHome({onHelp,view='content',children,launch,tasks,boards=[],user,onNavigate,onOpen,onSchedule}:Props){
  const [collapsed,setCollapsed]=useState(false);
  const [filter,setFilter]=useState('All'),[selected,setSelected]=useState<string[]>([]);
  const [kind,setKind]=useState('All');
@@ -80,24 +80,24 @@ export function WritingHome({view='content',children,launch,tasks,boards=[],user
      <button className="inna-toggle" type="button" aria-controls="inna-sidebar" aria-expanded={!collapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}><ChevronLeft/></button>
     </div>
     <div className="inna-menu"><span aria-hidden="true" className="inna-menu-highlight"/>
-    <button title="Inna" aria-current={view==='content'||view==='task'?'page':undefined} onClick={()=>{if(view!=='content'||launch)onNavigate('content');setFilter('All');setKind('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
-    <button aria-label="Files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<span className="inna-count">{fileCount}</span>}</button>
-    <button title="Chunks" aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/><span className="inna-nav-label">Chunks</span></button>
-    <button title="Calendar" aria-current={view==='calendar'?'page':undefined} disabled={!user} onClick={()=>onNavigate('calendar')}><MenuIcon name="calendar"/><span className="inna-nav-label">Calendar</span></button>
+    <button data-guide="home" title="Inna" aria-current={view==='content'||view==='task'?'page':undefined} onClick={()=>{if(view!=='content'||launch)onNavigate('content');setFilter('All');setKind('All');setPage(1);}}><MenuIcon name="writing"/><span className="inna-nav-label">Inna</span></button>
+    <button aria-label="Files" data-guide="files" title="Files" aria-current={view==='library'?'page':undefined} disabled={!user} onClick={()=>onNavigate('library')}><MenuIcon name="files"/><span className="inna-nav-label">Files</span>{fileCount!==null&&<span className="inna-count">{fileCount}</span>}</button>
+    <button data-guide="chunks" title="Chunks" aria-current={view==='knowledge'?'page':undefined} disabled={!user} onClick={()=>onNavigate('knowledge')}><MenuIcon name="knowledge"/><span className="inna-nav-label">Chunks</span></button>
+    <button data-guide="calendar" title="Calendar" aria-current={view==='calendar'?'page':undefined} disabled={!user} onClick={()=>onNavigate('calendar')}><MenuIcon name="calendar"/><span className="inna-nav-label">Calendar</span></button>
     </div>
    </div>
    <details className="inna-recents" open><summary>Recents<ChevronDown/></summary>
     <div>{recent.slice(0,10).map(t=><button key={t.id} title={t.title} onClick={()=>open(t)}>{t.title}</button>)}</div>
    </details>
    <div className="inna-bottom">
-    <button className="inna-settings-entry" type="button" title="Settings" aria-current={view==='settings'?'page':undefined} disabled={!user} onClick={()=>onNavigate('settings')}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span></button>
-    <details><summary title="Help Center" onClick={()=>setCollapsed(false)}><MenuIcon name="help"/><span className="inna-nav-label">Help Center</span><ChevronDown/></summary><p>使用Let’s Inna创建写作任务，点击View继续处理已有任务。</p></details>
+    <button className="inna-settings-entry" type="button" data-guide="settings" title="Settings" aria-current={view==='settings'?'page':undefined} disabled={!user} onClick={()=>onNavigate('settings')}><MenuIcon name="settings"/><span className="inna-nav-label">Settings</span></button>
+    <button className="inna-settings-entry" type="button" title="Help Center" aria-label="Help Center" aria-haspopup="dialog" disabled={!user} onClick={onHelp}><MenuIcon name="help"/><span className="inna-nav-label">Help Center</span></button>
    </div>
   </aside>
   <main className="inna-main">
    {launch}
    {children ? <div className={'inna-section inna-'+view}>{children}</div> : <>
-   <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button disabled={!user} onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
+   <header className="inna-welcome"><small>Welcome back</small><h1>Innatia.</h1><p>Turn Knowledge &amp; Insights into B2B Content.</p><button data-guide="launch" disabled={!user} onClick={()=>onNavigate('compose')}><Plus size={17}/>Let's Inna</button></header>
    <div className="inna-task-filters">
     <div className="inna-filters" role="group" aria-label="Task status">{filters.map(f=><button key={f} aria-pressed={f===filter} onClick={()=>{setFilter(f);setPage(1);}}>{f}</button>)}</div>
     <div className="inna-filters" role="group" aria-label="Task type">{['All','SEO','GEO'].map(f=><button key={f} aria-pressed={f===kind} onClick={()=>{setKind(f);setPage(1);}}>{f==='All'?'All types':f}</button>)}</div>

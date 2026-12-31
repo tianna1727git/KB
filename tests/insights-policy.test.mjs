@@ -1,5 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {INSIGHT_DAYS,insightDays,withInsightPolicy} from '../lib/studio/insights-policy.mjs';
+import {INSIGHT_DAYS,insightDays,withInsightPolicy,configuredSource,channelSources} from '../lib/studio/insights-policy.mjs';
+import {suggestedChannels,insightURLAllowed,seoLearning} from '../lib/studio/source-scope.mjs';
+import {withArticleURLs} from '../lib/studio/insights-policy.mjs';
+import {scopedTask} from '../lib/studio/editorial-workflow.mjs';
 import {matchInsights,collectSource} from '../lib/studio/insights.mjs';
 import {resolvePublicEvidence,validatePublicReferences} from '../lib/studio/public-evidence.mjs';
 import {articleMarkdown} from '../lib/studio/article-output.mjs';
@@ -24,4 +27,72 @@ test('related source results require passage evidence for platform and purchasin
  assert.equal(found[1].matchEvidence,items[5].title);
  assert.equal(found[1].content,'海外买家在1688平台采购商品。');
  assert.equal(matchInsights('',items,7,now).length,items.length);
+});
+
+test('legacy sites and social accounts keep their original permissions without sharing edits',()=>{
+ const website=configuredSource({id:'site',url:'https://www.company.com',type:'website',enabled:true,canCite:true,citationPriority:2});
+ const social=configuredSource({id:'wx',url:'https://mp.weixin.qq.com/s/article',type:'wechat',enabled:true,canCite:false});
+ assert.deepEqual(Object.keys(website.channels),['seo','geo']);
+ assert.deepEqual(Object.keys(social.channels),['geo','smo']);
+ website.channels.seo.canCite=false;
+ assert.equal(channelSources([website,social],'seo').length,1);
+ assert.equal(channelSources([website,social],'geo')[0].canCite,true);
+ assert.equal(channelSources([website,social],'geo')[0].citationPriority,2);
+ assert.equal(channelSources([website,social],'smo')[0].canCite,false);
+ const moved=configuredSource({...website,url:'https://another.company.com'},website);
+ assert.notEqual(moved.id,website.id);
+ assert.ok(Object.values(moved.channels).every(rule=>!rule.canCite));
+});
+
+test('attributes suggest permissions for new sources but do not grant rights on a saved source',()=>{
+ const source={id:'one',type:'website',url:'https://publisher.com/',attribute:'competitor'};
+ const channels=suggestedChannels(source);
+ assert.deepEqual(Object.keys(channels),['seo','geo','smo']);
+ assert.ok(Object.values(channels).every(c=>c.enabled&&!c.canCite));
+ assert.equal(suggestedChannels(source,[source.url]).seo.canCite,true);
+ assert.deepEqual(Object.keys(suggestedChannels({...source,type:'wechat'})),['geo','smo']);
+ const prior=configuredSource({...source,channels});
+ const saved=configuredSource({...prior,attribute:'platform'},prior);
+ assert.deepEqual(saved.channels,channels);
+ assert.throws(()=>configuredSource({...prior,attribute:'owned'},prior));
+});
+
+test('registered feed permissions also apply to pasted links and saved excerpts, not the whole publishing host',()=>{
+ const url='https://news.company.com/story?id=1';
+ const sources=withArticleURLs([{id:'feed',type:'rss',url:'https://publisher.com/feed',
+  channels:{seo:{enabled:true,canCite:false},smo:{enabled:true,canCite:true}}}], [{sourceId:'feed',url}]);
+ const page={id:'p',sourceId:'feed',url:url+'&utm_campaign=test#quote'};
+ assert.equal(insightURLAllowed(page.url,sources,'seo',true),false);
+ assert.equal(insightURLAllowed(page.url,sources,'smo',true),true);
+ assert.equal(insightURLAllowed(page.url,sources,'geo'),false);
+ assert.equal(insightURLAllowed('https://news.company.com/story?id=2',sources,'seo',true),true);
+ const brief={learningNotes:'原有思路',learningArticles:[page],learnedIds:['p'],sourceReferences:[page]};
+ assert.equal(scopedTask({writingBrief:brief},sources).writingBrief.learningNotes,'原有思路');
+ sources[0].paused=true;
+ assert.equal(seoLearning(brief,sources).learningNotes,'');
+ assert.throws(()=>scopedTask({writingBrief:brief},sources),{code:409});
+ assert.throws(()=>scopedTask({writingBrief:{evidenceDetails:[{type:'article',url}]}},sources),{code:409});
+ assert.equal(insightURLAllowed(page.url,sources,'smo',true),false);
+});
+
+test('registered sites enforce permissions for alternative URLs, redirects and excluded paths',async()=>{
+ const quote='This article covers the conditions for a transfer.';
+ const configuredSources=[{type:'website',url:'https://publisher.com/',excludePaths:'/private',
+  channels:{seo:{enabled:true,canCite:false},geo:{enabled:true,canCite:true}}}];
+ const check=async(seo,url)=>{
+  const calls=[];
+  const fetcher=async target=>{
+   calls.push(target);
+   if(target==='https://external.com/redirect')return new Response(null,{status:302,headers:{location:'https://publisher.com/guide'}});
+   return new Response(quote);
+  };
+  const result=await validatePublicReferences([{id:'doc',usageScope:'writing'}],
+   [{url,quote,materialIds:['doc'],authorityReason:'公开原文'}],{allowAlternativePublicSources:true},
+   {fetcher,seo,configuredSources});
+  return [calls.length,result.evidence.length];
+ };
+ assert.deepEqual(await check(true,'https://publisher.com/guide'),[0,0]);
+ assert.deepEqual(await check(true,'https://external.com/redirect'),[1,0]);
+ assert.deepEqual(await check(false,'https://publisher.com/guide'),[1,1]);
+ assert.deepEqual(await check(false,'https://publisher.com/private/doc'),[0,0]);
 });

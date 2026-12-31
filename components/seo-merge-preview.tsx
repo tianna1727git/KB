@@ -76,7 +76,7 @@ export function MergePreview({selected,initial,keyword,report,names,cancel,confi
       <label>文章标题<input maxLength={200} value={draft.title} onChange={e=>edit('title',e.target.value)}/></label>
       <ReaderChoice readers={readers} value={draft.readerId} change={v=>edit('readerId',v)}/>
       <KeywordFields value={draft.keywords} change={v=>edit('keywords',v)}/>
-      {fit?.verified&&<small>关联产品 · {fit.product.title} · {fit.site.reason}</small>}
+      {fit?.verified&&<small>{fit.product?'关联产品 · '+fit.product.title:'选题依据 · '+fit.reason} · {fit.site.reason}</small>}
       <label>搜索意图<textarea rows={2} value={draft.intent} onChange={e=>edit('intent',e.target.value)}/></label>
       {issue&&<UIFeedback tone="error">{issue}</UIFeedback>}
     </div>:<p role="status">请至少选择两篇。</p>}

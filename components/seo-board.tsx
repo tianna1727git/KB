@@ -1,5 +1,6 @@
 'use client';
-import {useEffect,useState,useRef} from 'react';
+import {useEffect,useId,useState,useRef} from 'react';
+import {editorialTask,seoGenres} from '../lib/studio/seo-editorial-task.mjs';
 import {ChevronDown,ChevronRight,LoaderCircle,ArrowLeft,Check,RotateCcw} from 'lucide-react';
 import {reviewEvents,parseReviewId} from '../lib/studio/seo-review.mjs';
 import {SeoReview} from './seo-review';
@@ -16,9 +17,29 @@ import {UIFeedback} from './ui-feedback';
 import './seo-board.css';
 type Row=Record<string,any>;
 type Props={calendarTarget?:{board:string;item?:string};onOpenTask?:(id:string)=>void;onConfirmed?:(board:Board)=>void;onScheduleChange?:()=>void;
- stop:React.MutableRefObject<boolean>;initial?:Board;request:(key:string,body:Row)=>Promise<Row>;onTask:(t:Row)=>void;modelReady:boolean;busy:(v:string)=>void;dirty:(v:boolean)=>void};
+ stop:React.MutableRefObject<boolean>;initial?:Board;request:(key:string,body:Row,signal?:AbortSignal)=>Promise<Row>;onTask:(t:Row)=>void;modelReady:boolean;busy:(v:string)=>void;reading:(v:string)=>void;dirty:(v:boolean)=>void};
 const fields=[['title','文章标题',200],['intent','搜索意图',300],['angle','核心问题',500],['secondaryKeywords','次级关键词',400],['outline','文章结构',1800],['brand','品牌切入点',500],['requirements','补充要求',800]] as const;
 const views=['任务','日历','复盘'];
+function SeoBriefFocus({brief,reader,locked,change}:{brief:Record<string,string>;reader:string;locked:boolean;change:(part:Record<string,string>)=>void}){
+ const list=useId(),focus=editorialTask({writingBrief:brief,audience:reader});
+ return <div className="sb-focus">
+  <div className="sb-grid">
+   <label>发布栏目（可选）
+    <input list={list} readOnly={locked} maxLength={50} value={brief.section||''} placeholder="选择或输入栏目名称" onChange={e=>change({section:e.target.value})}/>
+    <datalist id={list}>{['跨境电商学院','博客 · 跨境趋势','博客 · 引领者观','博客 · 外汇前瞻','博客 · 跨境收付','产品指南','客户案例'].map(name=><option key={name} value={name}/>)}</datalist>
+   </label>
+   <label>主稿型<span className="launch-select">
+    <select disabled={locked} value={brief.genre||''} onChange={e=>change({genre:e.target.value})}>
+     <option value="">按搜索意图匹配</option>{seoGenres.map(genre=><option key={genre}>{genre}</option>)}
+    </select><ChevronDown size={16} aria-hidden="true"/>
+   </span></label>
+  </div>
+  <dl aria-live="polite">
+   <dt>专业视角</dt><dd>{focus.perspective}</dd>
+   <dt>验收重点</dt><dd>{focus.suggestedGenre&&<strong>建议稿型：{focus.suggestedGenre}。 </strong>}{focus.acceptance}</dd>
+  </dl>
+ </div>;
+}
 const scrollTop=()=>document.querySelector('.inna-main')?.scrollTo(0,0);
 const stateFor=(w:Work,t?:Row)=>w.published?'已发布':(w.date&&w.date<today()?'已逾期 · ':'')+
  (t?.status||(w.brief?'Brief待确认':'待生成Brief'));
@@ -40,7 +61,7 @@ function GenerationCount({count}:{count:number}){
  },[count]);
  return <span>{shown<count?'正在安排'+shown+'/'+count+'篇':'已安排'+count+'篇'}</span>;
 }
-export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onScheduleChange,request,onTask,modelReady,busy,dirty,stop}:Props){
+export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onScheduleChange,request,onTask,modelReady,busy,reading,dirty,stop}:Props){
  const [board,set]=useState(initial),[list,setList]=useState<Row[]>([]);
  const [filter,setFilter]=useState('全部');
  const [legacy,setLegacy]=useState<Row>();
@@ -56,34 +77,58 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
  const [err,error]=useState(''),[status,msg]=useState(''),[changed,mark]=useState(false);
  const [failed,failures]=useState<string[]>([]),[progress,notify]=useState('');
  const lock=useRef(false);
+ const pendingRead=useRef<AbortController|null>(null);
  function flag(v:boolean){mark(v);dirty(v);}
- async function run(label:string,fn:()=>Promise<void>){
+ async function run(label:string,fn:()=>Promise<void>,read?:AbortController){
   if(lock.current)return;
-  lock.current=true;stop.current=false;error('');msg('');notify(label);busy(label);
-  try{await fn()}catch(e){error(e instanceof Error?e.message:'操作失败，请重试')}
-  finally{notify('');busy('');lock.current=false;}
+  const report=read?reading:busy;
+  pendingRead.current=read??null;
+  lock.current=true;stop.current=false;error('');msg('');notify(label);report(label);
+  try{await fn()}catch(e){
+   if(!read?.signal.aborted)error(e instanceof Error?e.message:'操作失败，请重试');
+  }finally{
+   if(!read?.signal.aborted){pendingRead.current=null;notify('');report('');lock.current=false;}
+  }
  }
- async function fetchList(){
-  const result=await request('seoBoards',{});
+ function runRead(label:string,fn:(signal:AbortSignal)=>Promise<void>){
+  const controller=new AbortController();
+  return run(label,()=>fn(controller.signal),controller);
+ }
+ async function fetchList(signal?:AbortSignal){
+  const result=await request('seoBoards',{},signal);
+  signal?.throwIfAborted();
   if(!Array.isArray(result.items))throw Error('无法读取已有排期，请重试。');
   setList(result.items);
   return eventList(result.items);
  }
- async function fetchLegacy(v:Board){
-  if(!v.confirmed&&v.items.some(w=>w.mode==='待核对'))setLegacy(await request('seoInventory',{}));
+ async function fetchLegacy(v:Board,signal:AbortSignal){
+  if(!v.confirmed&&v.items.some(w=>w.mode==='待核对')){
+   const inventory=await request('seoInventory',{},signal);
+   signal.throwIfAborted();
+   setLegacy(inventory);
+  }
  }
- async function load(){
-  if(calendarTarget)await open(calendarTarget.board,calendarTarget.item);
-  else if(initial?.confirmed)await open(initial.id);
-  else if(initial)await fetchLegacy(initial);
-  else await fetchList();
+ async function load(signal:AbortSignal){
+  if(calendarTarget)await open(signal,calendarTarget.board,calendarTarget.item);
+  else if(initial?.confirmed)await open(signal,initial.id);
+  else if(initial)await fetchLegacy(initial,signal);
+  else await fetchList(signal);
  }
- useEffect(()=>{void run('正在读取发布日历…',load)},[]);
- async function open(id:string,item?:string){
-  const {board:b,tasks:t}=await request('seoBoardOpen',{id});
+ useEffect(()=>{
+  void runRead('正在读取发布日历…',load);
+  return ()=>{
+   if(!pendingRead.current)return;
+   pendingRead.current.abort();
+   pendingRead.current=null;lock.current=false;reading('');
+  };
+ },[]);
+ async function open(signal:AbortSignal,id:string,item?:string){
+  const {board:b,tasks:t}=await request('seoBoardOpen',{id},signal);
+  signal.throwIfAborted();
   setLegacy(undefined);
-  await fetchLegacy(b);
-  if(initial?.confirmed||calendarTarget)await fetchList();
+  await fetchLegacy(b,signal);
+  if(initial?.confirmed||calendarTarget)await fetchList(signal);
+  signal.throwIfAborted();
   set(b);highlight('');setTasks(t||[]);view(1);pick([]);failures([]);flag(false);
   configure(false);show(undefined);welcomeSet(false);remember(undefined);animate(0);
   move(b.items.find((w:Work)=>w.article.id===item)?.date||sortedWork(b.items)[0]?.date||b.config.start);
@@ -122,13 +167,13 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
     {!!pending.length&&<button className="sb-text" onClick={()=>document.querySelector('.sb-plans')?.scrollIntoView({block:'center'})}>
      {pending.length}个系列待确认<ChevronRight size={14}/></button>}
    </div>
-   <ContentCalendar entries={[...filtered,...visible.flatMap(b=>reviewEvents(b,today()))]} conflicts={overlaps(events)} reschedule={dragGlobal} date={overview} move={browse} open={v=>run('正在打开…',()=>open(v.board,v.id))}/>
-   {!progress&&<div className="sb-line"><span>内容系列 · {visible.length}个</span>
+   <ContentCalendar entries={[...filtered,...visible.flatMap(b=>reviewEvents(b,today()))]} conflicts={overlaps(events)} reschedule={dragGlobal} date={overview} move={browse} open={v=>runRead('正在打开…',signal=>open(signal,v.board,v.id))}/>
+   {!progress&&<div className="sb-line"><span data-guide={visible.length?'series':undefined}>内容系列 · {visible.length}个</span>
     <small>{filtered.length?'拖动文章可改期，点击查看任务及Brief。':'暂无已排期文章'}</small></div>}
    <div className="inna-list-panel sb-plans"><div className="table-wrap">
     <table className="inna-records" aria-label="内容规划列表">
      <thead><tr><th scope="col">主题</th><th scope="col">文章数</th><th scope="col">状态</th><th scope="col">更新日期</th><th scope="col">操作</th></tr></thead>
-     <tbody>{visible.map(b=><tr key={b.id} onClick={()=>{if(!progress)void run('正在打开…',()=>open(b.id))}}>
+     <tbody>{visible.map(b=><tr key={b.id} onClick={()=>{if(!progress)void runRead('正在打开…',signal=>open(signal,b.id))}}>
        <td title={b.keyword}><span className="inna-task-kind" data-kind={b.taskType||'SEO'}>{b.taskType||'SEO'}</span>{b.keyword}</td>
        <td>{b.total}</td><td>{!b.confirmed?'待确认':b.events?.length?'已排期':'已保留'}</td>
        <td><time dateTime={b.updated}>{b.updated.slice(0,10)}</time></td>
@@ -138,7 +183,7 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
      </tbody>
     </table>
    </div></div>
-   {err&&<button onClick={()=>run('正在重试…',load)}>重试</button>}</div>;
+   {err&&<button onClick={()=>runRead('正在重试…',load)}>重试</button>}</div>;
  const b=board,{items,config,confirmed}=b;
  const geo=b.taskType==='GEO';
  const queue=sortedWork(items);
@@ -156,6 +201,13 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
  const currentTask=current&&taskFor(current);
  const pendingBrief=queue.filter(w=>!w.published&&!w.brief&&!taskFor(w));
  const targets=pendingBrief.filter(w=>picked.includes(w.article.id));
+ const scheduleGuide=geo?'geo-schedule':'seo-schedule';
+ const briefGuide=geo?'geo-brief':'seo-brief';
+ const guideItem=tab===0&&confirmed&&!showSetup&&!preview
+   ?queue.find(w=>!w.published&&w.article.id===focus)
+     ??queue.find(w=>w.brief&&!w.published&&!taskFor(w))
+     ??pendingBrief[0]??queue.find(w=>taskFor(w))
+   :undefined;
  function edit(part:Partial<Board>){set({...b,...part});flag(true);msg('');error('');}
  function patch(w:Work,part:Partial<Work>){edit({items:items.map(i=>i===w?{...w,...part}:i)});}
  function field(label:string,value:string,change:(s:string)=>void,type='text'){
@@ -248,19 +300,20 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
  const count=(mode:string)=>items.filter(w=>w.mode===mode).length;
  return <div className="sb">
   <div className="sb-line sb-heading">
-   {!initial&&<button className="sb-text" disabled={changed} onClick={()=>run('正在读取日历…',async()=>{
-     await fetchList();set(undefined);inspect('');scrollTop();
+   {!initial&&<button className="sb-text" disabled={changed} onClick={()=>runRead('正在读取日历…',async signal=>{
+     await fetchList(signal);set(undefined);inspect('');scrollTop();
    })}><ArrowLeft size={15}/>全部系列</button>}
    <span><span className="inna-task-kind" data-kind={geo?'GEO':'SEO'}>{geo?'GEO':'SEO'}</span><b>{b.keyword}</b>
     <small>{geo?[items.length+'个子问题','新增'+count('新增')+'篇','优化'+count('优化')+'篇',b.audience,b.report.geo?.stage].filter(Boolean).join(' · '):
      <>{items.length}篇内容{b.report.campaign?.readers?.length>1?' · '+b.report.campaign.readers.length+'类读者':''} · 新增{count('新增')} · 优化{count('优化')}{count('保留')?' · 保留'+count('保留'):''}</>}</small></span>
    {confirmed&&!showSetup&&!preview&&<div className="term-filters">{[1,0,2].map(i=>
-     <button key={i} aria-pressed={tab===i} onClick={()=>{view(i);remember(undefined);welcomeSet(false);msg('')}}>{geo&&i===2?'发布记录':views[i]}</button>)}</div>}
+     <button key={i} data-guide={i===0&&tab===1&&!current&&queue.length&&!(welcome&&pendingBrief.length)?briefGuide:undefined}
+       data-guide-text="切换到「任务」，生成或核对写作 Brief。" aria-pressed={tab===i} onClick={()=>{view(i);remember(undefined);welcomeSet(false);msg('')}}>{geo&&i===2?'发布记录':views[i]}</button>)}</div>}
    {changed&&!preview&&!reviewing&&!legacy&&<button className="launch-primary" disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();msg('修改已保存')})}>保存修改</button>}
   </div>
   <div className="sb-feedback">{feedback}</div>
   {validation&&<UIFeedback tone="error">{validation}</UIFeedback>}
-  {reviewing&&<small>此系列尚未确认官网页面。请先在下方完成剩余{count('待核对')}篇的核对。</small>}
+  {reviewing&&<small data-guide={scheduleGuide} data-guide-text="先核对每篇文章对应的官网页面，再保存分配。">此系列尚未确认官网页面。请先在下方完成剩余{count('待核对')}篇的核对。</small>}
   {legacy&&!confirmed&&!preview&&<>
     {items.map(w=>{
       const fit=planFit(w.article,b.keyword,{...b.report,planning:legacy});
@@ -272,24 +325,27 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
         choice={w.mode==='待核对'?null:{mode:w.mode,url:w.url}} change={v=>patch(w,v)}/>
       </section>
     })}
-    {changed&&<button disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();if(!reviewing)setLegacy(undefined)})}>保存页面分配</button>}
+    {changed&&<button data-guide={!reviewing?scheduleGuide:undefined} data-guide-text="保存页面分配后，再设置发布日期。" disabled={!!validation} onClick={()=>run('正在保存…',async()=>{await save();if(!reviewing)setLegacy(undefined)})}>保存页面分配</button>}
   </>}
-  {reviewing&&!legacy&&err&&<button onClick={()=>run('正在核对官网…',()=>fetchLegacy(b))}>重试</button>}
-  {!reviewing&&!legacy&&!queue.length&&<div className="sb-note">所选内容均保留原文，无需排期或生成Brief。
+  {reviewing&&!legacy&&err&&<button onClick={()=>runRead('正在核对官网…',signal=>fetchLegacy(b,signal))}>重试</button>}
+  {!reviewing&&!legacy&&!queue.length&&<div className="sb-note" data-guide={confirmed?briefGuide:scheduleGuide}
+     data-guide-text={confirmed?'已保留原文。本次无需新建写作任务。':'所有选题都保留原文，确认后无需排期或生成 Brief。'}>所选内容均保留原文，无需排期或生成Brief。
    {!confirmed&&<button className="launch-primary" onClick={()=>confirm(b)}>确认保留</button>}</div>}
-  {legacy&&!reviewing&&!changed&&!confirmed&&<button onClick={()=>setLegacy(undefined)}>继续排期</button>}
+  {legacy&&!reviewing&&!changed&&!confirmed&&<button data-guide={scheduleGuide} data-guide-text="页面已核对，可以继续设置排期。" onClick={()=>setLegacy(undefined)}>继续排期</button>}
   {!reviewing&&!legacy&&!!queue.length&&showSetup&&
    <ScheduleSetup board={b} initial={preview?.config.rule||b.config.rule} onGenerate={generate}
     onCancel={preview||confirmed?()=>configure(false):undefined}/>}
   {!showSetup&&!!queue.length&&tab===1&&<>
    {welcome&&pendingBrief.length>0&&<section className="sb-line sb-note sb-welcome">
     <span><Check size={16}/>排期已确认<small>{modelReady?'按发布顺序生成，每篇会调用一次模型。':'配置模型后可生成Brief。'}</small></span>
-    <button className="launch-primary" disabled={!modelReady} onClick={()=>startBrief(pendingBrief.slice(0,1))}>生成首篇Brief</button>
+    <button className="launch-primary" data-guide={!current?briefGuide:undefined}
+      data-guide-text={!modelReady?'请先在设置中配置模型，再生成 Brief。':undefined} disabled={!modelReady} onClick={()=>startBrief(pendingBrief.slice(0,1))}>生成首篇Brief</button>
     {pendingBrief.length>1&&<button disabled={!modelReady} onClick={()=>startBrief(pendingBrief)}>生成全部Brief · {pendingBrief.length}</button>}
     <button className="sb-text" onClick={()=>welcomeSet(false)}>稍后生成</button>
    </section>}
    <div className="sb-line sb-calendar-header">
-    <span>{preview?<><b>排期预览</b> · <GenerationCount key={generation} count={queue.length}/></>:dayRange(dates)}
+    <span data-guide={preview&&!current?scheduleGuide:undefined}
+      data-guide-text={blocked?'请先调整前置文章的日期，再确认排期。':'核对日期和同日任务，再确认排期。加入日历不会自动发布。'}>{preview?<><b>排期预览</b> · <GenerationCount key={generation} count={queue.length}/></>:dayRange(dates)}
      <small>{canAdjust?'拖动文章改期，点击可交换日期或调整后续排期。':'本系列已全部发布。'}</small>
     </span>
     {!!undo&&<button className="sb-text" onClick={()=>changeDates(undo,true)}>撤销改期</button>}
@@ -339,11 +395,15 @@ export function SeoBoard({initial,calendarTarget,onOpenTask,onConfirmed,onSchedu
       </dl>}
       <div className="sb-line"><span>计划发布 · {w.date}</span>
        {!w.published&&<button disabled={changed} onClick={()=>{view(1);move(w.date);inspect(id)}}>调整日期</button>}
-       {t&&onOpenTask&&<button disabled={changed} className="launch-primary" onClick={()=>onOpenTask(t.id)}>打开写作任务</button>}
+       {t&&onOpenTask&&<button data-guide={w===guideItem?briefGuide:undefined} data-guide-text={changed?'请先保存修改，再打开写作任务。':'这篇已有写作任务，可直接打开继续。'} disabled={changed} className="launch-primary" onClick={()=>onOpenTask(t.id)}>打开写作任务</button>}
        {w.url&&<a href={topic?publishedURL(w.url):official(w.url)} target="_blank" rel="noopener noreferrer">查看原文↗</a>}
-       {pendingBrief.includes(w)&&<button disabled={!modelReady||!!validation} onClick={()=>run('准备生成…',()=>batch([w]))}>{failed.includes(id)?'重试':geo?'生成Brief':w.mode==='优化'?'生成优化Brief':'生成新稿Brief'}</button>}</div>
-      {w.brief&&<details open={focus===id}><summary>{(t||w.published?'查看':'编辑')+(geo?'':w.mode==='优化'?'优化':'新稿')+'Brief'}<ChevronDown size={16}/></summary>
-       <div className="sb-stack">{fields.map(([key,label,max])=><label key={key}>{!geo&&w.mode==='优化'&&key==='outline'?'原页调整清单':geo&&key==='intent'?'读者意图':geo&&key==='secondaryKeywords'?'相关概念':label}
+       {pendingBrief.includes(w)&&<button data-guide={w===guideItem?briefGuide:undefined}
+        data-guide-text={!modelReady?'请先在设置中配置模型，再生成 Brief。':validation||undefined} disabled={!modelReady||!!validation} onClick={()=>run('准备生成…',()=>batch([w]))}>{failed.includes(id)?'重试':geo?'生成Brief':w.mode==='优化'?'生成优化Brief':'生成新稿Brief'}</button>}</div>
+      {w.brief&&<details open={focus===id}><summary data-guide={w===guideItem&&!t&&!w.published?briefGuide:undefined}
+        data-guide-text={!modelReady?'请先在设置中配置模型，再开始写作。':'核对 Brief 中的读者和提纲，准备好后点「确认并开始写作」。'}>{(t||w.published?'查看':'编辑')+(geo?'':w.mode==='优化'?'优化':'新稿')+'Brief'}<ChevronDown size={16}/></summary>
+       <div className="sb-stack">
+        {!geo&&<SeoBriefFocus brief={w.brief} reader={reader?.title||b.audience} locked={!!t||!!w.published} change={part=>patch(w,{brief:{...w.brief,...part}})}/>}
+        {fields.map(([key,label,max])=><label key={key}>{!geo&&key==='brand'?'品牌切入点（可选）':!geo&&w.mode==='优化'&&key==='outline'?'原页调整清单':geo&&key==='intent'?'读者意图':geo&&key==='secondaryKeywords'?'相关概念':label}
         <textarea readOnly={!!t||!!w.published} rows={key==='outline'?6:2} value={w.brief![key]||''} maxLength={max} onChange={e=>patch(w,{brief:{...w.brief,[key]:e.target.value}})}/></label>)}
         <div className="sb-line"><button disabled={!changed} onClick={()=>run('正在保存…',async()=>{await save()})}>保存修改</button>
         {!t&&!w.published&&<button disabled={!modelReady} className="launch-primary" onClick={()=>run('正在创建写作任务…',()=>write(w))}>确认并开始写作</button>}</div>

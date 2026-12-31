@@ -34,6 +34,7 @@ type Props={
 export function SeoClusterList({rows,brand,readers,editing,editor,onEdit,onPick}:Props){
   const [expanded,setExpanded]=useState('');
   const atLimit=rows.filter(r=>r.picked.length).length>=maxClusters;
+  const guideRow=!editor&&(rows.find(r=>r.name===expanded)??rows.find(r=>r.picked.length)??rows[0]);
   return <div className="candidate-scroll"><table className="inna-records candidate-table sc-list" aria-label="关键词簇">
     <thead><tr><th scope="col">关键词簇</th><th scope="col">关键词</th><th scope="col">推荐理由与关联服务</th></tr></thead>
     {rows.map(row=>{
@@ -53,7 +54,7 @@ export function SeoClusterList({rows,brand,readers,editing,editor,onEdit,onPick}
             <span>{seoText(name)}<small>{row.label==='优先推荐'?'优先研究':row.label}{flow&&' · '+flow}</small></span>
           </label></td>
           <td>{seoText(preview.join('、'))}{(active?picked:terms).length>preview.length&&'…'}
-            <button type="button" className="sc-show" aria-expanded={open} disabled={!!editor}
+            <button type="button" className="sc-show" data-guide={row===guideRow&&!open?'seo-clusters':undefined} aria-expanded={open} disabled={!!editor}
               aria-label={'调整'+name+'的关键词，已选'+picked.length+'个，共'+terms.length+'个'}
               onClick={()=>setExpanded(open?'':name)}>
               已选{picked.length}/{terms.length} · {open?'收起':'调整关键词'}<ChevronDown size={14} aria-hidden="true"/>
@@ -72,7 +73,8 @@ export function SeoClusterList({rows,brand,readers,editing,editor,onEdit,onPick}
                 <button type="button" className="launch-primary" disabled={disabled} onClick={()=>onEdit(row)}>编辑关键词</button>
               </div>
             </div>
-            <div className="sc-words" role="group" aria-label={name+'的关键词'}>
+            <div className="sc-words" data-guide={row===guideRow?'seo-clusters':undefined}
+              data-guide-text="只勾选需要查量的词。要补充新词，请点「编辑关键词」。" role="group" aria-label={name+'的关键词'}>
               {terms.map(term=>{
                 const data=row.keywords?.find(k=>queryKey(k.keyword)===queryKey(term));
                 return <label key={term} className="sc-word">

@@ -20,9 +20,32 @@ fi
 test -s dist/server/wrangler.stage.json
 test -d node_modules
 sudo -v
-git fetch origin codex/stage-settings-typescript
+# By default use the shared Payo staging branch. Only the reviewed editorial
+# release may be staged from its PR before it is promoted to that branch.
+source_ref=${2:-codex/stage-settings-typescript}
+case "$source_ref" in
+  codex/stage-settings-typescript) ;;
+  codex/payo-seo-editorial-agents-20261229) ;;
+  *) echo 'Not an approved Payo Stage branch.' >&2; exit 1 ;;
+esac
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  # The pinned installer can already have fetched the exact release. Do not
+  # require a second connection (or an SSH key) in that case.
+  if [[ "$(git rev-parse --verify -q FETCH_HEAD || true)" != "$target" ]]; then
+    git fetch --no-tags origin "$source_ref" || git fetch --no-tags https://github.com/tianna1727git/KB.git "$source_ref"
+  fi
+else
+  git fetch origin "$source_ref"
+fi
 git cat-file -e "$target^{commit}"
 git merge-base --is-ancestor "$target" FETCH_HEAD
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  reviewed_app=971179c72ffd9a7168499e8b392fdd90bc35c7f5
+  git merge-base --is-ancestor "$reviewed_app" "$target"
+  git diff --quiet "$reviewed_app" "$target" -- . ':!scripts/deploy-payo-stage-ui.sh' || {
+    echo 'App files differ from the verified Help Center and Inna Guide release; stopped.' >&2; exit 1
+  }
+fi
 # Permit the server's local pnpm settings only when the feature has not changed
 # the tracked version. Git switch will retain the local modification in place.
 git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
@@ -30,7 +53,27 @@ git diff --quiet HEAD "$target" -- pnpm-workspace.yaml || {
   exit 1
 }
 previous=$(git rev-parse HEAD)
-[[ "$previous" == 46b243a6ea4fa5382c82533fe1558199ab2d5f16 ||
+[[ "$previous" == 002a56f4953e5e3c50b78c06d178c50a544ce144 ||
+   "$previous" == 1eec5d513d3ce942695b76f27560306eee0db1a1 ||
+   "$previous" == a356e079e1085f68b7a3e8dc076fbe929511e435 ||
+   "$previous" == 21da9bb40f2e6a582f8b8db08bbb72efe236ca9b ||
+   "$previous" == 775973a9fee24d4ab8041faa815eca18e5d8424b ||
+   "$previous" == 306a850c74c47ae579b27f13a3e3190996a829e8 ||
+   "$previous" == fe090b11c07f2e4ac3f27ea1bfb1f326a7767ba6 ||
+   "$previous" == 6a8a59b216c547c95eea0b8f09fd7d3ade102f09 ||
+   "$previous" == 0473506ef1cf8b23fdd52788b96b7eeb3f35a723 ||
+   "$previous" == a1d806c3fe9f93044cf76f2f60c22e0ec4bccb67 ||
+   "$previous" == 77e45704bd16d27df6a08a5412211f49d6814b92 ||
+   "$previous" == 28f43b462656c20c511276687bbe0e81dbaed797 ||
+   "$previous" == e4b59c51c7e937d969eb50c724bca4d00de43a5b ||
+   "$previous" == b148ebfd0d427f8c9f601936573d77c20d02e7d7 ||
+   "$previous" == 07c472fd1e569783a0911fdc79077f78c185c7ab ||
+   "$previous" == 5f758a505719e80c82a7781798b78bfc93bbcd34 ||
+   "$previous" == e141a400093c8274dea0efe751e2988e0d457ca0 ||
+   "$previous" == 1b18e4a4638659a05eb4e22297ccdc8db01cbb15 ||
+   "$previous" == 050b07386acaaeaa5a419004ad63019b59b5e280 ||
+   "$previous" == 96c24f858c384548c25c008dfa174f917c2d4475 ||
+   "$previous" == 46b243a6ea4fa5382c82533fe1558199ab2d5f16 ||
    "$previous" == 7655327ca137481261472089b614e60f553eee4e ||
    "$previous" == ebeb55a8bf9454c21735cf14323338c4ffb5f3ec ||
    "$previous" == 637342502270d1204c6c38da6a3f8e7a07d7fd51 ||
@@ -91,10 +134,58 @@ cp -p "$backup/pnpm-workspace.yaml" "$build_dir/pnpm-workspace.yaml"
 # This update changes no dependency versions. Refuse reuse if lockfiles differ.
 cmp pnpm-lock.yaml "$build_dir/pnpm-lock.yaml"
 ln -s "$repo/node_modules" "$build_dir/node_modules"
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  (
+    cd "$build_dir"
+    node --experimental-strip-types --test tests/seo-source-scope.test.mjs tests/insights-policy.test.mjs tests/geo-reader.test.mjs \
+      tests/intent-ranking.test.mjs tests/intent-score.test.mjs tests/seo-nonpayment.test.mjs
+    node --experimental-strip-types --test tests/seo-quality.test.mjs tests/seo-publication.test.mjs tests/seo-delivery.test.mjs \
+      tests/seo-writer-audit.test.mjs tests/seo-verified-sources.test.mjs tests/seo-faq-output.test.mjs
+    node --test tests/help-wiki.test.mjs tests/help-guide.test.mjs
+    node tests/title-flow.integration.mjs
+    node tests/insights-collection.integration.mjs
+    node tests/insights-channels.integration.mjs
+    node tests/official-site.integration.mjs
+  )
+fi
 (cd "$build_dir" && npm run typecheck && npm run build)
 test -s "$build_dir/dist/server/index.js"
 test -s "$build_dir/dist/server/__vite_rsc_assets_manifest.js"
 test ! -e "$build_dir/dist/client/payo-baidu-planner.zip"
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  for face in moonless-sc-regular.otf source-han-sans-cn-vf.otf zqk-scribbled.ttf; do
+    font="$build_dir/dist/client/fonts/$face"
+    if [[ ! -s "$font" || "$(git hash-object "$font")" != "$(git rev-parse "$reviewed_app:public/fonts/$face")" ]]; then
+      echo "Missing or changed workspace font: $face; stopped." >&2
+      exit 1
+    fi
+  done
+fi
+# Check generated assets, not merely the source checkout. A 401 by itself
+# cannot distinguish a new route from an old worker behind the gateway.
+python3 - "$build_dir/dist" "$source_ref" <<'PY'
+import re, sys
+from pathlib import Path
+for folder, markers in [('client', ['editorialProfile', 'profile-tabs', 'seo-editorial-v1', 'source-settings-fields', 'source-summary', 'brandSites']),
+                        ('server', ['editorialProfile', 'editorialReview', 'seo-editorial-v1', 'citationPriority', 'smo', 'brandSites'])]:
+    if sys.argv[2] == 'codex/payo-seo-editorial-agents-20261229':
+        markers += ['insightsAnalyze', 'source-preview', 'suggestedGenre', 'seo-browser']
+        markers += (['source-mode', 'source-insight-lines', 'sb-focus', 'rule-default',
+                     'intent-score-panel', 'trafficPeak', 'source-choice-list', 'seo-publication', 'selfCheck',
+                     'inna-guide:v1:', 'ig-spotlight', 'ih-wiki', 'ih-article', 'kb-evidence', 'seo-campaign', 'geo-question', 'article-review'] if folder == 'client'
+                    else ['sourceAttribute', 'insightUsage', 'editorialTask', 'getAll(sourceId)', 'seo-quality-v1', 'selfCheck'])
+    missing = set(markers)
+    for asset in (Path(sys.argv[1]) / folder).rglob('*.js'):
+        data = asset.read_bytes()
+        if 'getAll(sourceId)' in missing and re.search(rb"""\.getAll\(\s*(['"`])sourceId\1\s*\)""", data):
+            missing.discard('getAll(sourceId)')
+        missing = {m for m in missing if m.encode() not in data}
+        if not missing:
+            break
+    if missing:
+        raise SystemExit(f'Incomplete {folder} build: {sorted(missing)}')
+    print(f'Payo {folder} verified: {", ".join(markers)}')
+PY
 python3 - "$backup/wrangler.stage.json" "$build_dir/dist/server/wrangler.stage.json" <<'PY'
 import json, sys
 from pathlib import Path
@@ -118,7 +209,7 @@ mv "$build_dir/dist" "$repo/dist"
 sudo systemctl restart "$service"
 healthy=false
 for attempt in {1..15}; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 1 --max-time 2 http://127.0.0.1:5184/api/studio/seoResearchSettings || true)
+  code=$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 1 --max-time 2 'http://127.0.0.1:5184/api/studio/editorialProfile?channel=seo&role=research' || true)
   if [[ "$code" == 401 ]] && systemctl is-active --quiet "$service"; then healthy=true; break; fi
   sleep 2
 done
@@ -126,5 +217,9 @@ $healthy || { echo 'Local authenticated service did not become ready.' >&2; exit
 
 echo "Payo Stage deployed: $target"
 echo "Rollback artifacts: $backup/previous-dist"
-echo 'SEO discovery now checks coverage, query boundaries and payment roles per task. Refresh https://stage.tianna.net.cn/ and start a new campaign.'
+echo "Payo service: $(systemctl is-active "$service")"
+if [[ "$source_ref" == codex/payo-seo-editorial-agents-20261229 ]]; then
+  echo "Payo verified: Help Wiki, Inna Guide spotlight, workspace fonts and SEO editorial tools | app $reviewed_app"
+  echo 'Check Inna Guide: click Inna on step 4 while Calendar loads and confirm step 5 at https://stage.tianna.net.cn/'
+fi
 echo 'Existing data, accounts, gateway, PMI, runtime secrets and Nginx were preserved.'

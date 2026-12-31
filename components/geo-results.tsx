@@ -6,11 +6,11 @@ import './geo-results.css';
 
 type Row=Record<string,any>;
 type Props={
-  readOnly?:boolean;canRefresh?:boolean;hideBack?:boolean;samples?:Row[]; allRefs:Row[]; rows:Row[]; platforms:Record<string,string>; refreshing:boolean; onRefresh:()=>void;
+  guide?:boolean;readOnly?:boolean;canRefresh?:boolean;hideBack?:boolean;samples?:Row[]; allRefs:Row[]; rows:Row[]; platforms:Record<string,string>; refreshing:boolean; onRefresh:()=>void;
   selected:string[]; toggle:(url:string)=>void; onBack:()=>void; refreshError:string;
 };
 
-export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs,rows,platforms,refreshing,onRefresh,selected,toggle,onBack,refreshError}:Props){
+export function GeoResults({guide,readOnly,canRefresh=true,hideBack,samples=[],allRefs,rows,platforms,refreshing,onRefresh,selected,toggle,onBack,refreshError}:Props){
  const [code,choose]=useState('');
  const [showSources,setShowSources]=useState(true);
  const [scope,setScope]=useState<'current'|'domains'|'picked'>('current');
@@ -34,12 +34,14 @@ export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs
       const chosen=selected.includes(r.url);
       const sample=samples.find(s=>s.url===r.url);
       const snippet=r.snippet||sample?.snippet;
-      const matches=allRefs.find(item=>item.url===r.url)?.platforms||[];
+      const summary=allRefs.find(item=>item.url===r.url);
+      const matches=summary?.platforms||[];
       return <div className="geo-reference" key={r.url} data-selected={chosen}>
-       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={readOnly||!chosen&&selected.length>=5} onChange={()=>toggle(r.url)}/>
+       <input type="checkbox" aria-label={'学习'+(r.title||r.domain)} checked={chosen} disabled={readOnly||!chosen&&(summary?.restricted||selected.length>=5)} onChange={()=>toggle(r.url)}/>
        <div>
         {!grouped&&<small>{r.site&&r.site!==r.domain?r.site+' · ':''}{r.domain}</small>}
         <a href={r.url} target="_blank" rel="noopener noreferrer"><span>{r.title||r.url}</span><ArrowUpRight size={14} aria-hidden/></a>
+        {summary?.restricted&&<small>信源未启用GEO学习</small>}
         {(scope!=='current'||matches.length>1)&&matches.length>0&&<small className="geo-shared">{matches.join('、')}引用</small>}
         {sample&&<small>
          {[sample.source||sample.mode,sample.learningOnly?'仅供学习':'',sample.reason,sample.headings?.join(' → ')].filter(Boolean).join(' · ')}
@@ -74,7 +76,8 @@ export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs
     <div className="geo-reader">
      <div className="geo-bar">
       <strong>{platforms[row.code]}的回答</strong>
-      <button type="button" aria-expanded={showSources} aria-controls="geo-sources" onClick={()=>setShowSources(!showSources)}>
+      <button type="button" data-guide={guide&&!showSources?'geo-results':undefined}
+        data-guide-text="展开引用来源，看看这份回答参考了哪些文章。" aria-expanded={showSources} aria-controls="geo-sources" onClick={()=>setShowSources(!showSources)}>
        {showSources?'收起引用':'查看引用'} · {refs.length}<ChevronDown size={14} aria-hidden/>
       </button>
      </div>
@@ -86,7 +89,8 @@ export function GeoResults({readOnly,canRefresh=true,hideBack,samples=[],allRefs
     </div>
     <aside id="geo-sources" hidden={!showSources} aria-label="引用来源">
      <div className="geo-bar"><strong>引用来源</strong><small>{domainCount}个域名</small></div>
-     <div className="geo-scope" role="group" aria-label="筛选引用">
+     <div className="geo-scope" data-guide={guide&&showSources?'geo-results':undefined}
+       data-guide-text={!visible.length?'切换到「按域名」，看看其他平台引用了哪些文章。':undefined} role="group" aria-label="筛选引用">
       <button type="button" aria-pressed={scope==='current'} onClick={()=>setScope('current')}>当前平台 · {refs.length}</button>
       <button type="button" aria-pressed={scope==='domains'} onClick={()=>setScope('domains')}>按域名 · {domains.length}</button>
       <button type="button" aria-pressed={pickedOnly} onClick={()=>setScope('picked')}>已选 · {selected.length}/5</button>

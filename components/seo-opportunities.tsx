@@ -363,7 +363,9 @@ export function SeoOpportunities({report,onSave,onRanks,onVolumes,busy,rankEnabl
     </dl>
     {manual&&<small>达标月UV按月均搜索量、CTR和访客比例计算，跨词未去重。补充排名后可查看预估月UV，再补充当前月UV或点击量可估算增量。</small>}
     <div className={clustered?'term-heading seo-cluster-controls':'term-heading'}>
-      <div className="term-filters">{Object.keys(groups).map(name=><button type="button" key={name} aria-pressed={name===view} onClick={()=>switchView(name)}>{name}{clustered&&['核心词','缺搜索量','已过滤','全部'].includes(name)&&groups[name].length>0&&<span>{groups[name].length}</span>}</button>)}</div>
+      <div className="term-filters" data-guide="seo-keywords"
+        data-guide-text={!clustered?'勾选符合主题的词，核对数据，再查看搜索意图。':!planning.length?'勾选符合主题的业务词。「仅研究」的词不能单独用于规划。':undefined}>
+        {Object.keys(groups).map(name=><button type="button" key={name} aria-pressed={name===view} onClick={()=>switchView(name)}>{name}{clustered&&['核心词','缺搜索量','已过滤','全部'].includes(name)&&groups[name].length>0&&<span>{groups[name].length}</span>}</button>)}</div>
       <div className="seo-actions">
         <label className="term-search"><Search size={14}/><input type="search" aria-label="搜索关键词" value={query} placeholder="搜索关键词" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
         {clustered&&<span className="launch-select">

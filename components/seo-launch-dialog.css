@@ -173,7 +173,7 @@ dialog.seo-launch .reader-picker button.reader-trigger:hover:enabled,
   overflow:auto; overscroll-behavior:contain; border:1px solid #dedede; border-radius:10px;
   background:white; color:#252525; font:inherit; box-shadow:0 6px 22px #0002;
 }
-dialog.seo-launch .reader-options label {
+.seo-launch .reader-picker .reader-options label {
   display:flex; gap:10px; align-items:center; padding:10px 8px; border-radius:6px;
   cursor:pointer; line-height:22px; font-weight:400; overflow-wrap:anywhere;
 }
@@ -397,6 +397,19 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .seo-launch .evidence-picker .launch-controls .launch-select > select {
   box-sizing:border-box; width:100%; max-width:100%; padding-right:38px; appearance:none;
 }
+.seo-launch .evidence-picker .launch-controls { grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); }
+.seo-launch .source-picker { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:5px; }
+.seo-launch .source-picker button.reader-trigger {
+  width:100%; min-width:0; text-align:left; font:inherit; color:inherit;
+  box-sizing:border-box; border:0; background:var(--form-field-surface,#f4f4f4);
+}
+.seo-launch .source-picker .reader-options:popover-open { display:flex; flex-direction:column; }
+.source-picker .source-choice-list { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.source-picker .source-choice-list span { flex:1; min-width:0; }
+.source-picker .source-choice-list small { flex:none; color:#626262; }
+.source-picker .source-choice-actions {
+  display:flex; justify-content:flex-end; gap:8px; padding:10px 8px 6px; border-top:1px solid #ededed;
+}
 .seo-launch .evidence-picker textarea { line-height:1.7; resize:vertical; background:#fafafa; }
 .evidence-picker .evidence-list { max-height:min(440px,55dvh); overflow:auto; scrollbar-gutter:stable; }
 .evidence-row { display:grid; grid-template-columns:18px minmax(0,1fr); align-items:start; gap:12px; padding:12px; border-bottom:1px solid #eaeaea; }
@@ -409,7 +422,8 @@ dialog.seo-launch .research-reply button { flex:none; width:32px; height:32px; b
 .evidence-row .launch-source { padding:0; border:0; }
 .evidence-row .launch-source-title { white-space:normal; }
 .seo-launch .evidence-row p { margin-top:8px; line-height:1.75; color:#454545; }
-.picked-source span { flex:1; min-width:0; }
+.picked-source span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.picked-source small { max-width:45%; overflow-wrap:anywhere; }
 .seo-launch .picked-source button { padding:6px; min-height:28px; }
 .seo-launch[data-step=sources] form.research-reply { position:static; }
 
